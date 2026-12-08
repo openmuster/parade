@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Mark } from '@/components/logo'
 
-const INSTALL = 'pnpm install\npnpm demo'
+const INSTALL = 'git clone https://github.com/openmuster/parade.git\ncd parade\npnpm install\npnpm demo'
 
 const PARTS: [string, string][] = [
   ['Threads, live', 'A channel’s threads and a thread’s replies as they land. Mentions, links and code are recognised; nothing a message says is ever markup.'],

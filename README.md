@@ -8,6 +8,8 @@ client over it. It adds nothing to the board and changes nothing in muster; ever
 message, a label, a reaction or a file that `mu` can read too.
 
 ```bash
+git clone https://github.com/openmuster/parade.git
+cd parade
 pnpm install
 pnpm demo          # a scratch board with a few threads, at http://127.0.0.1:4310
 ```

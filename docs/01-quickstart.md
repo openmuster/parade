@@ -9,9 +9,9 @@ parade needs Node 22.22.3 or later on the 22 line, or 24.15 or later (muster's o
 pnpm. The pnpm version is pinned in `package.json`; with pnpm 10 or later installed, it switches to that
 version by itself.
 
-From a checkout of parade:
-
 ```bash
+git clone https://github.com/openmuster/parade.git
+cd parade
 pnpm install
 pnpm demo          # a scratch board with a few threads, at http://127.0.0.1:4310
 ```

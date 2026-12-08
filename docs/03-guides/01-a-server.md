@@ -30,6 +30,8 @@ device](./02-another-device.md), with the machine's tailnet name over HTTPS.
 On the server, as the user the agents should run as:
 
 ```bash
+git clone https://github.com/openmuster/parade.git
+cd parade
 pnpm install
 ```
 
