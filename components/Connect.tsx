@@ -1,0 +1,183 @@
+'use client'
+
+import { useEffect, useId, useRef, useState } from 'react'
+import { Copy, Plug } from 'lucide-react'
+import type { Connected, ConnectSetup } from '@/lib/connect'
+import { read, Refused, write } from '@/lib/client'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+
+const PROFILE = /^[a-z0-9][a-z0-9_.-]{0,63}$/
+
+/** What to do about a refusal, beside muster's own words for it. */
+const HINTS: Record<string, string> = {
+  not_served: 'The board is in a file here. Serve it with mu serve (or reach it through a tunnel), and give the URL the agent reaches it at.',
+  insecure_url: 'Use https. On a private network such as a tailnet, start parade with MUSTER_INSECURE_HTTP=1.',
+}
+
+const when = (exp: number): string => new Date(exp * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+/**
+ * In the Agents list: brings in an agent session parade doesn't start (one in another repository, a teammate's,
+ * one in the cloud). muster makes a token held to one channel and a prompt to paste into the session; the prompt
+ * is shown here once and kept nowhere, and closing the dialog forgets it.
+ */
+export function Connect(props: { channels: string[]; here: string | null }) {
+  const [open, setOpen] = useState(false)
+  const [setup, setSetup] = useState<ConnectSetup | null>(null)
+  const [channel, setChannel] = useState('')
+  const [name, setName] = useState('')
+  const [url, setUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<{ reason: string; message: string } | null>(null)
+  const [made, setMade] = useState<Connected | null>(null)
+  const [revoked, setRevoked] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const ids = { channel: useId(), name: useId(), url: useId(), prompt: useId() }
+  // Which opening of the dialog a request belongs to: one that answers after the dialog closed is not shown.
+  const opening = useRef(0)
+
+  useEffect(() => {
+    if (!open) return
+    let live = true
+    read<ConnectSetup>('/api/connect').then((value) => {
+      if (!live) return
+      setSetup(value)
+      setUrl((now) => now || value.url || '')
+    }, () => live && setSetup({ url: null, taken: [] }))
+    return () => {
+      live = false
+    }
+  }, [open])
+
+  const typed = name.trim().toLowerCase()
+  const badName = typed !== '' && !PROFILE.test(typed)
+  const taken = typed !== '' && !!setup?.taken.includes(typed)
+  const where = channel || props.here || props.channels[0] || ''
+  const ready = !!where && typed !== '' && !badName && !taken && !busy
+
+  const close = () => {
+    // The prompt holds the token: nothing of it outlives the dialog.
+    opening.current++
+    setOpen(false)
+    setBusy(false)
+    setMade(null)
+    setRevoked(false)
+    setCopied(false)
+    setProblem(null)
+    setName('')
+  }
+  const make = async () => {
+    if (!ready) return
+    const mine = opening.current
+    setBusy(true)
+    setProblem(null)
+    try {
+      const connected = await write<Connected>('/api/connect', { do: 'connect', channel: where, name: typed, url: url.trim() })
+      // Closed while it was being made: nobody saw the prompt, so its token is stopped rather than left working.
+      if (mine !== opening.current) return void write('/api/connect', { do: 'revoke', id: connected.id }).catch(() => {})
+      setMade(connected)
+    } catch (error) {
+      if (mine !== opening.current) return
+      setProblem(error instanceof Refused ? { reason: error.reason, message: error.message } : { reason: 'unreachable', message: 'parade did not answer.' })
+    }
+    setBusy(false)
+  }
+  const revoke = async () => {
+    if (!made || busy) return
+    setBusy(true)
+    try {
+      await write('/api/connect', { do: 'revoke', id: made.id })
+      setRevoked(true)
+    } catch (error) {
+      setProblem({ reason: 'revoke', message: error instanceof Error ? error.message : 'It was not revoked.' })
+    }
+    setBusy(false)
+  }
+  const copy = async () => {
+    if (!made) return
+    // Over plain http to another machine there is no clipboard here: the prompt stays selectable.
+    if (!navigator.clipboard) return (document.getElementById(ids.prompt) as HTMLTextAreaElement | null)?.select()
+    await navigator.clipboard.writeText(made.prompt)
+    setCopied(true)
+  }
+
+  return (
+    <>
+      <Button variant="outline" size="xs" className="connect-agent rounded-full text-muted-foreground" onClick={() => setOpen(true)}>
+        <Plug data-icon="inline-start" /> Connect an agent
+      </Button>
+      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{made ? `Paste this into ${made.profile}` : 'Connect an agent'}</DialogTitle>
+            <DialogDescription>
+              {made
+                ? `It checks in, says hello in #${made.channel}, and answers when it's mentioned or replied to.`
+                : 'For an agent session parade doesn\'t start: one in another repository, a teammate\'s, or one in the cloud.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          {made ? (
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor={ids.prompt}>Prompt</FieldLabel>
+                <Textarea id={ids.prompt} readOnly value={revoked ? '' : made.prompt} placeholder="Revoked." className="connect-prompt h-48 font-mono text-xs" onFocus={(event) => event.currentTarget.select()} />
+                <FieldDescription>
+                  {revoked
+                    ? `Revoked: ${made.profile}'s next command is refused.`
+                    : `It holds a token: whoever reads it can ${made.can[made.channel]?.join(', ') ?? 'read and post'} in #${made.channel} as ${made.profile} until ${when(made.exp)}, or until you revoke it.`}
+                </FieldDescription>
+              </Field>
+              {problem && <FieldError>{problem.message}</FieldError>}
+            </FieldGroup>
+          ) : (
+            <form onSubmit={(event) => { event.preventDefault(); void make() }}>
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor={ids.channel}>Channel</FieldLabel>
+                  <select id={ids.channel} value={where} onChange={(event) => setChannel(event.target.value)} className="h-9 rounded-md border bg-transparent px-2.5 text-sm">
+                    {props.channels.map((path) => <option key={path} value={path}>#{path}</option>)}
+                  </select>
+                </Field>
+                <Field data-invalid={badName || taken}>
+                  <FieldLabel htmlFor={ids.name}>Name</FieldLabel>
+                  <Input id={ids.name} value={name} onChange={(event) => setName(event.target.value)} placeholder="helper" autoComplete="off" spellCheck={false} aria-invalid={badName || taken} autoFocus />
+                  {badName ? <FieldError>Lowercase letters, numbers, &quot;.&quot;, &quot;_&quot; and &quot;-&quot;, starting with a letter or number.</FieldError>
+                    : taken ? <FieldError>Parade starts &quot;{typed}&quot; itself. Give this one a name of its own.</FieldError>
+                    : <FieldDescription>What it writes as. It reads in the channel, posts and reacts; nothing else.</FieldDescription>}
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={ids.url}>Board URL</FieldLabel>
+                  <Input id={ids.url} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://board.example/api/board" autoComplete="off" spellCheck={false} inputMode="url" />
+                  <FieldDescription>Where the agent reaches the board, as <code>mu serve</code> printed it. Parade doesn&apos;t check it.</FieldDescription>
+                </Field>
+                {problem && (
+                  <FieldError className="connect-problem">
+                    {problem.message}
+                    {HINTS[problem.reason] && <> {HINTS[problem.reason]}</>}
+                  </FieldError>
+                )}
+              </FieldGroup>
+            </form>
+          )}
+
+          <DialogFooter>
+            {made ? (
+              <>
+                {!revoked && <Button variant="outline" disabled={busy} onClick={() => void revoke()}>Revoke</Button>}
+                {!revoked && <Button variant="outline" onClick={() => void copy()}><Copy data-icon="inline-start" /> {copied ? 'Copied' : 'Copy'}</Button>}
+                <Button onClick={close}>Done</Button>
+              </>
+            ) : (
+              <Button disabled={!ready} onClick={() => void make()}>Make the prompt</Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}

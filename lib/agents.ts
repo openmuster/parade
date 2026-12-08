@@ -1,0 +1,97 @@
+// Who is on the board, for the Agents list: the roster's agents (parade.config.ts, never a guess from who has
+// written), the agents parade doesn't start that have written (lib/roster.ts `members`), and the people. For
+// each, when and where they were last heard, whether one of the roster's is working now (its activity file, as
+// the thread shows it: lib/working.ts), and the task it holds. Pure, and tested plainly.
+
+import type { Member } from './roster.ts'
+import { show, type Activity, type Working } from './working.ts'
+
+/** Where someone last wrote. */
+export type Heard = { id: number; channel: string; thread: number; at: string }
+
+/**
+ * One row in the Agents list. `kind`: `agent` for the roster's, `connected` for an agent parade doesn't start.
+ * `mention`: whether the composer can name them (a member of this page, not you). `working`: only ever for the
+ * roster's, whose wakes parade runs. `presence`: for a connected agent, what muster's `actors()` says of it:
+ * `listening` while it has a wait open, else when it last called the board; null for the roster's and people,
+ * and for an agent muster hasn't heard from since it started keeping track.
+ */
+export type AgentRow = {
+  id: string
+  name: string
+  kind: 'agent' | 'connected' | 'person'
+  colour: string | null
+  you: boolean
+  mention: boolean
+  last: Heard | null
+  working: { thread: number; since: number } | null
+  presence: Presence | null
+  task: { id: number; channel: string; text: string } | null
+}
+
+/** Whether an agent parade doesn't start is there: a wait open now, or when it last called the board. */
+export type Presence = { listening: boolean; seen: string | null }
+
+/** What muster's `actors()` says of one actor's presence. */
+export type Seen = { seen: string | null; waiting: boolean }
+
+/** A task as the board lists it: as much as the list needs. */
+export type Held = { id: number; channel: string; text: string; state: string; claim: { by: { principal: string; profile: string | null }; until: string } | null }
+
+/** How long a wake may run before what it left is taken as stale (parade.config.ts's timeout, and some). */
+export const STALE = 35 * 60_000
+/** How much of a task's text a row is sent. */
+const TASK_TEXT = 200
+
+const actor = (by: { principal: string; profile: string | null }): string => (by.profile ? `${by.principal}+${by.profile}` : by.principal)
+
+/**
+ * Whether one wake is still working, from its activity file's lines: the same fold the thread's own card makes.
+ * Not when it said `done`, started longer ago than a wake may run, or its process is gone without saying so.
+ */
+export function stillWorking(lines: Activity[], now: number, alive: (pid: number) => boolean): Working | null {
+  let working: Working | null = null
+  let pid: number | undefined
+  for (const line of lines) {
+    if (line.kind === 'start') pid = line.pid
+    working = show(working, '', line)
+  }
+  if (!working || now - working.since > STALE) return null
+  return pid === undefined || alive(pid) ? working : null
+}
+
+/** The task someone holds now: claimed by them, and the claim not yet run out. The latest active, if more than one. */
+export function heldBy(tasks: Held[], id: string, now: number): AgentRow['task'] {
+  const held = tasks.filter((task) => task.state === 'claimed' && task.claim && actor(task.claim.by) === id && Date.parse(task.claim.until) > now).at(-1)
+  return held ? { id: held.id, channel: held.channel, text: held.text.length > TASK_TEXT ? `${held.text.slice(0, TASK_TEXT - 1)}…` : held.text } : null
+}
+
+/**
+ * The list: the roster's agents in its order, then the agents parade doesn't start (each `connected` member, in
+ * muster's order), then the people, you first. People are the board's actors with no profile; an agent that
+ * isn't the roster's, yours or another principal's, is never put among the roster's.
+ */
+export function agentRows(given: {
+  members: Member[]
+  people: { id: string; handle: string }[]
+  heard: (id: string) => Heard | null
+  working: (profile: string) => { thread: number; since: number } | null
+  /** muster's word on an actor's presence, by ID: only asked for the agents parade doesn't start. */
+  seen?: (id: string) => Seen | null
+  tasks: Held[]
+  now: number
+}): AgentRow[] {
+  const me = given.members.find((member) => member.kind === 'person')!
+  const row = (id: string, name: string, kind: AgentRow['kind'], colour: string | null, working: AgentRow['working'], mention: boolean, presence: Presence | null = null): AgentRow => ({
+    id, name, kind, colour, you: id === me.id, mention, last: given.heard(id), working, presence, task: heldBy(given.tasks, id, given.now),
+  })
+  const presenceOf = (id: string): Presence | null => {
+    const seen = given.seen?.(id)
+    return seen && (seen.waiting || seen.seen) ? { listening: seen.waiting, seen: seen.seen } : null
+  }
+  const agents = given.members.filter((member) => member.kind === 'agent').map((member) => row(member.id, member.name, 'agent', member.colour, given.working(member.profile!), true))
+  // Parade doesn't run these, so it never asks whether they are working.
+  const connected = given.members.filter((member) => member.kind === 'connected').map((member) => row(member.id, member.name, 'connected', member.colour, null, true, presenceOf(member.id)))
+  const people = [{ id: me.id, handle: me.name }, ...given.people.filter((person) => person.id !== me.id)].map((person) => row(person.id, person.id === me.id ? me.name : person.handle, 'person', null, null, false))
+  return [...agents, ...connected, ...people]
+}

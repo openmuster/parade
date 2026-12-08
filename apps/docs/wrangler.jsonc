@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "main": ".open-next/worker.js",
+  // Its own Worker, never muster's (muster-docs), on its own name under muster's domain.
+  "name": "parade-docs",
+  // Keep this a few days in the past: a date in the future for Cloudflare's clock is refused.
+  "compatibility_date": "2026-11-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "parade.openmuster.ai", "custom_domain": true }],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Keep Workers Logs, so an error in the search route is visible. Not a line per request: who read
+  // which page, and what they searched for, is nobody's to keep.
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false }
+  }
+}

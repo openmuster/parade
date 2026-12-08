@@ -1,0 +1,155 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* parade: dark only, on muster's inspector colours. Every colour is named once, here, as a shadcn token or
+   one of parade's own surfaces, and the components read them as Tailwind colours (bg-raise, text-warn).
+   Geist Sans for the interface and what people wrote; Geist Mono only where text is technical. */
+:root {
+  color-scheme: dark;
+
+  --background: #000;
+  --foreground: #ededed;
+  --card: #0b0b0c;
+  --card-foreground: #ededed;
+  --popover: #131314;
+  --popover-foreground: #ededed;
+  --primary: #3b82f6;
+  --primary-foreground: #fff;
+  --secondary: #131314;
+  --secondary-foreground: #ededed;
+  --muted: #131314;
+  --muted-foreground: #8f8f94;
+  --accent: #1a1a1c;
+  --accent-foreground: #ededed;
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: #232326;
+  --input: #323236;
+  --ring: #8f8f94;
+  --radius: 0.75rem;
+
+  --panel: #0b0b0c;
+  --raise: #131314;
+  --hover: #1a1a1c;
+  --line-strong: #323236;
+  --faint: #5c5c61;
+  --warn: #e5a13a;
+  --live: #4ade80;
+  --person: #f4f4f5;
+  --link: #8ab4ff;
+
+  --rail: 60px;
+  --tap: 40px;
+  --avatar: 30px;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-heading: var(--font-sans);
+
+  /* parade's scale, smaller than Tailwind's: 15px reads as body text here. A phone input stays at 16px. */
+  --text-xs: 12px;
+  --text-xs--line-height: 1.4;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.45;
+  --text-base: 15px;
+  --text-base--line-height: 1.5;
+  --text-field: 16px;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-panel: var(--panel);
+  --color-raise: var(--raise);
+  --color-hover: var(--hover);
+  --color-line-strong: var(--line-strong);
+  --color-faint: var(--faint);
+  --color-warn: var(--warn);
+  --color-live: var(--live);
+  --color-person: var(--person);
+  --color-link: var(--link);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --ease-out-quint: var(--ease);
+  --animate-rise: rise 220ms var(--ease);
+  --animate-pulse-ring: pulse-ring 1.6s var(--ease) infinite;
+  --animate-blink: blink 1s steps(2) infinite;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(4px); }
+  }
+  @keyframes pulse-ring {
+    from { transform: scale(0.85); opacity: 0.9; }
+    to { transform: scale(1.25); opacity: 0; }
+  }
+  @keyframes blink {
+    to { opacity: 0; }
+  }
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html, body { height: 100%; }
+  body { @apply overflow-hidden bg-background font-sans text-base text-foreground antialiased; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  ::selection { background: rgb(59 130 246 / 0.35); }
+  * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+}
+
+@layer components {
+  /* What a message says is text, laid out as written. Its code, links and mentions are drawn by Text.tsx. */
+  .prose-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .prose-message code:not([data-slot]) { font: 13px/1.4 var(--font-mono); background: var(--raise); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; }
+  .prose-message a { color: var(--link); text-decoration: underline; text-decoration-color: rgb(138 180 255 / 0.35); text-underline-offset: 3px; }
+
+  /* The canvas's dotted ground. */
+  .dots { background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 22px 22px; }
+
+  /* An agent's draft, with a caret that blinks while it is being written. */
+  .typing::after { content: ''; display: inline-block; width: 7px; height: 1em; margin-left: 2px; vertical-align: -2px; background: var(--muted-foreground); animation: var(--animate-blink); }
+
+  /* A card that is being moved: where it would land, while a copy follows the pointer. */
+  [data-slot='task-board-card'][data-dragging] { opacity: 0.35; outline: 1.5px dashed var(--line-strong); outline-offset: -1.5px; }
+  [data-slot='task-board-card'][data-drag-preview] { box-shadow: 0 16px 40px rgb(0 0 0 / 0.6); border-color: var(--line-strong); rotate: 1.5deg; }
+  /* Picked up with the keyboard: Space lifts it, and it shows lifted until it drops. */
+  [data-slot='task-board-card'][aria-selected='true']:not([data-dragging]) { outline: 2px solid var(--primary); outline-offset: -2px; }
+}
+
+/* A phone: one pane at a time, and the rail lies along the top. Which pane is the page's `data-tab`. The
+   width is Tailwind's `md`, where the `max-md:` utilities switch too. */
+@media (width < 48rem) {
+  .app[data-tab='chat'] .pane, .app:not([data-tab='chat']) .stream { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+  .typing::after, [data-busy]::after { animation: none !important; }
+}

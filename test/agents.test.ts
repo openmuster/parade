@@ -1,0 +1,198 @@
+import { mkdtempSync, rmSync, utimesSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { board, type Board } from '@openmuster/muster'
+import { activityDir, activityFile, recorder } from '../lib/activity.ts'
+import { agentRows, heldBy, STALE, stillWorking, type AgentRow, type Held } from '../lib/agents.ts'
+import { handle, workingOn } from '../lib/agents-store.ts'
+import { members } from '../lib/roster.ts'
+import type { Activity } from '../lib/working.ts'
+
+const ME = 'local:user:ada'
+const CLAUDE = `${ME}+claude`
+const NOW = Date.parse('2026-12-07T12:00:00Z')
+
+describe('who is working', () => {
+  const start = (at: number, pid?: number): Activity => ({ kind: 'start', at, resumed: false, ...(pid === undefined ? {} : { pid }) })
+  it('is a wake that started, hasn\'t said done, isn\'t stale, and whose process lives', () => {
+    expect(stillWorking([start(NOW - 1000, 7), { kind: 'tool', at: NOW, name: 'Bash', what: 'ls' }], NOW, () => true)?.since).toBe(NOW - 1000)
+    expect(stillWorking([start(NOW - 1000, 7), { kind: 'done', at: NOW, ok: true }], NOW, () => true)).toBeNull()
+    expect(stillWorking([start(NOW - STALE - 1, 7)], NOW, () => true)).toBeNull()
+    expect(stillWorking([start(NOW - 1000, 7)], NOW, () => false)).toBeNull()
+    expect(stillWorking([start(NOW - 1000)], NOW, () => false)).not.toBeNull()
+    expect(stillWorking([], NOW, () => true)).toBeNull()
+  })
+})
+
+describe('the task someone holds', () => {
+  const task = (id: number, by: string, until: number, state = 'claimed'): Held => {
+    const [principal, profile] = by.split('+') as [string, string | undefined]
+    return { id, channel: 'dev', text: `task ${id}`, state, claim: { by: { principal, profile: profile ?? null }, until: new Date(until).toISOString() } }
+  }
+  it('is the latest claimed by them whose claim hasn\'t run out', () => {
+    const tasks = [task(1, CLAUDE, NOW + 1000), task(2, CLAUDE, NOW + 1000), task(3, CLAUDE, NOW - 1), task(4, ME, NOW + 1000)]
+    expect(heldBy(tasks, CLAUDE, NOW)).toEqual({ id: 2, channel: 'dev', text: 'task 2' })
+    expect(heldBy([task(3, CLAUDE, NOW - 1)], CLAUDE, NOW)).toBeNull()
+    expect(heldBy([task(5, CLAUDE, NOW + 1000, 'completed')], CLAUDE, NOW)).toBeNull()
+  })
+})
+
+describe('the Agents list', () => {
+  it('is the roster\'s agents, then the people, you first, and only the roster\'s agents can be named', () => {
+    const rows = agentRows({
+      members: members(ME),
+      people: [{ id: 'local:user:zed', handle: 'zed' }, { id: ME, handle: 'ada' }],
+      heard: (id) => (id === CLAUDE ? { id: 9, channel: 'ops', thread: 4, at: 'x' } : null),
+      working: (profile) => (profile === 'claude' ? { thread: 4, since: NOW } : null),
+      tasks: [],
+      now: NOW,
+    })
+    expect(rows.map((row) => [row.id, row.kind, row.you, row.mention])).toEqual([[CLAUDE, 'agent', false, true], [ME, 'person', true, false], ['local:user:zed', 'person', false, false]])
+    expect(rows[0]).toMatchObject({ name: 'Claude', last: { channel: 'ops' }, working: { thread: 4 } })
+  })
+
+  it('puts an agent parade doesn\'t start after the roster\'s, by the name it writes as: never working, but named, heard from and holding', () => {
+    const HELPER = `${ME}+helper`
+    const asked: string[] = []
+    const rows = agentRows({
+      members: members(ME, [{ id: HELPER, handle: 'helper', principal: ME, profile: 'helper' }, { id: 'token:bob+scout', handle: 'scout', principal: 'token:bob', profile: 'scout' }]),
+      people: [],
+      heard: (id) => (id === HELPER ? { id: 3, channel: 'dev', thread: 2, at: 'x' } : null),
+      working: (profile) => {
+        asked.push(profile)
+        return { thread: 1, since: NOW }
+      },
+      tasks: [{ id: 7, channel: 'dev', text: 'Look into it', state: 'claimed', claim: { by: { principal: ME, profile: 'helper' }, until: new Date(NOW + 1000).toISOString() } }],
+      now: NOW,
+    })
+    expect(rows.map((row) => [row.id, row.kind, row.mention])).toEqual([[CLAUDE, 'agent', true], [HELPER, 'connected', true], ['token:bob+scout', 'connected', true], [ME, 'person', false]])
+    expect(rows[1]).toMatchObject({ name: 'helper', working: null, presence: null, last: { channel: 'dev' }, task: { id: 7 } })
+    expect(rows[1]!.colour).toMatch(/^#/)
+    // Parade only asks whether its own agents are working: it doesn't run the others.
+    expect(asked).toEqual(['claude'])
+  })
+
+  it('says whether an agent parade doesn\'t start is listening, or when it last checked in, from what muster says', () => {
+    const HELPER = `${ME}+helper`
+    const SCOUT = `${ME}+scout`
+    const QUIET = `${ME}+quiet`
+    const asked: string[] = []
+    const said: Record<string, { seen: string | null; waiting: boolean }> = {
+      [HELPER]: { seen: '2026-12-07T11:59:50Z', waiting: true },
+      [SCOUT]: { seen: '2026-12-07T11:40:00Z', waiting: false },
+      [QUIET]: { seen: null, waiting: false },
+    }
+    const rows = agentRows({
+      members: members(ME, [HELPER, SCOUT, QUIET, `${ME}+gone`].map((id) => ({ id, handle: id.split('+')[1]!, principal: ME, profile: id.split('+')[1]! }))),
+      people: [],
+      heard: () => null,
+      working: () => null,
+      seen: (id) => {
+        asked.push(id)
+        return said[id] ?? null
+      },
+      tasks: [],
+      now: NOW,
+    })
+    const presence = Object.fromEntries(rows.map((row) => [row.name, row.presence]))
+    expect(presence).toEqual({
+      Claude: null,
+      helper: { listening: true, seen: '2026-12-07T11:59:50Z' },
+      scout: { listening: false, seen: '2026-12-07T11:40:00Z' },
+      // Never heard since muster started keeping track, or not an actor at all: nothing to say.
+      quiet: null,
+      gone: null,
+      ada: null,
+    })
+    // Only asked of the agents parade doesn't start: the roster's have "working now", people have neither.
+    expect(asked).toEqual([HELPER, SCOUT, QUIET, `${ME}+gone`])
+  })
+})
+
+describe('/api/agents', () => {
+  let dir: string
+  let team: Board
+  let me: string
+  let env: Record<string, string>
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'parade-agents-'))
+    team = board({ dir: join(dir, 'board') })
+    me = (await team.whoami()).principal
+    env = { PARADE_STATE: join(dir, 'state') }
+  })
+  afterEach(() => {
+    team.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  const HOST = '127.0.0.1:4310'
+  const get = async (): Promise<AgentRow[]> => {
+    const response = await handle(team, new Request(`http://${HOST}/api/agents`, { headers: { host: HOST } }), env)
+    expect(response.status).toBe(200)
+    return ((await response.json()) as { ok: { rows: AgentRow[] } }).ok.rows
+  }
+
+  it('says where each was last heard, what an agent holds, and whether it is working now', async () => {
+    await team.post({ channel: 'dev', text: 'hello' })
+    const root = await team.as('claude').post({ channel: 'ops', text: 'on it' })
+    const later = await team.as('claude').reply({ to: root.id, text: 'nearly' })
+    const helped = await team.as('helper').post({ channel: 'dev', text: 'not on the roster' })
+    await team.backend.post({ principal: 'local:user:zed', profile: null }, { channel: 'studio', text: 'from someone else' })
+    const job = await team.taskCreate({ channel: 'ops', text: 'Fix the flaky test', for: 'claude' })
+    await team.as('claude').taskClaim({ id: job.task.id })
+
+    let rows = await get()
+    expect(rows.map((row) => [row.id, row.kind])).toEqual([[`${me}+claude`, 'agent'], [`${me}+helper`, 'connected'], [me, 'person'], ['local:user:zed', 'person']])
+    const claude = rows[0]!
+    expect(claude).toMatchObject({ name: 'Claude', mention: true, last: { id: later.id, channel: 'ops', thread: root.id }, working: null, task: { id: job.task.id, channel: 'ops', text: 'Fix the flaky test' } })
+    // An agent parade doesn't start: by the name it writes as, where it wrote, and never working.
+    expect(rows[1]).toMatchObject({ name: 'helper', mention: true, last: { id: helped.id, channel: 'dev' }, working: null, task: null })
+    // Its post was a call, so muster says when it checked in; it has no wait open.
+    expect(rows[1]!.presence).toMatchObject({ listening: false, seen: expect.any(String) })
+    expect(rows[0]!.presence).toBeNull()
+    // A wait opens: listening, until it says it closed.
+    await team.as('helper').presence({ waiting: 60 })
+    expect((await get())[1]!.presence).toMatchObject({ listening: true })
+    await team.as('helper').presence({ waiting: null })
+    expect((await get())[1]!.presence).toMatchObject({ listening: false, seen: expect.any(String) })
+    // Making the task wrote its message, as you.
+    expect(rows[2]).toMatchObject({ you: true, mention: false, last: { id: job.task.id, channel: 'ops' }, task: null })
+    expect(rows[3]).toMatchObject({ name: 'zed', mention: false, last: { channel: 'studio' } })
+
+    // Its latest message deleted, it was last heard where it wrote before.
+    await team.as('claude').remove({ id: later.id })
+    expect((await get())[0]?.last?.id).toBe(root.id)
+
+    // A wake under way, in this very process: working, on that thread.
+    const write = recorder(activityFile(activityDir(env), root.id, 'claude'))
+    write({ kind: 'start', resumed: false, pid: process.pid })
+    expect((await get())[0]?.working).toMatchObject({ thread: root.id })
+    write({ kind: 'done', ok: true })
+    expect((await get())[0]?.working).toBeNull()
+  })
+
+  it('is read like the rest of the board', async () => {
+    const lan = { ...env, ALLOW_HOSTS: '192.168.1.20', PARADE_KEY: 'sesame' }
+    const at = '192.168.1.20:4310'
+    expect((await handle(team, new Request(`http://${at}/api/agents`, { headers: { host: at } }), lan)).status).toBe(401)
+  })
+})
+
+describe('the activity files', () => {
+  it('pass over a file nobody has written to for longer than a wake may run', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'parade-working-'))
+    try {
+      const file = activityFile(dir, 12, 'claude')
+      recorder(file)({ kind: 'start', resumed: false })
+      expect(workingOn(dir, 'claude', Date.now())?.thread).toBe(12)
+      expect(workingOn(dir, 'other', Date.now())).toBeNull()
+      const old = (Date.now() - STALE - 60_000) / 1000
+      utimesSync(file, old, old)
+      expect(workingOn(dir, 'claude', Date.now())).toBeNull()
+      expect(workingOn(join(dir, 'nowhere'), 'claude')).toBeNull()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

@@ -1,0 +1,15 @@
+# parade is the root package. apps/docs is the docs site, which renders docs/.
+packages:
+  - apps/*
+
+# The docs site's Cloudflare tooling, as in muster: neither needs its install script to build or deploy.
+allowBuilds:
+  esbuild: false
+  # Only `wrangler dev` and the local Workers preview need this binary; a deploy doesn't.
+  workerd: false
+
+# Don't install a version published less than a day ago. A malicious release is usually found and
+# pulled within hours, so a day's wait keeps it out. muster is exempt: parade pins its newest alpha.
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - '@openmuster/*'

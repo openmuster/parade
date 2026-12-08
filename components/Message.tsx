@@ -1,0 +1,312 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { AppWindow, Ellipsis, EyeOff, Link, MessageSquare, Paperclip, Pencil, SmilePlus, Trash2 } from 'lucide-react'
+import type { Message, Task } from '@openmuster/muster'
+import type { Act } from '@/lib/act'
+import { looksLikePicture } from '@/lib/files'
+import { onMac } from '@/lib/keys'
+import { byPerson, drawsCards, linkedReply, linkTo } from '@/lib/message'
+import type { Member } from '@/lib/roster'
+import { fromBoard, toBoard } from '@/lib/text'
+import { cn } from '@/lib/utils'
+import { picturesOf } from '@/lib/viewer'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { Attachment, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@/components/ui/attachment'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Message as MessageShape, MessageAvatar, MessageContent, MessageHeader } from '@/components/ui/message'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Textarea } from '@/components/ui/textarea'
+import { toast } from '@/components/ui/toast'
+import { Toggle } from '@/components/ui/toggle'
+import { ago, Face, fileUrl, OFFERED, REACTIONS, size, whoIs, whoIsId } from './bits'
+import { ImageViewer } from './ImageViewer'
+import { Text } from './Text'
+
+export type Show = (message: number, file: Message['attachments'][number]) => void
+
+/** A write the page asks for, as App's `act` does it: null when it was refused (App says why). */
+export type Change = (body: Act) => Promise<unknown>
+
+const OPEN = new Set<Task['state']>(['waiting', 'ready', 'claimed', 'blocked'])
+const hover = 'text-muted-foreground opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-60'
+
+/** Who a task is with: who holds it, else who it is for. Never who made it. */
+export function withWhom(task: Pick<Task, 'claim' | 'for'>, members: Member[]): string | null {
+  // `for` is an actor's whole ID, or one of the person's own profiles by its bare name.
+  if (task.claim) return whoIs(task.claim.by, members).name
+  if (task.for) return members.find((member) => member.profile === task.for)?.name ?? whoIsId(task.for, members).name
+  return null
+}
+
+function State({ task, members }: { task: Task; members: Member[] }) {
+  const with_ = withWhom(task, members)
+  return <Badge variant="chip" className="chip state" data-state={task.state}>{task.state}{with_ ? ` · ${with_}` : ''}</Badge>
+}
+
+function Reactions({ message, me, members, react }: { message: Message; me: string; members: Member[]; react?: (emoji: string, remove: boolean) => void }) {
+  return Object.entries(message.reactions)
+    .filter(([, ids]) => ids.length > 0)
+    .map(([name, ids]) => {
+      const mine = ids.includes(me)
+      const label = `${REACTIONS[name] ?? `:${name}:`} ${ids.length}`
+      const who = ids.map((id) => whoIsId(id, members).name).join(', ')
+      return react ? (
+        <Toggle key={name} size="chip" variant="chip" pressed={mine} onPressedChange={() => react(name, mine)} title={who} className="chip">{label}</Toggle>
+      ) : (
+        <Badge key={name} variant="chip" className="chip" title={who}>{label}</Badge>
+      )
+    })
+}
+
+/** The reactions on offer, from a button that shows while the message is hovered or focused. */
+function ReactPicker({ message, me, react }: { message: Message; me: string; react: (emoji: string, remove: boolean) => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label="React" className={cn('-my-1.5 ml-auto self-center rounded-full', hover)} />}>
+        <SmilePlus />
+      </PopoverTrigger>
+      <PopoverContent side="top" align="end" className="w-auto flex-row gap-0.5 rounded-full p-0.5" aria-label="React">
+        {OFFERED.map((name) => (
+          <Button key={name} variant="ghost" size="icon-sm" className="rounded-full text-[15px]" aria-label={name} onClick={() => { setOpen(false); react(name, (message.reactions[name] ?? []).includes(me)) }}>{REACTIONS[name]}</Button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
+ * Copies the address of a message's thread, and for a reply the reply itself. Clipboard access can be
+ * refused (an http page on another device has none), so a toast says either way.
+ */
+async function copyLink(message: Message): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(linkTo(location.origin + location.pathname, message))
+    toast('Link copied', { description: message.re === null ? 'It opens this thread.' : 'It opens this thread at this reply.' })
+  } catch {
+    toast('The link couldn\'t be copied.', { type: 'error' })
+  }
+}
+
+/** What can be done with a message in an open thread, from a button that shows while it is hovered or focused. */
+function MessageMenu({ message, mine, onEdit, onDelete, onUnread }: { message: Message; mine: boolean; onEdit: () => void; onDelete: () => void; onUnread?: () => void }) {
+  // Closing gives focus back to the button, except after Edit: the box that opens keeps it.
+  const [after, setAfter] = useState<'trigger' | 'none'>('trigger')
+  return (
+    <DropdownMenu onOpenChange={(open: boolean) => { if (open) setAfter('trigger') }}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Message actions" className={cn('-my-1.5 self-center rounded-full', hover)} />}>
+        <Ellipsis />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48" finalFocus={after}>
+        <DropdownMenuGroup>
+          {onUnread && <DropdownMenuItem value="unread" onSelect={onUnread}><EyeOff /> Mark unread<DropdownMenuShortcut>{onMac() ? '⌥-click' : 'Alt-click'}</DropdownMenuShortcut></DropdownMenuItem>}
+          <DropdownMenuItem value="link" onSelect={() => void copyLink(message)}><Link /> Copy link</DropdownMenuItem>
+          {mine && <DropdownMenuItem value="edit" onSelect={() => { setAfter('none'); onEdit() }}><Pencil /> Edit</DropdownMenuItem>}
+          {mine && <DropdownMenuItem value="delete" variant="destructive" onSelect={onDelete}><Trash2 /> Delete…</DropdownMenuItem>}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/**
+ * A message's text in a box to change it, mentions as the handles a person types. Enter saves, Shift+Enter
+ * is a new line, and Escape puts it back. Text that didn't change is not written: an edit is on the board for good.
+ */
+function Editing({ message, members, change, done }: { message: Message; members: Member[]; change: Change; done: () => void }) {
+  const [draft, setDraft] = useState(() => fromBoard(message.text, members))
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    const text = toBoard(draft, members)
+    if (text.trim() === '' || saving) return
+    if (text === message.text) return done()
+    setSaving(true)
+    const answer = await change({ do: 'edit', id: message.id, text, revision: message.revision })
+    setSaving(false)
+    if (answer !== null) done()
+  }
+  return (
+    <div className="flex flex-col gap-1.5" onClick={(event) => event.stopPropagation()}>
+      <Textarea
+        autoFocus
+        value={draft}
+        aria-label="Edit message"
+        disabled={saving}
+        className="max-h-64 min-h-10 bg-raise"
+        onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            done()
+          } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            void save()
+          }
+        }}
+      />
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Button size="xs" className="rounded-full" disabled={saving || draft.trim() === ''} onClick={() => void save()}>Save</Button>
+        <Button size="xs" variant="ghost" className="rounded-full" onClick={done}>Cancel</Button>
+        <span>Enter to save, Escape to cancel</span>
+      </div>
+    </div>
+  )
+}
+
+/** Asks before deleting: it can't be undone, and a task's first message takes the task with it. */
+function Deleting({ message, task, open, setOpen, change }: { message: Message; task: Task | null; open: boolean; setOpen: (open: boolean) => void; change: Change }) {
+  const callsOff = message.re === null && task !== null && OPEN.has(task.state)
+  return (
+    <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete this message?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {callsOff ? `It is task #${task.id}'s first message: deleting it calls the task off, and a called-off task can't be reopened. ` : ''}
+            {message.re === null ? 'Its replies stay. ' : ''}A deleted message can't be brought back.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep it</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => { setOpen(false); void change({ do: 'delete', id: message.id }) }}>{callsOff ? 'Delete and call it off' : 'Delete'}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+export function MessageView(props: {
+  message: Message
+  members: Member[]
+  me: string
+  /** In a channel's list: the whole row opens the thread, and its text is cut short. `lit`: marked for a moment, as a jump's landing. */
+  row?: { replies: number; last: Message | null; task: Task | null; open: () => void; lit?: boolean }
+  root?: boolean
+  task?: Task | null
+  react?: (emoji: string, remove: boolean) => void
+  show?: Show
+  /** In an open thread: edit and delete, offered on the person's own messages. */
+  change?: Change
+  /** Moves your read mark back to just before this message: from its menu, or a click with ⌥ (Alt) held. */
+  unread?: (message: Message) => void
+}) {
+  const { message, members, me, row, change } = props
+  const [editing, setEditing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const pictures = picturesOf(message.attachments)
+  const [viewing, setViewing] = useState<number | null>(null)
+  const mine = !row && !message.deleted && change !== undefined && byPerson(message.by, me)
+  const [lit, setLit] = useState(false)
+  const self = useRef<HTMLDivElement>(null)
+  // A link to a reply (`#m<id>`) scrolls to it once it is drawn, after App has put the thread at its end, and
+  // marks it for a moment. The mark is motion, so it is left out for a reader who asked for less.
+  useEffect(() => {
+    if (row || message.re === null || linkedReply(location.hash) !== message.id) return
+    self.current?.scrollIntoView({ block: 'center' })
+    setLit(true)
+    const off = setTimeout(() => setLit(false), 1600)
+    return () => clearTimeout(off)
+  }, [row, message.re, message.id])
+  const person = whoIs(message.by, members)
+  const task = row?.task ?? props.task ?? null
+  const reacted = Object.values(message.reactions).some((ids) => ids.length > 0)
+  const body = (
+    <>
+      <MessageAvatar className="self-start bg-transparent">
+        <Face person={person} />
+      </MessageAvatar>
+      <MessageContent className="gap-1">
+        <MessageHeader className="by flex-wrap items-baseline gap-x-1.5 px-0" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>
+          <b className="text-base font-semibold text-(--name,var(--foreground))">{person.name}</b>
+          {person.via && <span>via {person.via}</span>}
+          <time dateTime={message.at} title={new Date(message.at).toLocaleString()}>{ago(message.at)}</time>
+          {message.editedAt && <span>edited</span>}
+          {props.react && !message.deleted && <ReactPicker message={message} me={me} react={props.react} />}
+          {!row && !message.deleted && <MessageMenu message={message} mine={mine} onEdit={() => setEditing(true)} onDelete={() => setDeleting(true)} onUnread={props.unread && (() => props.unread!(message))} />}
+        </MessageHeader>
+        {mine && editing ? (
+          <Editing message={message} members={members} change={change!} done={() => setEditing(false)} />
+        ) : (
+          <div className={cn('body prose-message text-base', row && 'line-clamp-5')}>{message.deleted ? <span className="text-faint italic">deleted</span> : <Text text={message.text} mentions={message.mentions} members={members} cards={drawsCards(message.by, me, members.flatMap((member) => (member.kind === 'agent' && member.profile ? [member.profile] : [])))} blocks={message.blocks} />}</div>
+        )}
+        {mine && <Deleting message={message} task={task} open={deleting} setOpen={setDeleting} change={change!} />}
+        {message.attachments.length > 0 && (
+          <AttachmentGroup className="mt-1 flex-wrap items-start overflow-visible">
+            {message.attachments.map((file) =>
+              looksLikePicture(file.type) ? (
+                <Attachment key={file.id} orientation="vertical" className="thumb w-[132px] max-md:w-[108px]" title={file.name}>
+                  <AttachmentMedia variant="image" className="aspect-auto h-20 max-md:h-16 *:[img]:aspect-auto *:[img]:h-full">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={fileUrl(message.id, file.id)} alt={file.name} loading="lazy" />
+                  </AttachmentMedia>
+                  <AttachmentTrigger aria-label={`Open ${file.name}`} onClick={(event) => { event.stopPropagation(); setViewing(pictures.indexOf(file)) }} />
+                </Attachment>
+              ) : (
+                <Attachment key={file.id} size="xs" className="file min-w-0">
+                  <AttachmentMedia><Paperclip /></AttachmentMedia>
+                  <AttachmentContent>
+                    <AttachmentTitle>{file.name}</AttachmentTitle>
+                    <AttachmentDescription>{size(file.size)}</AttachmentDescription>
+                  </AttachmentContent>
+                  <AttachmentTrigger render={<a href={fileUrl(message.id, file.id)} download={file.name} aria-label={`Download ${file.name}`} onClick={(event) => event.stopPropagation()} />} />
+                </Attachment>
+              ),
+            )}
+          </AttachmentGroup>
+        )}
+        {(task || message.labels.ref || message.labels.project || message.labels.preview || (row && row.replies > 0) || reacted) && (
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            {message.labels.ref && <Badge variant="chip" className="chip state">{message.labels.ref}{message.labels.state ? ` · ${message.labels.state}` : ''}</Badge>}
+            {message.labels.project && <Badge variant="chip" className="chip"><span>{message.labels.project}</span></Badge>}
+            {task && <State task={task} members={members} />}
+            {message.labels.preview && <Badge variant="chip" className="chip"><AppWindow /> <span>preview</span></Badge>}
+            {row && row.replies > 0 && (
+              <Badge variant="chip" className="chip"><MessageSquare /> <span>{row.replies} {row.replies === 1 ? 'reply' : 'replies'}{row.last ? ` · ${whoIs(row.last.by, members).name} ${ago(row.last.at)}` : ''}</span></Badge>
+            )}
+            <Reactions message={message} me={me} members={members} react={props.react} />
+          </div>
+        )}
+      </MessageContent>
+    </>
+  )
+  const shape = 'msg gap-3 rounded-lg p-2.5 animate-rise'
+  // A message jumped to is marked for a moment. The mark is motion, so it is left out for a reader who asked for less.
+  const litMark = 'motion-safe:data-lit:bg-raise motion-safe:data-lit:ring-1 motion-safe:data-lit:ring-line-strong'
+  // ⌥-click (Alt elsewhere) marks it unread from here, as in Slack; not on a link, a button or a box, which are their own.
+  const altUnread = (event: React.MouseEvent): boolean => {
+    if (!event.altKey || !props.unread || message.deleted || (event.target as Element).closest('a, button, input, textarea, [role=button]:not(.row)')) return false
+    event.preventDefault()
+    props.unread(message)
+    return true
+  }
+  // Beside the message, not in it: a row is a button, and its click opens the thread.
+  const viewer = pictures.length > 0 && <ImageViewer message={message.id} pictures={pictures} at={viewing} onAt={setViewing} onShow={props.show && ((file) => props.show!(message.id, file))} />
+  if (row)
+    return (
+      <>
+        <MessageShape role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-raise', litMark, 'motion-safe:data-lit:duration-700')} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) row.open() }}>
+          {body}
+        </MessageShape>
+        {viewer}
+      </>
+    )
+  return (
+    <>
+      <MessageShape
+        ref={self}
+        id={message.re === null ? undefined : `m${message.id}`}
+        role="article"
+        data-lit={lit ? '' : undefined}
+        onClick={altUnread}
+        className={cn(shape, 'motion-safe:transition-colors motion-safe:duration-700', litMark, props.root && 'root mb-2 rounded-none border-b pb-4')}
+      >
+        {body}
+      </MessageShape>
+      {viewer}
+    </>
+  )
+}

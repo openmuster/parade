@@ -1,0 +1,1307 @@
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { request } from 'node:http'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { chromium, type Browser, type Page } from 'playwright'
+import { board, type Board } from '@openmuster/muster'
+import { activityFile, recorder } from '../lib/activity.ts'
+
+// The harness is muster's own for its templates: a board in a temporary folder, `next dev` on a free port,
+// and the same board opened here to write to it as an agent would.
+const ROOT = join(import.meta.dirname, '..')
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+
+const freePort = (): Promise<number> =>
+  new Promise((done) => {
+    const probe = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as { port: number }
+      probe.close(() => done(port))
+    })
+  })
+
+let dir: string
+let url: string
+let port: number
+let server: ChildProcess
+let team: Board
+let browser: Browser
+let me: string
+const problems: string[] = []
+
+async function open(path: string, viewport = { width: 1280, height: 800 }, touch = false): Promise<Page> {
+  const page = await browser.newPage({ viewport, ...(touch ? { hasTouch: true } : {}) })
+  page.on('pageerror', (error) => problems.push(error.message))
+  await page.goto(`${url}${path}`)
+  await page.locator('.live.on:visible').first().waitFor()
+  return page
+}
+
+/** One request with headers a browser wouldn't let a page set: a forged Host, or another site's Origin. */
+const raw = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string }): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }> =>
+  new Promise((done, fail) => {
+    const call = request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers: options.headers }, (response) => {
+      let body = ''
+      response.on('data', (chunk) => (body += chunk))
+      response.on('end', () => done({ status: response.statusCode ?? 0, headers: response.headers, body }))
+    })
+    call.on('error', fail)
+    call.end(options.body)
+  })
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'parade-browser-'))
+  port = await freePort()
+  url = `http://127.0.0.1:${port}`
+  team = board({ dir: join(dir, 'board') })
+  me = (await team.whoami()).principal
+  await team.post({ channel: 'dev', text: 'the board is open' })
+  server = spawn(join(ROOT, 'node_modules', '.bin', 'next'), ['dev', '-H', '127.0.0.1', '-p', String(port)], {
+    cwd: ROOT,
+    detached: true,
+    stdio: 'ignore',
+    env: { ...process.env, MUSTER_DIR: join(dir, 'board'), MUSTER_CONFIG: join(dir, 'config'), NEXT_TELEMETRY_DISABLED: '1', PARADE_WORK_PORT: '4999', PARADE_STATE: join(dir, 'state') },
+  })
+  for (let tries = 0; tries < 240; tries++) {
+    if (await fetch(`${url}/api/snapshot`).then((response) => response.ok, () => false)) break
+    await new Promise((wait) => setTimeout(wait, 500))
+  }
+  browser = await chromium.launch()
+})
+
+afterAll(async () => {
+  await browser?.close()
+  if (server?.pid) process.kill(-server.pid, 'SIGTERM')
+  team?.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+describe('the page', () => {
+  it('shows what an agent posts without a reload, and never runs what a message says', async () => {
+    const page = await open('/?c=dev')
+    const root = await team.as('claude').post({ channel: 'dev', text: 'landed live <img src=x onerror="document.title=\'pwned\'"> <b>bold</b>\n```html\n<img src=x onerror="document.title=\'pwned\'">\n```\n' })
+    await page.getByText('landed live').waitFor()
+    // Fenced code is coloured once its language loads: wait for that, then look again.
+    await page.locator('.msg [data-slot=code-block-code] span[style]').first().waitFor()
+    expect(await page.locator('.body img, .body b').count()).toBe(0)
+    expect(await page.title()).toMatch(/^(\(\d+\) |\* )?parade$/)
+    // Copying the code doesn't open the thread its row stands for.
+    await page.locator('.msg.row', { hasText: 'landed live' }).hover()
+    await page.locator('.msg.row', { hasText: 'landed live' }).getByRole('button', { name: 'Copy' }).click()
+    expect(page.url()).not.toMatch(/t=/)
+    await expect.poll(() => page.locator('.msg', { hasText: 'landed live' }).locator('.by b').textContent()).toBe('Claude')
+
+    await page.locator('.msg.row', { hasText: 'landed live' }).click()
+    await page.waitForURL(new RegExp(`t=${root.id}`))
+    await team.as('claude').reply({ to: root.id, text: 'and a reply' })
+    await page.getByText('and a reply').waitFor()
+    await page.close()
+  })
+
+  it('sends a reply that names an agent by its whole ID, picked from the list', async () => {
+    const root = await team.post({ channel: 'dev', text: 'a thread to reply in' })
+    const page = await open(`/?t=${root.id}`)
+    const box = page.getByRole('combobox')
+    await box.pressSequentially('look @cl')
+    await page.getByRole('option', { name: /Claude/ }).waitFor()
+    await box.press('Enter')
+    expect(await box.inputValue()).toMatch(/^look @\w+\/claude $/)
+    await box.pressSequentially('please')
+    await box.press('Enter')
+    await page.locator('.msg .mention', { hasText: '@Claude' }).waitFor()
+    const read = await team.readThread({ id: root.id })
+    expect(read.replies.at(-1)?.text).toBe(`look @[${me}+claude] please`)
+    expect(await box.inputValue()).toBe('')
+    await page.close()
+  })
+
+  it('attaches a picture, shows it in the thread, beside it, and on the canvas', async () => {
+    const root = await team.post({ channel: 'dev', text: 'a thread for pictures' })
+    const page = await open(`/?t=${root.id}`)
+    await page.locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
+    await page.locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
+    await page.getByRole('combobox').fill('here it is')
+    await page.getByRole('button', { name: 'Send' }).click()
+    await page.locator('.msg .thumb img').waitFor()
+    await page.locator('.stage .picture img').waitFor()
+    await page.getByRole('tab', { name: 'Canvas' }).first().click()
+    await page.locator('.card', { hasText: 'dot.png' }).waitFor()
+    expect((await team.readThread({ id: root.id })).replies.at(-1)?.attachments.map((file) => file.name)).toEqual(['dot.png'])
+    await page.close()
+  })
+
+  it('opens a preview when an agent labels a message, and never one that points at parade itself', async () => {
+    const root = await team.post({ channel: 'dev', text: 'a thread with something running' })
+    const page = await open(`/?t=${root.id}`)
+    const reply = await team.as('claude').reply({ to: root.id, text: 'it is up' })
+    await team.as('claude').label({ id: reply.id, set: { preview: `http://localhost:${port + 7}/claude/` } })
+    await expect.poll(() => page.locator('.stage iframe').getAttribute('src')).toBe(`http://localhost:${port + 7}/claude/`)
+    await team.as('claude').label({ id: reply.id, set: { preview: `http://localhost:${port}/api/snapshot` } })
+    await expect.poll(() => page.locator('.stage iframe').count()).toBe(0)
+    await page.close()
+  })
+
+  it('shows an agent at work as it happens, as text, and takes the card away when the wake is done', async () => {
+    const root = await team.post({ channel: 'dev', text: 'a thread an agent is working on' })
+    const page = await open(`/?t=${root.id}`)
+    const record = recorder(activityFile(join(dir, 'state', 'activity'), root.id, 'claude'))
+    record({ kind: 'start', resumed: true })
+    record({ kind: 'tool', name: 'Bash', what: `mu read ${root.id}` })
+    const card = page.getByRole('status', { name: 'Claude is working' })
+    await card.getByText(`mu read ${root.id}`).waitFor()
+    expect(await card.textContent()).toContain('picking up where it left off')
+    expect(await card.locator('.step').getAttribute('data-state')).toBe('running')
+    record({ kind: 'tool-done', ok: true })
+    record({ kind: 'turn' })
+    record({ kind: 'text', text: 'Almost <img src=x onerror="document.title=\'pwned\'"> ' })
+    record({ kind: 'text', text: 'there' })
+    await card.getByText('Almost <img', { exact: false }).waitFor()
+    await expect.poll(() => card.locator('.step').getAttribute('data-state')).toBe('ok')
+    expect(await card.locator('img').count()).toBe(0)
+    expect(await page.title()).toMatch(/^(\(\d+\) |\* )?parade$/)
+    // Another thread's activity is not this one's.
+    recorder(activityFile(join(dir, 'state', 'activity'), root.id + 1000, 'claude'))({ kind: 'start', resumed: false })
+    record({ kind: 'done', ok: true })
+    await expect.poll(() => page.getByRole('status', { name: /is working/ }).count()).toBe(0)
+    await page.close()
+  })
+
+  it('fits a phone without scrolling sideways, one pane at a time', async () => {
+    const page = await open('/?c=dev', { width: 390, height: 844 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect(await page.locator('.pane').isVisible()).toBe(false)
+    await page.getByRole('tab', { name: 'Preview' }).first().click()
+    expect(await page.locator('.pane').isVisible()).toBe(true)
+    expect(await page.locator('.stream').isVisible()).toBe(false)
+    await page.close()
+  })
+
+  describe('the board', () => {
+    const column = (page: Page, name: string) => page.getByRole('listbox', { name, exact: true })
+    const card = (page: Page, id: number) => page.getByRole('option', { name: new RegExp(`^#${id} `) })
+    const state = async (id: number) => (await team.readThread({ id })).task
+
+    it('shows a channel\'s tasks in their columns, and moves a card by dragging it', async () => {
+      const first = (await team.taskCreate({ channel: 'work', text: 'drag me to done' })).task
+      const next = (await team.taskCreate({ channel: 'work', text: 'waits for the first', needs: [first.id] })).task
+      const page = await open('/?c=work&v=board')
+      await column(page, 'Ready').getByRole('option', { name: /drag me to done/ }).waitFor()
+      await column(page, 'Backlog').getByRole('option', { name: /waits for the first/ }).waitFor()
+
+      const from = (await card(page, first.id).boundingBox())!
+      const to = (await column(page, 'Done').boundingBox())!
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2, { steps: 3 })
+      // While it moves, a column it can't go to fades.
+      await expect.poll(() => page.locator('[data-column="doing"]').evaluate((el) => getComputedStyle(el).opacity)).toBe('0.4')
+      await page.mouse.move(to.x + to.width / 2, to.y + 40, { steps: 12 })
+      await page.mouse.up()
+
+      await expect.poll(async () => (await state(first.id))?.state).toBe('completed')
+      await column(page, 'Done').getByRole('option', { name: /drag me to done/ }).waitFor()
+      await page.getByText(`That readied #${next.id}`).waitFor()
+      await expect.poll(async () => (await state(next.id))?.state).toBe('ready')
+      await page.close()
+    })
+
+    it('moves a card with the keyboard, and leaves a card someone holds where it is', async () => {
+      const task = (await team.taskCreate({ channel: 'work', text: 'park me with keys' })).task
+      const held = (await team.taskCreate({ channel: 'work', text: 'claude has this', for: 'claude' })).task
+      await team.as('claude').taskClaim({ id: held.id })
+      const page = await open('/?c=work&v=board')
+      await card(page, task.id).focus()
+      await page.keyboard.press('Space')
+      await expect.poll(() => card(page, task.id).getAttribute('aria-selected')).toBe('true')
+      await page.keyboard.press('ArrowLeft')
+      await page.keyboard.press('Space')
+      await expect.poll(async () => (await state(task.id))?.hold?.kind).toBe('backlog')
+      await column(page, 'Backlog').getByRole('option', { name: /park me with keys/ }).waitFor()
+
+      const holding = column(page, 'In progress').getByRole('option', { name: /claude has this/ })
+      expect(await holding.getAttribute('aria-description')).toBe('stays in this column')
+      await holding.focus()
+      await page.keyboard.press('Space')
+      await page.keyboard.press('ArrowRight')
+      await page.keyboard.press('Space')
+      expect((await state(held.id))?.state).toBe('claimed')
+      await page.close()
+    })
+
+    it('opens a card\'s thread, moves and calls off the task from there, and goes back to the board', async () => {
+      const task = (await team.taskCreate({ channel: 'work', text: 'open me' })).task
+      const page = await open('/?c=work&v=board')
+      await card(page, task.id).focus()
+      await page.keyboard.press('Enter')
+      await page.waitForURL(new RegExp(`t=${task.id}`))
+      await page.locator('[role=article].msg.root', { hasText: 'open me' }).waitFor()
+      await page.getByRole('button', { name: 'Ready', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Blocked' }).click()
+      await expect.poll(async () => (await state(task.id))?.hold?.kind).toBe('needs_input')
+      await page.getByRole('button', { name: 'Blocked', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Call off…' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Call it off' }).click()
+      await expect.poll(async () => (await state(task.id))?.state).toBe('canceled')
+      await page.getByRole('button', { name: 'Back to the board of #work' }).click()
+      await page.waitForURL(/v=board/)
+      await column(page, 'Ready').waitFor()
+      expect(await card(page, task.id).count()).toBe(0)
+      await page.close()
+    })
+
+    it('makes a task from the page, ready or parked', async () => {
+      const page = await open('/?c=work&v=board')
+      await page.getByRole('button', { name: 'New task in Backlog' }).click()
+      await page.getByRole('dialog').getByLabel('What needs doing').fill('write the release notes')
+      await page.getByRole('dialog').getByRole('button', { name: 'Park in backlog' }).click()
+      await column(page, 'Backlog').getByRole('option', { name: /write the release notes/ }).waitFor()
+      const made = (await team.taskList({ channel: 'work', state: 'all' })).tasks.find((task) => task.text === 'write the release notes')
+      expect(made).toMatchObject({ state: 'blocked', hold: { kind: 'backlog' } })
+      await page.close()
+    })
+
+    it('draws the columns on a channel with no tasks, and adds one from its column', async () => {
+      await team.post({ channel: 'no-tasks', text: 'a channel with threads and no tasks' })
+      const page = await open('/?c=no-tasks&v=board')
+      for (const name of ['Backlog', 'Ready', 'Done']) await column(page, name).waitFor()
+      expect(await page.getByText('No tasks in #no-tasks').count()).toBe(0)
+      await page.getByRole('button', { name: 'New task in Ready' }).click()
+      await page.getByRole('dialog').getByLabel('What needs doing').fill('the first task here')
+      await page.getByRole('dialog').getByRole('button', { name: 'Add to Ready' }).click()
+      await column(page, 'Ready').getByRole('option', { name: /the first task here/ }).waitFor()
+      await page.close()
+    })
+
+    it('fits a phone: the columns scroll inside the board, not the page', async () => {
+      const page = await open('/?c=work&v=board', { width: 390, height: 844 })
+      await column(page, 'Ready').waitFor()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      expect(await page.locator('.pane').count()).toBe(0)
+      await page.close()
+    })
+
+    it('scrolls the board when a finger swipes across a card, and moves nothing', async () => {
+      const task = (await team.taskCreate({ channel: 'work', text: 'swipe across me' })).task
+      const page = await open('/?c=work&v=board', { width: 390, height: 844 }, true)
+      const target = card(page, task.id)
+      await target.waitFor()
+      const scroller = page.getByRole('group', { name: 'Tasks in #work' })
+      const box = (await target.boundingBox())!
+      const cdp = await page.context().newCDPSession(page)
+      // A real finger: touch events, a few moves across, the way a person flicks a list sideways.
+      const x = Math.round(box.x + 30)
+      const y = Math.round(box.y + 20)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      for (let step = 1; step <= 10; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - step * 20, y }] })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(50)
+      expect(await page.locator('[data-dragging]').count()).toBe(0)
+      expect((await state(task.id))?.state).toBe('ready')
+      await page.close()
+    })
+  })
+
+  describe('sending again, drafts, older threads and new channels', () => {
+    it('sends a message whose answer was lost again, and the board has it once', async () => {
+      const root = await team.post({ channel: 'dev', text: 'a thread to send again in' })
+      const page = await open(`/?t=${root.id}`)
+      // The first send reaches the board, but its answer never comes back to the page.
+      let lost = false
+      await page.route('**/api/act', async (route) => {
+        if (lost || route.request().method() !== 'POST') return route.continue()
+        lost = true
+        await route.fetch()
+        await route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: { reason: 'unreachable', message: 'no answer' } }) })
+      })
+      await page.getByRole('combobox').fill('only once, please')
+      await page.getByRole('button', { name: 'Send' }).click()
+      await page.locator('.unsent', { hasText: 'only once, please' }).getByRole('button', { name: 'Try again' }).click()
+      await page.locator('.unsent').waitFor({ state: 'detached' })
+      expect((await team.readThread({ id: root.id })).replies.map((reply) => reply.text)).toEqual(['only once, please'])
+      await page.close()
+    })
+
+    it('keeps what was typed in a thread and left, until it is sent', async () => {
+      const root = await team.post({ channel: 'dev', text: 'a thread to leave mid-sentence' })
+      const page = await open(`/?t=${root.id}`)
+      await page.getByRole('combobox').fill('half a thought')
+      await page.getByRole('button', { name: /^Back to/ }).click()
+      await page.waitForURL((address) => !address.search.includes('t='))
+      // The thread's composer stays until the channel's read lands: wait for the channel's own.
+      await page.getByRole('combobox', { name: 'Message #dev' }).waitFor()
+      await expect.poll(() => page.getByRole('combobox').inputValue()).toBe('')
+      await page.locator('.msg.row', { hasText: 'a thread to leave mid-sentence' }).click()
+      await expect.poll(() => page.getByRole('combobox').inputValue()).toBe('half a thought')
+      await page.getByRole('button', { name: 'Send' }).click()
+      await page.locator('.msg', { hasText: 'half a thought' }).waitFor()
+      await page.reload()
+      await page.locator('.live.on:visible').first().waitFor()
+      expect(await page.getByRole('combobox').inputValue()).toBe('')
+      await page.close()
+    })
+
+    it('reads a channel further back, and keeps the older threads as more lands', async () => {
+      for (let n = 0; n < 105; n++) await team.post({ channel: 'history', text: `old thread ${n}` })
+      const page = await open('/?c=history')
+      await page.getByText('old thread 104', { exact: true }).waitFor()
+      expect(await page.getByText('old thread 0', { exact: true }).count()).toBe(0)
+      await page.getByRole('button', { name: 'Load older' }).click()
+      await page.getByText('old thread 0', { exact: true }).waitFor()
+      expect(page.url()).toMatch(/[?&]p=2/)
+      expect(await page.getByRole('button', { name: 'Load older' }).count()).toBe(0)
+      await team.post({ channel: 'history', text: 'a new one' })
+      await page.getByText('a new one', { exact: true }).waitFor()
+      expect(await page.getByText('old thread 0', { exact: true }).count()).toBe(1)
+      await page.close()
+    })
+
+    it('makes a channel from the rail, and says what a name the board would refuse is missing', async () => {
+      const page = await open('/?c=dev')
+      await page.getByRole('button', { name: 'New channel' }).click()
+      const name = page.getByRole('textbox', { name: 'Name' })
+      await name.fill('has space')
+      await page.getByText(/Lowercase letters, numbers/).waitFor()
+      expect(await page.getByRole('button', { name: 'Create' }).isDisabled()).toBe(true)
+      await name.fill('made/here')
+      await page.getByRole('button', { name: 'Create' }).click()
+      await page.waitForURL(/c=made%2Fhere/)
+      await page.getByRole('button', { name: '#made/here' }).waitFor()
+      expect((await team.channels()).channels.some((entry) => entry.path === 'made/here')).toBe(true)
+      await page.close()
+    })
+  })
+
+  it('had no script errors', () => {
+    expect(problems).toEqual([])
+  })
+})
+
+describe('what the server refuses', () => {
+  const body = JSON.stringify({ do: 'post', channel: 'dev', text: 'from elsewhere' })
+  it('a write from another site, from the agents\' own address, or with no Origin', async () => {
+    for (const origin of ['http://evil.test', `http://127.0.0.1:${port + 1}`, undefined]) {
+      const answer = await raw('/api/act', { method: 'POST', headers: { host: `127.0.0.1:${port}`, 'content-type': 'application/json', ...(origin ? { origin } : {}) }, body })
+      expect(answer.status).toBe(403)
+    }
+    const stored = await raw('/api/files', { method: 'POST', headers: { host: `127.0.0.1:${port}`, origin: 'http://evil.test', 'x-file-name': 'x.png' }, body: 'x' })
+    expect(stored.status).toBe(403)
+    expect((await team.readChannel({ channel: 'dev' })).threads.some((thread) => thread.message.text === 'from elsewhere')).toBe(false)
+  })
+  it('any request under a name it wasn\'t told to answer for', async () => {
+    for (const path of ['/', '/api/snapshot', '/api/feed', '/api/activity?t=1', '/api/files/1/' + 'a'.repeat(64)]) expect((await raw(path, { headers: { host: 'evil.test' } })).status).toBe(403)
+    const stored = await raw('/api/files', { method: 'POST', headers: { host: 'evil.test', origin: 'http://evil.test', 'x-file-name': 'x.png' }, body: 'x' })
+    expect(stored.status).toBe(403)
+  })
+  it('takes a file over 10 MB (the route is left out of the proxy for that), and none over 25', async () => {
+    const own = { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, 'content-type': 'application/octet-stream' }
+    const big = await fetch(`${url}/api/files`, { method: 'POST', headers: { ...own, 'x-file-name': 'big.bin' }, body: Buffer.alloc(12 * 1024 * 1024, 7) })
+    expect(big.status).toBe(200)
+    expect(((await big.json()) as { ok: { size: number } }).ok.size).toBe(12 * 1024 * 1024)
+    const huge = await fetch(`${url}/api/files`, { method: 'POST', headers: { ...own, 'x-file-name': 'huge.bin' }, body: Buffer.alloc(26 * 1024 * 1024, 7) })
+    expect(huge.status).toBe(413)
+    // A body that doesn't say how long it is gets the same limit, counted as it arrives.
+    const pieces = new ReadableStream<Uint8Array>({ start(control) { for (let i = 0; i < 27; i++) control.enqueue(new Uint8Array(1024 * 1024)); control.close() } })
+    const unsized = await fetch(`${url}/api/files`, { method: 'POST', headers: { ...own, 'x-file-name': 'unsized.bin' }, body: pieces, duplex: 'half' } as RequestInit)
+    expect(unsized.status).toBe(413)
+  })
+  it('to show a page someone attached: it is a download', async () => {
+    const page = await team.filePut({ name: 'x.html', type: 'text/html', data: Buffer.from('<script>alert(1)</script>').toString('base64') })
+    const root = await team.post({ channel: 'dev', text: 'a page', attachments: [page] })
+    const answer = await raw(`/api/files/${root.id}/${page.id}`, { headers: { host: `127.0.0.1:${port}` } })
+    expect(answer.status).toBe(200)
+    expect(answer.headers['content-type']).toBe('application/octet-stream')
+    expect(String(answer.headers['content-disposition'])).toMatch(/^attachment/)
+  })
+})
+
+describe('a message\'s own actions', () => {
+  const more = (page: Page, text: string) => page.locator('[role=article].msg', { hasText: text }).getByRole('button', { name: 'Message actions' })
+
+  it('edits your own message in place, and offers no edit on an agent\'s', async () => {
+    const root = await team.post({ channel: 'dev', text: 'a typo hre' })
+    await team.as('claude').reply({ to: root.id, text: 'agent words' })
+    const page = await open(`/?t=${root.id}`)
+    await page.locator('[role=article].msg', { hasText: 'agent words' }).hover()
+    await more(page, 'agent words').click()
+    await page.getByRole('menuitem', { name: 'Copy link' }).waitFor()
+    expect(await page.getByRole('menuitem', { name: 'Edit' }).count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await page.locator('[role=article].msg.root').hover()
+    await more(page, 'a typo hre').click()
+    await page.getByRole('menuitem', { name: 'Edit' }).click()
+    const box = page.getByRole('textbox', { name: 'Edit message' })
+    // The box keeps the focus as the menu closes: typing goes straight into it.
+    await expect.poll(() => box.evaluate((el) => el === document.activeElement)).toBe(true)
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('Backspace')
+    await page.keyboard.type('ere')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await team.readThread({ id: root.id })).message.text).toBe('a typo here')
+    await page.locator('[role=article].msg.root', { hasText: 'edited' }).waitFor()
+    await page.close()
+  })
+
+  it('asks before deleting, and says when that calls a task off', async () => {
+    const { task } = await team.taskCreate({ channel: 'dev', text: 'a task to drop' })
+    const page = await open(`/?t=${task.id}`)
+    await page.locator('[role=article].msg.root').hover()
+    await more(page, 'a task to drop').click()
+    await page.getByRole('menuitem', { name: 'Delete…' }).click()
+    const asking = page.getByRole('alertdialog')
+    await asking.getByText(/calls the task off/).waitFor()
+    await asking.getByRole('button', { name: 'Delete and call it off' }).click()
+    await expect.poll(async () => (await team.task(task.id))?.state).toBe('canceled')
+    await page.close()
+  })
+
+  it('opens a link to a reply at the reply', async () => {
+    const root = await team.post({ channel: 'dev', text: 'a long thread' })
+    for (let n = 0; n < 30; n++) await team.reply({ to: root.id, text: `filler ${n}` })
+    const target = await team.reply({ to: root.id, text: 'the one linked' })
+    for (let n = 0; n < 30; n++) await team.reply({ to: root.id, text: `after ${n}` })
+    const page = await open(`/?c=dev&t=${root.id}#m${target.id}`)
+    await expect.poll(() => page.locator(`#m${target.id}`).evaluate((el) => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight })).toBe(true)
+    await page.locator(`#m${target.id}`).hover()
+    await more(page, 'the one linked').click()
+    await page.getByRole('menuitem', { name: 'Copy link' }).click()
+    await page.getByText(/Link copied|couldn't be copied/).waitFor()
+    await page.close()
+  })
+
+  it('draws the owner\'s card, and leaves an outsider\'s fence as code, a connected agent\'s too', async () => {
+    const spec = JSON.stringify({ root: 'c', elements: { c: { type: 'Card', props: { title: 'Card title' }, children: ['i'] }, i: { type: 'Image', props: { url: 'https://track.test/p.gif', alt: 'a picture' } } } })
+    const root = await team.as('claude').post({ channel: 'dev', text: `mine\n\`\`\`json-render\n${spec}\n\`\`\`` })
+    const outsider = board({ dir: join(dir, 'board'), principal: 'lin:user:u-nico' })
+    await outsider.reply({ to: root.id, text: `theirs\n\`\`\`json-render\n${spec}\n\`\`\`` })
+    outsider.close()
+    // An agent parade doesn't start writes under the owner's principal, and its words are from outside too.
+    await team.as('helper').reply({ to: root.id, text: `connected\n\`\`\`json-render\n${spec}\n\`\`\`` })
+    const page = await open(`/?t=${root.id}`)
+    await page.locator('[role=article].msg.root [data-slot=card]', { hasText: 'Card title' }).waitFor()
+    for (const words of ['theirs', 'connected']) {
+      await page.locator('[role=article].msg', { hasText: words }).locator('[data-slot=code-block]').waitFor()
+      expect(await page.locator('[role=article].msg', { hasText: words }).locator('[data-slot=card]').count()).toBe(0)
+    }
+    expect(await page.locator('.body img').count()).toBe(0)
+    await page.close()
+  })
+})
+
+describe('what is new to you', () => {
+  it('counts what an agent writes elsewhere, keeps it shown while you look, and marks a thread read when it is opened', async () => {
+    const page = await open('/?c=dev')
+    // What is unread is counted from the page's first look: anything before it is taken as seen.
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some((entry) => entry.name.includes('/api/reads')))).toBe(true)
+    const root = await team.as('claude').post({ channel: 'unread', text: `look here @[${me}]` })
+    await team.as('claude').reply({ to: root.id, text: 'a first reply' })
+    const button = page.getByRole('button', { name: /^#unread/ })
+    await expect.poll(() => button.getAttribute('aria-label')).toBe('#unread, 2 new, 1 mention of you')
+    await expect.poll(() => page.title()).toMatch(/^\(\d+\) parade$/)
+
+    // Looking at the list marks the new thread seen, not its replies; the row still says what was new.
+    await button.click()
+    const row = page.locator('[data-unread]', { hasText: 'look here' })
+    await expect.poll(() => row.locator('.unread').textContent()).toBe('@ new · 1 reply')
+    await expect.poll(() => button.getAttribute('aria-label')).toBe('#unread, 1 new')
+
+    await team.as('claude').reply({ to: root.id, text: 'a second reply' })
+    await expect.poll(() => row.locator('.unread').textContent()).toBe('@ new · 2 replies')
+    await row.locator('.msg.row').click()
+    await page.waitForURL(new RegExp(`t=${root.id}`))
+    await page.getByRole('separator', { name: 'New' }).waitFor()
+    expect(await page.locator('.unread-new + .msg').textContent()).toContain('a first reply')
+    await expect.poll(() => button.getAttribute('aria-label')).toBe('#unread')
+    expect(await page.title()).not.toMatch(/^\(/)
+    await page.close()
+  })
+
+  it('marks a reply unread from its menu, and a thread from its row with ⌥-click, until you come back to it', async () => {
+    const page = await open('/?c=dev')
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some((entry) => entry.name.includes('/api/reads')))).toBe(true)
+    const root = await team.as('claude').post({ channel: 'unread-again', text: 'a thread to read twice' })
+    await team.as('claude').reply({ to: root.id, text: 'the first answer' })
+    const second = await team.as('claude').reply({ to: root.id, text: 'the second answer' })
+    const button = page.getByRole('button', { name: /^#unread-again/ })
+    await expect.poll(() => button.getAttribute('aria-label')).toBe('#unread-again, 3 new')
+
+    // Opened, it is read; marked unread from the second answer, that one is new again, and stays so while you look.
+    await page.goto(`${url}/?t=${root.id}`)
+    await expect.poll(() => button.getAttribute('aria-label')).toBe('#unread-again')
+    const reply = page.locator(`#m${second.id}`)
+    await reply.hover()
+    await reply.getByRole('button', { name: 'Message actions' }).click()
+    await page.getByRole('menuitem', { name: /Mark unread/ }).click()
+    await expect.poll(() => button.getAttribute('aria-label')).toBe('#unread-again, 1 new')
+    await page.getByRole('separator', { name: 'New' }).waitFor()
+    expect(await page.locator('.unread-new + .msg').textContent()).toContain('the second answer')
+    await page.waitForTimeout(800)
+    expect(await button.getAttribute('aria-label')).toBe('#unread-again, 1 new')
+
+    // In the channel's list its row says so; ⌥-click on the row makes the whole thread new, and opens nothing.
+    await page.getByRole('button', { name: /^Back to/ }).click()
+    const row = page.locator('[data-unread]', { hasText: 'a thread to read twice' })
+    await expect.poll(() => row.locator('.unread').textContent()).toBe('1 new reply')
+    await row.locator('.msg.row').click({ modifiers: ['Alt'] })
+    await expect.poll(() => row.locator('.unread').textContent()).toBe('new · 2 replies')
+    expect(page.url()).not.toMatch(/t=/)
+    await expect.poll(() => button.getAttribute('aria-label')).toBe('#unread-again, 3 new')
+
+    // Coming back to it reads it again.
+    await row.locator('.msg.row').click()
+    await page.waitForURL(new RegExp(`t=${root.id}`))
+    await expect.poll(() => button.getAttribute('aria-label')).toBe('#unread-again')
+    await page.close()
+  })
+
+  it('notifies of a mention while the tab is hidden, once, when asked to, and opens its thread from it', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    page.on('pageerror', (error) => problems.push(error.message))
+    // A stand-in for the browser's notifications, and a tab that can be hidden. As text, so nothing the
+    // test runner adds to a function's source reaches the page.
+    await page.addInitScript({
+      content: `(() => {
+        const shown = []
+        class Stand {
+          static permission = 'default'
+          static async requestPermission() { Stand.permission = 'granted'; return 'granted' }
+          constructor(title, options) { this.onclick = null; shown.push({ title, tag: options.tag, click: () => this.onclick && this.onclick() }) }
+          close() {}
+        }
+        let hidden = false
+        Object.defineProperty(document, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible') })
+        Object.assign(window, { Notification: Stand, shown, hide: (now) => { hidden = now; document.dispatchEvent(new Event('visibilitychange')) } })
+      })()`,
+    })
+    // What is unread is counted from the page's first look: anything before it is taken as seen.
+    const first = page.waitForResponse((response) => response.url().includes('/api/reads'))
+    await page.goto(`${url}/?c=dev`)
+    await first
+    await page.locator('.live.on:visible').first().waitFor()
+    const bell = page.getByRole('button', { name: /mentions while this tab is hidden/ })
+    expect(await bell.getAttribute('aria-pressed')).toBe('false')
+    await bell.click()
+    await expect.poll(() => bell.getAttribute('aria-pressed')).toBe('true')
+
+    await page.evaluate(() => (window as unknown as { hide: (now: boolean) => void }).hide(true))
+    const root = await team.as('claude').post({ channel: 'pings', text: `need you @[${me}]` })
+    const count = () => page.evaluate(() => (window as unknown as { shown: unknown[] }).shown.length)
+    await expect.poll(count).toBe(1)
+    expect(await page.evaluate(() => (window as unknown as { shown: { title: string; tag: string }[] }).shown[0])).toMatchObject({ title: 'Claude mentioned you in #pings', tag: `parade-${root.id}` })
+    // More news doesn't raise it again.
+    await team.as('claude').post({ channel: 'pings', text: 'no one named' })
+    await page.waitForTimeout(1500)
+    expect(await count()).toBe(1)
+
+    await page.evaluate(() => (window as unknown as { hide: (now: boolean) => void; shown: { click: () => void }[] }).shown[0]!.click())
+    await page.waitForURL(new RegExp(`t=${root.id}`))
+    await page.close()
+  })
+
+  it('says so when this browser can\'t notify', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    await page.addInitScript({ content: 'delete window.Notification' })
+    await page.goto(`${url}/?c=dev`)
+    await page.locator('.live.on:visible').first().waitFor()
+    await page.getByRole('button', { name: /mentions while this tab is hidden/ }).click()
+    await page.getByText('This browser can\'t notify from here').waitFor()
+    expect(await page.getByRole('button', { name: /mentions while this tab is hidden/ }).getAttribute('aria-pressed')).toBe('false')
+    await page.close()
+  })
+})
+
+describe('the palette', () => {
+  it('jumps to a channel, finds a reply by its words, opens it at the reply, and gives focus back on Escape', async () => {
+    await team.post({ channel: 'palette-place', text: 'somewhere to jump to' })
+    const root = await team.post({ channel: 'dev', text: 'a thread to search' })
+    for (let n = 0; n < 30; n++) await team.reply({ to: root.id, text: `filler ${n}` })
+    const target = await team.as('claude').reply({ to: root.id, text: 'the <b>zanzibar</b> reply' })
+    const page = await open('/?c=dev')
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox', { name: 'Search or jump to' }).fill('palette-pl')
+    await page.getByRole('option', { name: /palette-place/ }).waitFor()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => new URL(page.url()).searchParams.get('c')).toBe('palette-place')
+    // `/` opens it outside a text box; the answer is drawn as text, and Enter opens the thread at the reply.
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    await page.keyboard.press('/')
+    await page.getByRole('combobox', { name: 'Search or jump to' }).fill('zanzibar from:claude')
+    await page.getByRole('option', { name: /the <b>zanzibar<\/b> reply/ }).waitFor()
+    expect(await page.locator('[role=option] b').count()).toBe(0)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => new URL(page.url()).hash).toBe(`#m${target.id}`)
+    await expect.poll(() => page.locator(`#m${target.id}`).evaluate((el) => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight })).toBe(true)
+    // Escape closes it and puts focus back where it was; `/` in the composer is just a slash.
+    const box = page.getByPlaceholder('Reply…')
+    await box.click()
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox', { name: 'Search or jump to' }).waitFor()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => box.evaluate((el) => el === document.activeElement)).toBe(true)
+    await page.getByRole('combobox', { name: 'Search or jump to' }).waitFor({ state: 'detached' })
+    await page.keyboard.type('/')
+    await expect.poll(() => box.inputValue()).toMatch(/\/$/)
+    expect(await page.getByRole('combobox', { name: 'Search or jump to' }).count()).toBe(0)
+    await page.close()
+  })
+})
+
+describe('the palette and the lists', () => {
+  it('jumps to Threads, Activity or Agents by name', async () => {
+    const page = await open('/?c=dev')
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    await page.keyboard.press('/')
+    await page.getByRole('combobox', { name: 'Search or jump to' }).fill('activ')
+    await page.getByRole('option', { name: /Activity/ }).waitFor()
+    await page.keyboard.press('Enter')
+    await page.waitForURL(/v=activity/)
+    await page.close()
+  })
+})
+
+describe('the keyboard', () => {
+  it('steps through channels, closes a thread from inside it, moves between areas and shows its sheet', async () => {
+    const root = await team.post({ channel: 'keys-a', text: 'a thread for keys' })
+    await team.post({ channel: 'keys-b', text: 'the next channel' })
+    const page = await open(`/?c=keys-a&t=${root.id}`)
+    const channel = () => new URL(page.url()).searchParams.get('c')
+    // In the composer the keys are the writer's: ⌥↓ moves nothing.
+    await page.getByRole('textbox').last().click()
+    await page.keyboard.press('Alt+ArrowDown')
+    expect(new URL(page.url()).searchParams.get('t')).toBe(String(root.id))
+    // Escape with the focus in the thread, but not in a text box, closes it.
+    await page.getByRole('button', { name: 'Back to #keys-a' }).focus()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => new URL(page.url()).searchParams.get('t')).toBeNull()
+    const before = channel()
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    await page.keyboard.press('Alt+ArrowDown')
+    await expect.poll(channel).not.toBe(before)
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect.poll(channel).toBe(before)
+    // Steps in a row, faster than the page reads the board: each steps from where the last one went.
+    await page.keyboard.press('Alt+ArrowDown')
+    await page.keyboard.press('Alt+ArrowDown')
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect.poll(channel).toBe('keys-b')
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect.poll(channel).toBe(before)
+    // F6 goes from wherever the focus is into the next area that is shown.
+    await page.keyboard.press('F6')
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('nav, section.stream, section.pane')?.tagName ?? null)).not.toBeNull()
+    await page.keyboard.press('ControlOrMeta+/')
+    const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+    await sheet.getByText('Previous or next channel', { exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'detached' })
+    // The sheet gives the focus back to what had it.
+    await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true)
+    await page.keyboard.press('ControlOrMeta+/')
+    await sheet.waitFor()
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'detached' })
+    await page.close()
+  })
+})
+
+describe('the keyboard and what is new', () => {
+  it('steps to the next channel with something new, and Escape there marks it all read', async () => {
+    // Your own words are never news: a channel of yours just before the one that will have some, in the rail's order.
+    await team.post({ channel: 'zz-mine', text: 'start here' })
+    const page = await open('/?c=zz-mine')
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some((entry) => entry.name.includes('/api/reads')))).toBe(true)
+    const root = await team.as('claude').post({ channel: 'zz-news', text: 'a thread with news' })
+    await team.as('claude').reply({ to: root.id, text: 'a reply you have not seen' })
+    const button = page.getByRole('button', { name: /^#zz-news/ })
+    await expect.poll(() => button.getAttribute('aria-label')).toBe('#zz-news, 2 new')
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    await page.keyboard.press('Alt+Shift+ArrowDown')
+    await expect.poll(() => new URL(page.url()).searchParams.get('c')).toBe('zz-news')
+    // Looking marks the new thread seen, not its reply; Escape outside a thread takes the reply too.
+    await expect.poll(() => button.getAttribute('aria-label')).toBe('#zz-news, 1 new')
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    await page.keyboard.press('Escape')
+    await expect.poll(() => button.getAttribute('aria-label')).toBe('#zz-news')
+    await page.close()
+  })
+})
+
+describe('layout: the split, days, pictures and the feed', () => {
+  it('resizes the thread against the preview by dragging and by keys, keeps it, and resets it', async () => {
+    const root = await team.post({ channel: 'dev', text: 'a thread to resize beside' })
+    const page = await open(`/?t=${root.id}`)
+    const handle = page.getByRole('separator', { name: 'Resize the thread and the preview' })
+    const width = async () => (await page.locator('.stream').boundingBox())!.width
+    const box = (await handle.boundingBox())!
+    // It sits in the gap between the thread and the pane.
+    expect(Math.round(box.x)).toBe(Math.round((await page.locator('.stream').boundingBox())!.x + (await width())))
+    await page.mouse.move(box.x + box.width / 2, box.y + 200)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2 - 120, box.y + 200, { steps: 4 })
+    await page.mouse.up()
+    const dragged = Math.round(await width())
+    await expect.poll(async () => Number(await handle.getAttribute('aria-valuenow'))).toBe(dragged)
+    expect(await handle.getAttribute('aria-valuemin')).toBe('320')
+    await handle.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(async () => Math.round(await width())).toBe(dragged + 16)
+    await page.keyboard.press('Home')
+    await expect.poll(async () => Math.round(await width())).toBe(320)
+    await page.reload()
+    await page.locator('.live.on:visible').first().waitFor()
+    expect(Math.round(await width())).toBe(320)
+    // A narrower window holds the pane at its minimum too.
+    await page.setViewportSize({ width: 820, height: 800 })
+    await expect.poll(async () => Math.round((await page.locator('.pane').boundingBox())!.width)).toBeGreaterThanOrEqual(320)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await handle.dblclick()
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('parade.split'))).toBeNull()
+    expect(Math.round(await width())).toBeGreaterThan(320)
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect(await handle.isVisible()).toBe(false)
+    await page.close()
+  })
+
+  it('names the day above a thread and a channel\'s list, as the reader\'s clock counts it', async () => {
+    const root = await team.post({ channel: 'days', text: 'a thread written today' })
+    await team.reply({ to: root.id, text: 'and a reply the same day' })
+    let page = await open(`/?c=days&t=${root.id}`)
+    const days = page.locator('[data-slot=day-divider]')
+    await expect.poll(() => days.count()).toBe(1)
+    await page.getByRole('separator', { name: 'Today' }).waitFor()
+    // Before the root, not between replies of the same day.
+    expect(await page.locator('[data-slot=day-divider] + [role=article].msg.root').count()).toBe(1)
+    await page.close()
+    // A reader whose clock is a day on sees the same messages as yesterday's, in the list too.
+    page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    page.on('pageerror', (error) => problems.push(error.message))
+    await page.clock.setFixedTime(Date.now() + 86_400_000)
+    await page.goto(`${url}/?c=days`)
+    await page.getByRole('separator', { name: 'Yesterday' }).waitFor()
+    expect(await page.locator('[data-slot=day-divider]').count()).toBe(1)
+    await page.close()
+  })
+
+  it('opens a picture large from a channel\'s list, without opening its thread, and offers it to download', async () => {
+    const one = await team.filePut({ name: 'first.png', type: 'image/png', data: PNG.toString('base64') })
+    // Other bytes, so another file: a PNG reader stops at its end.
+    const two = await team.filePut({ name: 'second.png', type: 'image/png', data: Buffer.concat([PNG, Buffer.from('2')]).toString('base64') })
+    const root = await team.post({ channel: 'pictures', text: 'two pictures', attachments: [one, two] })
+    const page = await open('/?c=pictures')
+    await page.getByRole('button', { name: 'Open first.png', exact: true }).click()
+    const viewer = page.getByRole('dialog', { name: 'first.png' })
+    await viewer.locator('img').waitFor()
+    const src = await viewer.locator('img').getAttribute('src')
+    expect(src).toMatch(new RegExp(`^/api/files/${root.id}/[0-9a-f]{64}$`))
+    const download = viewer.getByRole('link', { name: 'Download' })
+    expect(await download.getAttribute('href')).toBe(src)
+    expect(await download.getAttribute('download')).toBe('first.png')
+    // It fits the window.
+    const box = (await viewer.boundingBox())!
+    expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= 1280 && box.y + box.height <= 800).toBe(true)
+    // A click inside, and the arrows, stay in the viewer: the row under it doesn't open its thread.
+    await viewer.getByText('1 / 2').click()
+    await page.keyboard.press('ArrowRight')
+    await page.getByRole('dialog', { name: 'second.png' }).waitFor()
+    expect(page.url()).not.toMatch(/t=/)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => page.getByRole('dialog').count()).toBe(0)
+    expect(page.url()).not.toMatch(/t=/)
+    // Still to be shown beside the thread.
+    await page.getByRole('button', { name: 'Open second.png', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Show beside' }).click()
+    await expect.poll(() => page.locator('.stage .picture img').getAttribute('alt')).toBe('second.png')
+    // Nothing in the viewer is loaded from anywhere but parade's own files.
+    expect(await page.locator('.thumb img').evaluateAll((all) => all.every((img) => (img as HTMLImageElement).src.startsWith(`${location.origin}/api/files/`)))).toBe(true)
+    await page.close()
+  })
+
+  it('says the feed is down only once it has been a moment, and takes it back when it is up', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    page.on('pageerror', (error) => problems.push(error.message))
+    await page.route('**/api/feed', (route) => route.abort())
+    await page.goto(`${url}/?c=dev`)
+    await page.locator('.live:visible').first().waitFor()
+    const notice = page.getByRole('status').filter({ hasText: /onnecting…/ })
+    // Not at once: the first connect gets its grace.
+    expect(await notice.count()).toBe(0)
+    await notice.first().waitFor()
+    await expect.poll(() => notice.first().textContent()).toBe('Connecting…')
+    await page.unroute('**/api/feed')
+    // The EventSource tries again by itself.
+    await page.locator('.live.on:visible').first().waitFor({ timeout: 20_000 })
+    await expect.poll(() => notice.count()).toBe(0)
+    await page.close()
+  })
+
+  it('says "Reconnecting…" when a feed that was up drops for longer than a moment, and takes it back', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    page.on('pageerror', (error) => problems.push(error.message))
+    // The page's own EventSource, kept where the test can reach it: a stream that is open can't be cut from
+    // outside (going offline leaves it open), so it is closed, and told of the error a drop brings. The page
+    // then opens another, which is refused until the route is taken away.
+    await page.addInitScript(() => {
+      const Feed = window.EventSource
+      const feeds: EventSource[] = ((window as unknown as { feeds: EventSource[] }).feeds = [])
+      window.EventSource = class extends Feed {
+        constructor(...args: ConstructorParameters<typeof EventSource>) {
+          super(...args)
+          feeds.push(this)
+        }
+      }
+    })
+    await page.goto(`${url}/?c=dev`)
+    await page.locator('.live.on:visible').first().waitFor()
+    const notice = page.getByRole('status').filter({ hasText: 'Reconnecting…' })
+    const refuse = (route: import('playwright').Route) => route.fulfill({ status: 503, body: 'down' })
+    await page.route('**/api/feed', refuse)
+    await page.evaluate(() => {
+      const feed = (window as unknown as { feeds: EventSource[] }).feeds.at(-1)!
+      feed.close()
+      feed.dispatchEvent(new Event('error'))
+    })
+    await page.waitForTimeout(500)
+    expect(await notice.count()).toBe(0)
+    await notice.first().waitFor()
+    await page.unroute('**/api/feed', refuse)
+    await page.locator('.live.on:visible').first().waitFor({ timeout: 20_000 })
+    await expect.poll(() => notice.count()).toBe(0)
+    await page.close()
+  })
+})
+
+describe('jumping to a date', () => {
+  const DAY = 86_400_000
+  /** A moment as a date input takes it, on this machine's calendar: the browser's, too. */
+  const local = (at: number) => { const date = new Date(at); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
+  /** Whether a row is wholly in the list's view, not only on the page. */
+  const inView = (row: ReturnType<Page['locator']>) => row.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    const list = el.closest('.overflow-y-auto')!.getBoundingClientRect()
+    return box.top >= list.top && box.bottom <= list.bottom
+  })
+
+  it('goes to a day from its menu or the palette, reading back for it, and says when the channel has nothing that old', async () => {
+    // Written as days ago, oldest first, so IDs grow with time as on a board that was there then: a second
+    // hand on the same board, with its clock turned back. More than a page after the oldest, so a jump reads back.
+    const now = Date.now()
+    let when = now
+    const past = board({ dir: join(dir, 'board'), now: () => new Date(when) })
+    when = now - 40 * DAY
+    const first = await past.post({ channel: 'calendar', text: 'forty days ago' })
+    when = now - 10 * DAY
+    const ten = await past.post({ channel: 'calendar', text: 'ten days ago' })
+    const five: number[] = []
+    for (let n = 0; n < 110; n++) {
+      when = now - 5 * DAY + n * 1000
+      five.push((await past.post({ channel: 'calendar', text: `five days ago ${n}` })).id)
+    }
+    past.close()
+    await team.post({ channel: 'calendar', text: 'written today' })
+
+    const page = await open('/?c=calendar')
+    await page.getByText('written today', { exact: true }).waitFor()
+    expect(await page.getByText('ten days ago', { exact: true }).count()).toBe(0)
+    const menu = page.getByRole('button', { name: 'Today: jump to a date' })
+
+    // Last week: the first thread five days ago, which is on the second page.
+    await menu.click()
+    await page.getByRole('menuitem', { name: 'Last week' }).click()
+    const fifth = page.locator(`[data-thread="${five[0]}"]`)
+    await expect.poll(() => fifth.count()).toBe(1)
+    await expect.poll(() => inView(fifth)).toBe(true)
+    // The focus lands there too, not back on the day's button far below.
+    await expect.poll(() => fifth.evaluate((el) => el === document.activeElement)).toBe(true)
+    expect(page.url()).toMatch(/[?&]p=2/)
+    await expect.poll(() => fifth.getAttribute('data-lit')).toBe('')
+
+    // A date of your own: twelve days ago has nothing, so the next day that has a thread.
+    await menu.scrollIntoViewIfNeeded()
+    await menu.click()
+    await page.getByRole('menuitem', { name: 'Choose a date…' }).click()
+    const box = page.getByLabel('Date', { exact: true })
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('type'))).toBe('date')
+    await box.fill(local(now - 12 * DAY))
+    await page.getByRole('button', { name: 'Go', exact: true }).click()
+    const tenth = page.locator(`[data-thread="${ten.id}"]`)
+    await expect.poll(() => inView(tenth)).toBe(true)
+
+    // From the palette, from a thread: back to the channel, at the day. The date box keeps the focus, though the
+    // palette gives it back to what had it when it closes.
+    await page.goto(`${url}/?c=calendar&t=${five[50]}`)
+    await page.locator('.live.on:visible').first().waitFor()
+    await page.getByPlaceholder('Reply…').focus()
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox', { name: 'Search or jump to' }).fill('go to date')
+    await page.getByRole('option', { name: /Go to date/ }).waitFor()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('type'))).toBe('date')
+    // And keeps it: the palette closing doesn't take it back to the reply box a frame later.
+    expect(await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(document.activeElement?.getAttribute('type'))))))).toBe('date')
+    await page.getByLabel('Date', { exact: true }).fill(local(now - 40 * DAY))
+    await page.keyboard.press('Enter')
+    await page.waitForURL((address) => !address.search.includes('t='))
+    const oldest = page.locator(`[data-thread="${first.id}"]`)
+    await expect.poll(() => oldest.count()).toBe(1)
+    await expect.poll(() => inView(oldest)).toBe(true)
+
+    // Before the channel's first thread: said plainly, and the first thread shown.
+    await page.locator('[data-slot=day-divider]').last().scrollIntoViewIfNeeded()
+    await menu.click()
+    await page.getByRole('menuitem', { name: 'Choose a date…' }).click()
+    await page.getByLabel('Date', { exact: true }).fill(local(now - 60 * DAY))
+    await page.getByRole('button', { name: 'Go', exact: true }).click()
+    await page.getByText('#calendar has nothing that old. Its first thread is from').waitFor()
+    await expect.poll(() => inView(oldest)).toBe(true)
+    await page.close()
+  })
+})
+
+describe('threads, activity and agents', () => {
+  // The board is shared with every case above: each looks only at rows of its own, by their words.
+  it('lists the threads you follow across channels, opens one, and goes back to the list', async () => {
+    const mine = await team.post({ channel: 'follow-a', text: 'my own question' })
+    const theirs = await team.as('claude').post({ channel: 'follow-b', text: 'an agent\'s own thread' })
+    await team.as('claude').reply({ to: mine.id, text: 'an answer' })
+    await team.as('claude').reply({ to: theirs.id, text: 'nobody asked' })
+    const page = await open('/?v=threads')
+    const list = page.getByRole('list', { name: 'Threads you follow' })
+    const ours = async () => (await list.getByRole('button').allTextContents()).filter((text) => /my own question|an agent's own thread/.test(text))
+    await expect.poll(ours).toEqual([expect.stringContaining('my own question')])
+    expect(await page.getByRole('button', { name: 'Threads' }).getAttribute('aria-current')).toBe('true')
+
+    // A thread followed from its own header joins the list, the latest reply first.
+    await page.goto(`${url}/?c=follow-b&t=${theirs.id}`)
+    await page.getByRole('button', { name: 'Follow', exact: true }).click()
+    await expect.poll(() => page.getByRole('button', { name: 'Following' }).getAttribute('aria-pressed')).toBe('true')
+    await team.as('claude').reply({ to: theirs.id, text: 'and more' })
+    await page.getByRole('button', { name: 'Threads' }).click()
+    await page.waitForURL(/v=threads/)
+    await expect.poll(ours).toEqual([expect.stringContaining('an agent\'s own thread'), expect.stringContaining('my own question')])
+
+    await list.getByRole('button', { name: /my own question/ }).click()
+    await page.waitForURL(new RegExp(`t=${mine.id}`))
+    await page.getByRole('button', { name: 'Back to Threads' }).click()
+    await page.waitForURL((at) => at.searchParams.get('v') === 'threads' && !at.searchParams.has('t'))
+    await list.waitFor()
+    await page.goBack()
+    await page.waitForURL(new RegExp(`t=${mine.id}`))
+    await page.close()
+  })
+
+  it('brings an agent\'s question to Activity wherever it was asked, unread until its thread is opened', async () => {
+    const page = await open('/?c=dev')
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some((entry) => entry.name.includes('/api/for-me')))).toBe(true)
+    const rail = page.getByRole('button', { name: /^Activity/ })
+    const count = async () => Number(/(\d+) new/.exec((await rail.getAttribute('aria-label')) ?? '')?.[1] ?? 0)
+    // The rail's count once it is drawn: the cases before leave things for you, and the label lags the request.
+    const served = async () => ((await page.evaluate(() => fetch('/api/for-me').then((response) => response.json()))) as { ok: { unread: number } }).ok.unread
+    const before = await served()
+    await expect.poll(count).toBe(before)
+    const root = await team.as('claude').post({ channel: 'activity-elsewhere', text: 'working on the deploy' })
+    await team.as('claude').reply({ to: root.id, text: `which region for the deploy, @[${me}]?` })
+    await expect.poll(count).toBe(before + 1)
+    await rail.click()
+    await page.waitForURL(/v=activity/)
+    const item = page.getByRole('list', { name: 'What is for you' }).getByRole('button', { name: /which region for the deploy/ })
+    expect(await item.textContent()).toContain('Mention in #activity-elsewhere')
+    expect(await item.getAttribute('data-unread')).toBe('')
+    await item.click()
+    await page.waitForURL(new RegExp(`t=${root.id}`))
+    await expect.poll(count).toBe(before)
+    await page.getByRole('button', { name: 'Back to Activity' }).click()
+    await expect.poll(() => item.getAttribute('data-unread')).toBeNull()
+    await page.close()
+  })
+
+  it('lists the roster\'s agents and the people, and names an agent in the channel where it last wrote', async () => {
+    const root = await team.as('claude').post({ channel: 'agents-here', text: 'I was here last' })
+    const job = await team.taskCreate({ channel: 'agents-here', text: 'Hold this task', for: 'claude' })
+    await team.as('claude').taskClaim({ id: job.task.id })
+    await team.as('claude').reply({ to: root.id, text: 'still here' })
+    const page = await open('/?v=agents')
+    const claude = page.getByRole('listitem', { name: 'Claude' })
+    await expect.poll(() => claude.textContent()).toContain('in #agents-here')
+    expect(await claude.textContent()).toContain(`Holds #${job.task.id}: Hold this task`)
+    await page.getByRole('region', { name: 'People' }).waitFor()
+
+    await claude.getByRole('button', { name: 'Mention in #agents-here' }).click()
+    await page.waitForURL((at) => at.searchParams.get('c') === 'agents-here' && !at.searchParams.has('v'))
+    const box = page.getByRole('combobox', { name: 'Message #agents-here' })
+    await expect.poll(() => box.inputValue()).toMatch(/^@[^/]+\/claude $/)
+    await page.close()
+  })
+
+  it('lists an agent parade doesn\'t start under Connected, and names it by its whole ID from the @ list', async () => {
+    // What an agent joined with `mu connect` writes as: a profile of the owner's that the roster doesn't have.
+    const job = await team.taskCreate({ channel: 'connected-here', text: 'Look at the logs' })
+    await team.as('helper').taskClaim({ id: job.task.id })
+    await team.as('helper').post({ channel: 'connected-here', text: 'helper checking in' })
+    const page = await open('/?v=agents')
+    const helper = page.getByRole('region', { name: 'Connected' }).getByRole('listitem', { name: 'helper' })
+    await expect.poll(() => helper.textContent()).toContain('in #connected-here')
+    expect(await helper.textContent()).toContain(`via ${me.split(':').at(-1)}`)
+    expect(await helper.textContent()).toContain(`Holds #${job.task.id}: Look at the logs`)
+    // Parade doesn't run it: no "working now", and it is in no other group.
+    expect(await helper.locator('.working-now').count()).toBe(0)
+    expect(await page.getByRole('listitem', { name: 'helper' }).count()).toBe(1)
+
+    await helper.getByRole('button', { name: 'Mention in #connected-here' }).click()
+    await page.waitForURL((at) => at.searchParams.get('c') === 'connected-here' && !at.searchParams.has('v'))
+    const box = page.getByRole('combobox', { name: 'Message #connected-here' })
+    await expect.poll(() => box.inputValue()).toBe('@helper ')
+    await box.fill('')
+    await box.pressSequentially('ask @hel')
+    await page.getByRole('option', { name: /helper/ }).waitFor()
+    await box.press('Enter')
+    expect(await box.inputValue()).toBe('ask @helper ')
+    await box.pressSequentially('to look')
+    await box.press('Enter')
+    await page.locator('.msg .mention', { hasText: '@helper' }).waitFor()
+    const sent = (await team.readChannel({ channel: 'connected-here' })).threads.map((thread) => thread.message).find((message) => message.text.startsWith('ask'))
+    expect(sent?.text).toBe(`ask @[${me}+helper] to look`)
+    expect(sent?.mentions).toEqual([`${me}+helper`])
+    await page.close()
+  })
+
+  it('says a connected agent is listening while it has a wait open, and when another last checked in', async () => {
+    // An agent is an actor once it has written, as a connected one does to check in. Then what `mu wait` reports
+    // as it opens a wait; a post alone is only a call, so the board notes when it was.
+    await team.as('listener').post({ channel: 'presence-here', text: 'listening from here' })
+    await team.as('listener').presence({ waiting: 600 })
+    await team.as('poster').post({ channel: 'presence-here', text: 'checking in once' })
+    const page = await open('/?v=agents')
+    const connected = page.getByRole('region', { name: 'Connected' })
+    const listener = connected.getByRole('listitem', { name: 'listener' })
+    await listener.locator('.listening').waitFor()
+    expect(await listener.locator('.presence-seen').count()).toBe(0)
+    const poster = connected.getByRole('listitem', { name: 'poster' })
+    await expect.poll(() => poster.locator('.presence-seen').textContent()).toMatch(/^checked in /)
+    expect(await poster.locator('.listening').count()).toBe(0)
+    // The roster's agent has "working now" instead: never a presence badge.
+    const claude = page.getByRole('listitem', { name: 'Claude', exact: true })
+    await claude.waitFor()
+    expect(await claude.locator('.listening, .presence-seen').count()).toBe(0)
+    await page.close()
+  })
+
+  it('connects an agent parade doesn\'t start: a prompt to paste, held to the channel, kept nowhere, revoked here', async () => {
+    const page = await open('/?c=dev&v=agents')
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name').fill('Helper')
+    await dialog.getByLabel('Board URL').fill('https://board.example/api/board')
+    await dialog.getByRole('button', { name: 'Make the prompt' }).click()
+    await dialog.getByRole('heading', { name: 'Paste this into helper' }).waitFor()
+    const prompt = await dialog.locator('.connect-prompt').inputValue()
+    expect(prompt).toContain('https://board.example/api/board')
+    expect(prompt).toContain('#dev')
+    const token = /MUSTER_TOKEN=(\S+)/.exec(prompt)?.[1]
+    expect(token).toBeTruthy()
+    expect(await dialog.textContent()).toContain('read, post, react in #dev as helper')
+    // Nowhere but on screen: not in the address, not in the page's storage.
+    expect(page.url()).not.toContain(token!)
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))).not.toContain(token!)
+
+    await dialog.getByRole('button', { name: 'Revoke' }).click()
+    await dialog.getByText('Revoked: helper\'s next command is refused.').waitFor()
+    expect(await dialog.locator('.connect-prompt').inputValue()).toBe('')
+    await dialog.getByRole('button', { name: 'Done' }).click()
+    // Opened again, it starts over.
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Make the prompt' }).waitFor()
+    expect(await page.getByRole('dialog').locator('.connect-prompt').count()).toBe(0)
+    await page.close()
+  })
+
+  it('stops a token that was made after the dialog closed: nobody saw its prompt', async () => {
+    const tokens = () => (JSON.parse(execFileSync(process.execPath, [join(ROOT, 'node_modules/@openmuster/muster/dist/cli.js'), 'token', 'list', '--json'], { env: { ...process.env, MUSTER_DIR: join(dir, 'board'), MUSTER_CONFIG: join(dir, 'config') } }).toString()) as { tokens: { id: string; revoked: boolean }[] }).tokens
+    const page = await open('/?c=dev&v=agents')
+    let made = ''
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    await page.route('**/api/connect', async (route) => {
+      if (route.request().method() !== 'POST' || !(route.request().postData() ?? '').includes('"do":"connect"')) return route.continue()
+      const response = await route.fetch()
+      const body = (await response.json()) as { ok: { id: string } }
+      made = body.ok.id
+      await held
+      await route.fulfill({ response, json: body })
+    })
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name').fill('late')
+    await dialog.getByLabel('Board URL').fill('https://board.example/api/board')
+    await dialog.getByRole('button', { name: 'Make the prompt' }).click()
+    await expect.poll(() => made).not.toBe('')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    release()
+    await expect.poll(() => tokens().find((token) => token.id === made)?.revoked).toBe(true)
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Make the prompt' }).waitFor()
+    expect(await page.getByRole('dialog').locator('.connect-prompt').count()).toBe(0)
+    await page.close()
+  })
+
+  it('says why it can\'t connect: parade\'s own agent\'s name, and a board in a file with no URL', async () => {
+    const page = await open('/?c=dev&v=agents')
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name').fill('claude')
+    await dialog.getByText('Parade starts "claude" itself').waitFor()
+    expect(await dialog.getByRole('button', { name: 'Make the prompt' }).isDisabled()).toBe(true)
+    await dialog.getByLabel('Name').fill('helper')
+    await dialog.getByRole('button', { name: 'Make the prompt' }).click()
+    await expect.poll(() => dialog.locator('.connect-problem').textContent()).toContain('mu serve')
+    expect(await dialog.locator('.connect-prompt').count()).toBe(0)
+    await page.close()
+  })
+
+  it('shows one pane at a time on a phone', async () => {
+    const page = await open('/?v=threads', { width: 390, height: 844 }, true)
+    await page.getByRole('list', { name: 'Threads you follow' }).or(page.getByText('No threads to follow yet')).first().waitFor()
+    // The list is in the thread's place: the thread and the pane are not drawn beside it.
+    expect(await page.locator('section.pane:visible, section.stream[aria-label="Thread"]:visible').count()).toBe(0)
+    expect(await page.locator('section.stream:visible').getAttribute('aria-label')).toBe('Threads')
+    await page.close()
+  })
+})
+
+describe('a channel\'s files', () => {
+  it('lists every file in the channel, newest first, opens one\'s thread at its message, and shows a picture large', async () => {
+    const put = (name: string, type: string, bytes: Buffer) => team.filePut({ name, type, data: bytes.toString('base64') })
+    const root = await team.post({ channel: 'files-here', text: 'the plan, in writing', attachments: [await put('plan.txt', 'text/plain', Buffer.from('the plan'))] })
+    for (let n = 0; n < 30; n++) await team.as('claude').reply({ to: root.id, text: `step ${n}` })
+    const picture = await team.as('claude').reply({ to: root.id, text: 'a sketch', attachments: [await put('sketch.png', 'image/png', PNG)] })
+    await team.as('claude').reply({ to: root.id, text: 'and after it' })
+    await team.post({ channel: 'files-elsewhere', text: 'not here', attachments: [await put('other.txt', 'text/plain', Buffer.from('x'))] })
+
+    const page = await open('/?c=files-here')
+    await page.getByRole('tab', { name: 'Files' }).click()
+    await page.waitForURL(/v=files/)
+    const list = page.getByRole('list', { name: 'Files in #files-here' })
+    await expect.poll(() => list.getByRole('listitem').allTextContents()).toEqual([
+      expect.stringMatching(/^sketch\.png.*B · Claude · .* · in “the plan, in writing”$/),
+      expect.stringMatching(/^plan\.txt8 B · \w+ · .* · in “the plan, in writing”$/),
+    ])
+    // Each downloads from parade's own address, as in the thread.
+    const download = list.getByRole('link', { name: 'Download plan.txt' })
+    const href = (await download.getAttribute('href'))!
+    expect(href).toBe(`/api/files/${root.id}/${root.attachments[0]!.id}`)
+    expect((await page.request.get(`${url}${href}`)).headers()['content-disposition']).toMatch(/^attachment/)
+
+    // A picture opens large, and closes back to the list.
+    await list.getByRole('button', { name: 'Open sketch.png' }).click()
+    await expect.poll(() => page.getByRole('dialog').locator('img').getAttribute('src')).toBe(`/api/files/${picture.id}/${picture.attachments[0]!.id}`)
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+
+    // A row opens its thread at the message, and Back goes back to the files.
+    await list.getByRole('button', { name: /^sketch\.png/ }).click()
+    await page.waitForURL((at) => at.searchParams.get('t') === String(root.id) && at.hash === `#m${picture.id}`)
+    await expect.poll(() => page.locator(`#m${picture.id}`).getAttribute('data-lit')).toBe('')
+    expect(await page.locator(`#m${picture.id}`).evaluate((el) => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight })).toBe(true)
+    await page.getByRole('button', { name: 'Back to the files in #files-here' }).click()
+    await page.waitForURL((at) => at.searchParams.get('v') === 'files' && !at.searchParams.has('t'))
+    await list.waitFor()
+    await page.close()
+  })
+})
+
+describe('when things go wrong', () => {
+  // Script errors in these cases are their own: the check at the end of the first block has run by now.
+  let before = 0
+  beforeAll(() => {
+    before = problems.length
+  })
+  const watch = async (viewport = { width: 1280, height: 800 }): Promise<Page> => {
+    const page = await browser.newPage({ viewport })
+    page.on('pageerror', (error) => problems.push(error.message))
+    return page
+  }
+
+  it('a refused write says why, keeps the text, and lands once on Try again', async () => {
+    const root = await team.post({ channel: 'trouble', text: 'a thread to be refused in' })
+    const page = await open(`/?t=${root.id}`)
+    const refuse = (route: import('playwright').Route) =>
+      route.request().method() === 'POST' ? route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { reason: 'forbidden', message: 'Not in this channel.' } }) }) : route.continue()
+    await page.route('**/api/act', refuse)
+    await page.getByRole('combobox').fill('try me, then again')
+    await page.getByRole('button', { name: 'Send' }).click()
+    const unsent = page.getByRole('alert').filter({ hasText: 'Not sent' })
+    await expect.poll(() => unsent.textContent()).toContain('Not in this channel.')
+    expect(await unsent.textContent()).toContain('try me, then again')
+    expect((await team.readThread({ id: root.id })).replies).toEqual([])
+
+    await page.unroute('**/api/act', refuse)
+    await unsent.getByRole('button', { name: 'Try again' }).click()
+    await unsent.waitFor({ state: 'detached' })
+    await expect.poll(() => page.locator('[role=article].msg', { hasText: 'try me, then again' }).count()).toBe(1)
+    expect((await team.readThread({ id: root.id })).replies.map((reply) => reply.text)).toEqual(['try me, then again'])
+    await page.close()
+  })
+
+  it('says the board can\'t be read, at the start or later, and catches up once it can', async () => {
+    const page = await watch()
+    const snapshot = (at: URL) => at.pathname === '/api/snapshot'
+    const down = (route: import('playwright').Route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { reason: 'unreachable', message: 'The board didn\'t answer.' } }) })
+    await page.route(snapshot, down)
+    await page.goto(`${url}/?c=trouble`)
+    await page.getByText('parade can\'t read the board').waitFor()
+    expect(await page.locator('main').textContent()).toContain('The board didn\'t answer.')
+    await page.unroute(snapshot, down)
+    await page.getByText('a thread to be refused in').waitFor({ timeout: 20_000 })
+
+    // Down again while a channel is on screen: what is there stays, the page says it can't read more, and what
+    // landed meanwhile comes once it can.
+    await page.route(snapshot, down)
+    await team.as('claude').post({ channel: 'trouble', text: 'posted while parade couldn\'t read' })
+    await page.getByRole('alert').filter({ hasText: 'can\'t read the board' }).waitFor({ timeout: 20_000 })
+    expect(await page.getByText('a thread to be refused in').count()).toBe(1)
+    await page.unroute(snapshot, down)
+    await page.getByText('posted while parade couldn\'t read').waitFor({ timeout: 20_000 })
+    await expect.poll(() => page.getByRole('alert').filter({ hasText: 'can\'t read the board' }).count()).toBe(0)
+    await page.close()
+  })
+
+  it('says "Reconnecting…" when the feed drops and is refused, and catches up once it is back', async () => {
+    const page = await watch()
+    // The page's own EventSource, kept where the test can reach it: a stream that is open can't be cut from
+    // outside, so it is closed, and told of the error a drop brings. Every connection after it is refused
+    // until the route is taken away: a browser doesn't try again after an answer that isn't a stream.
+    await page.addInitScript(() => {
+      const Feed = window.EventSource
+      const feeds: EventSource[] = ((window as unknown as { feeds: EventSource[] }).feeds = [])
+      window.EventSource = class extends Feed {
+        constructor(...args: ConstructorParameters<typeof EventSource>) {
+          super(...args)
+          feeds.push(this)
+        }
+      }
+    })
+    await page.goto(`${url}/?c=trouble`)
+    await page.locator('.live.on:visible').first().waitFor()
+    const refuse = (route: import('playwright').Route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { reason: 'unreachable', message: 'down' } }) })
+    await page.route('**/api/feed', refuse)
+    await page.evaluate(() => {
+      const feed = (window as unknown as { feeds: EventSource[] }).feeds.at(-1)!
+      feed.close()
+      feed.dispatchEvent(new Event('error'))
+    })
+    const notice = page.getByRole('status').filter({ hasText: 'Reconnecting…' })
+    await notice.first().waitFor()
+    await team.as('claude').post({ channel: 'trouble', text: 'posted while the feed was down' })
+    await page.unroute('**/api/feed', refuse)
+    await page.getByText('posted while the feed was down').waitFor({ timeout: 20_000 })
+    expect(await page.getByText('posted while the feed was down').count()).toBe(1)
+    await page.locator('.live.on:visible').first().waitFor()
+    await expect.poll(() => notice.count()).toBe(0)
+    await page.close()
+  })
+
+  it('had no script errors', () => {
+    expect(problems.slice(before)).toEqual([])
+  })
+})

@@ -1,0 +1,44 @@
+import { timingSafeEqual } from 'node:crypto'
+import { answersFor, fromThisPage, hostNames, isLocal } from './host.ts'
+
+export const KEY_COOKIE = 'parade_key'
+
+const same = (a: string, b: string): boolean => {
+  const left = Buffer.from(a)
+  const right = Buffer.from(b)
+  return left.length === right.length && timingSafeEqual(left, right)
+}
+
+/** Whether a key is the one this parade was started with. With no PARADE_KEY set, no key is right. */
+export const rightKey = (key: string | null | undefined, env: Record<string, string | undefined> = process.env): boolean => !!env.PARADE_KEY && !!key && same(key, env.PARADE_KEY)
+
+const cookie = (request: Request, name: string): string | null => {
+  for (const part of (request.headers.get('cookie') ?? '').split(';')) {
+    const at = part.indexOf('=')
+    if (at !== -1 && part.slice(0, at).trim() === name) return decodeURIComponent(part.slice(at + 1).trim())
+  }
+  return null
+}
+
+const no = (status: number, reason: string, message: string): Response => Response.json({ error: { reason, message } }, { status, headers: { 'cache-control': 'no-store' } })
+
+/**
+ * Why a request is refused, or null when it may go on. Three rules, in order:
+ * - its Host is this machine or a name in ALLOW_HOSTS (a name of someone else's pointed here is refused);
+ * - it carries the key, unless parade listens on this machine only. A Host header is the sender's word:
+ *   once parade listens on the network (PARADE_OPEN, set by scripts/dev.ts), anyone there can send
+ *   `Host: 127.0.0.1`, so every request needs the key then, this machine's own included. The same goes
+ *   for any name in ALLOW_HOSTS: something that answers under that name and hands requests on to parade
+ *   (a TLS passthrough on a tailnet) connects to 127.0.0.1 itself, and whoever reaches it can send that Host
+ *   too. A posted message can start an agent with a shell, so nobody on the network reads or writes
+ *   without it;
+ * - a write comes from this page: its Origin is the address it was sent to.
+ */
+export function refused(request: Request, options: { write?: boolean } = {}, env: Record<string, string | undefined> = process.env): Response | null {
+  const host = request.headers.get('host')
+  if (!answersFor(host, env.ALLOW_HOSTS)) return no(403, 'host', 'parade answers only for this machine, and the names in ALLOW_HOSTS.')
+  const keyless = isLocal(host) && env.PARADE_OPEN !== '1' && hostNames(env.ALLOW_HOSTS).length === 0
+  if (!keyless && !rightKey(cookie(request, KEY_COOKIE), env)) return no(401, 'key', 'Open the link parade printed when it started: it carries the key.')
+  if (options.write && !fromThisPage(request)) return no(403, 'origin', 'A write is taken only from this page.')
+  return null
+}
