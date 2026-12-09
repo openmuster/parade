@@ -5,6 +5,7 @@ import type { ActivityItem } from '@/lib/follow'
 import type { Member } from '@/lib/roster'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { ago, Face, whoIsId } from './bits'
 import { ListState, useBoardRead } from './Threads'
@@ -63,7 +64,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                         </span>
                       )}
                     </span>
-                    <span className="text-sm"><b className={cn('font-semibold', !item.unread && 'font-medium')}>{who.name}</b></span>
+                    <span className="flex items-center gap-1.5 text-sm"><b className={cn('font-semibold', !item.unread && 'font-medium')}>{who.name}</b>{who.kind === 'agent' && <Badge variant="agent">Agent</Badge>}</span>
                     {/* The board's words, drawn as text: nothing a message says is markup. */}
                     <span className={cn('line-clamp-2 text-base', item.unread ? 'text-foreground' : 'text-muted-foreground')}>{plain(item.text, nameOf)}</span>
                   </button>

@@ -1,23 +1,32 @@
-import { Sparkle } from 'lucide-react'
+import { Atom, Bot, Brain, Compass, Cpu, Hammer, Rocket, Sparkle, Telescope, Wand, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import type { By } from '@openmuster/muster'
 import type { Member } from '@/lib/roster'
-import { tint, TINTS } from '@/lib/tint'
+import { glyph, tint, TINTS, type Glyph } from '@/lib/tint'
 
 export { tint }
 
-export type Person = { id: string; name: string; via: string | null; colour: string | null; kind: 'person' | 'agent' }
+/** `via`: whose an agent is, when it isn't the board owner's own. `profile`: what an agent writes as, which picks its picture. */
+export type Person = { id: string; name: string; via: string | null; colour: string | null; kind: 'person' | 'agent'; profile: string | null }
+
+const GLYPH_ICONS: Record<Glyph, LucideIcon> = { sparkle: Sparkle, bot: Bot, cpu: Cpu, compass: Compass, wand: Wand, rocket: Rocket, atom: Atom, telescope: Telescope, hammer: Hammer, brain: Brain }
 
 const lastPart = (principal: string): string => principal.split(':').at(-1) ?? principal
 
-/** Who wrote something, as the page says it: the roster's name for a profile it knows, the profile's own otherwise. */
+/**
+ * Who wrote something, as the page says it: the roster's name for a profile it knows, the profile's own
+ * otherwise. Anyone who writes with a profile is an agent here, the roster's or not: the board owner's own
+ * agents (no `via`), or another principal's (`via` that principal).
+ */
 export function whoIs(by: By, members: Member[]): Person {
   const id = by.profile ? `${by.principal}+${by.profile}` : by.principal
   const known = members.find((member) => member.id === id)
-  if (known) return { id, name: known.name, via: known.kind === 'person' ? null : lastPart(by.principal), colour: known.colour, kind: known.kind === 'person' ? 'person' : 'agent' }
-  if (by.profile) return { id, name: by.profile, via: lastPart(by.principal), colour: tint(by.profile), kind: 'agent' }
-  return { id, name: lastPart(by.principal), via: null, colour: null, kind: 'person' }
+  const owner = members.find((member) => member.kind === 'person')?.id
+  const via = by.principal === owner ? null : lastPart(by.principal)
+  if (known) return { id, name: known.name, via: known.kind === 'person' ? null : via, colour: known.colour, kind: known.kind === 'person' ? 'person' : 'agent', profile: known.profile }
+  if (by.profile) return { id, name: by.profile, via, colour: tint(by.profile), kind: 'agent', profile: by.profile }
+  return { id, name: lastPart(by.principal), via: null, colour: null, kind: 'person', profile: null }
 }
 
 /** Who an actor ID names: for a mention. */
@@ -26,9 +35,10 @@ export function whoIsId(id: string, members: Member[]): Person {
   return whoIs({ principal, profile: profile ?? null }, members)
 }
 
-export function Face({ person, busy = false, title }: { person: Pick<Person, 'name' | 'colour'> & { kind: Member['kind'] }; busy?: boolean; title?: string }) {
-  // Any agent, the roster's or one parade doesn't start: a sparkle. Only a person is a solid face.
+export function Face({ person, busy = false, title }: { person: Pick<Person, 'name' | 'colour'> & { kind: Member['kind']; profile?: string | null }; busy?: boolean; title?: string }) {
+  // Any agent, the roster's or one parade doesn't start: a picture of its own, from its profile. Only a person is a solid face.
   const agent = person.kind !== 'person'
+  const Picture = GLYPH_ICONS[glyph(person.profile ?? person.name)]
   return (
     <Avatar
       className={cn('face size-(--avatar)', busy && 'before:absolute before:-inset-[3px] before:rounded-full before:border-[1.5px] before:border-(--tint) before:animate-pulse-ring')}
@@ -37,9 +47,9 @@ export function Face({ person, busy = false, title }: { person: Pick<Person, 'na
       title={title}
       aria-hidden={title ? undefined : true}
     >
-      {/* Who it is by colour: a person is the one solid face, an agent a sparkle in its own tint. */}
+      {/* Who it is by colour and picture: a person is the one solid face, an agent its picture in its own tint. */}
       <AvatarFallback className={cn('text-xs font-semibold', agent ? 'bg-[color-mix(in_srgb,var(--tint)_16%,transparent)] text-(--tint)' : 'bg-person text-black')}>
-        {agent ? <Sparkle size={15} strokeWidth={2.2} /> : person.name.slice(0, 1).toUpperCase()}
+        {agent ? <Picture size={15} strokeWidth={2.2} data-glyph={glyph(person.profile ?? person.name)} /> : person.name.slice(0, 1).toUpperCase()}
       </AvatarFallback>
     </Avatar>
   )

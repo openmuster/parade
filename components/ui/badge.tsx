@@ -23,6 +23,8 @@ const badgeVariants = cva(
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
         // parade: a quiet fact under a message or on a card. A task's state sets its tone by `data-state`.
+        // parade: says a name is an agent's, beside it wherever an agent is named. Quiet, in the page's greys.
+        agent: "h-4 rounded-[5px] border-line-strong bg-raise px-1.5 py-0 text-[10px] leading-none font-semibold tracking-[0.06em] text-muted-foreground uppercase",
         chip: "h-auto max-w-full gap-1.5 border-border px-2.5 py-[3px] font-normal text-muted-foreground [&>span]:truncate [a]:hover:bg-hover [a]:hover:text-foreground data-[state=claimed]:border-line-strong data-[state=claimed]:text-foreground data-[state=ready]:border-line-strong data-[state=ready]:text-foreground data-[state=completed]:text-live data-[state=blocked]:text-warn data-[state=failed]:text-warn",
       },
     },

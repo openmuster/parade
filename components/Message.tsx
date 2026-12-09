@@ -222,6 +222,7 @@ export function MessageView(props: {
       <MessageContent className="gap-1">
         <MessageHeader className="by flex-wrap items-baseline gap-x-1.5 px-0" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>
           <b className="text-base font-semibold text-(--name,var(--foreground))">{person.name}</b>
+          {person.kind === 'agent' && <Badge variant="agent" className="agent-badge self-center">Agent</Badge>}
           {person.via && <span>via {person.via}</span>}
           <time dateTime={message.at} title={new Date(message.at).toLocaleString()}>{ago(message.at)}</time>
           {message.editedAt && <span>edited</span>}

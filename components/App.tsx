@@ -453,7 +453,7 @@ export function App() {
         )}
         <div className="flex flex-none flex-wrap items-center gap-2 border-t px-1 pt-2 max-md:order-2 max-md:flex-nowrap max-md:border-t-0 max-md:p-0">
           <UnreadBell {...unread.bell} />
-          {snapshot.members.filter((member) => member.kind === 'agent').map((member) => (
+          {snapshot.members.filter((member) => member.kind !== 'person').map((member) => (
             <Face key={member.id} person={member} busy={busy(member.id)} title={`${member.name}${busy(member.id) ? ' is working' : ''}`} />
           ))}
           <Face person={snapshot.me} title={`You: ${snapshot.me.name}`} />

@@ -10,15 +10,17 @@ import { show, type Activity, type Working } from './working.ts'
 export type Heard = { id: number; channel: string; thread: number; at: string }
 
 /**
- * One row in the Agents list. `kind`: `agent` for the roster's, `connected` for an agent parade doesn't start.
- * `mention`: whether the composer can name them (a member of this page, not you). `working`: only ever for the
- * roster's, whose wakes parade runs. `presence`: for a connected agent, what muster's `actors()` says of it:
- * `listening` while it has a wait open, else when it last called the board; null for the roster's and people,
- * and for an agent muster hasn't heard from since it started keeping track.
+ * One row in the People and agents list. `kind`: `agent` for the roster's, `connected` for an agent parade doesn't
+ * start; the page shows both as agents. `profile`: what an agent writes as, which picks its picture. `mention`:
+ * whether the composer can name them (a member of this page, not you). `working`: only ever for the roster's,
+ * whose wakes parade runs. `presence`: what muster's `actors()` says of anyone: `listening` while they have a
+ * wait open, else when they last called the board; null for someone muster hasn't heard from since it started
+ * keeping track.
  */
 export type AgentRow = {
   id: string
   name: string
+  profile: string | null
   kind: 'agent' | 'connected' | 'person'
   colour: string | null
   you: boolean
@@ -31,6 +33,19 @@ export type AgentRow = {
 
 /** Whether an agent parade doesn't start is there: a wait open now, or when it last called the board. */
 export type Presence = { listening: boolean; seen: string | null }
+
+/** How long after someone last called the board they still count as here. */
+export const HERE_FOR = 5 * 60_000
+
+/**
+ * Whether someone is here now, for the dot beside them: working (a wake parade runs), listening (a wait open on
+ * the board), or heard from in the last few minutes. You are always here: you are looking.
+ */
+export function isHere(row: Pick<AgentRow, 'you' | 'working' | 'presence'>, now: number): boolean {
+  if (row.you || row.working || row.presence?.listening) return true
+  const seen = row.presence?.seen ? Date.parse(row.presence.seen) : Number.NaN
+  return Number.isFinite(seen) && now - seen < HERE_FOR
+}
 
 /** What muster's `actors()` says of one actor's presence. */
 export type Seen = { seen: string | null; waiting: boolean }
@@ -76,22 +91,22 @@ export function agentRows(given: {
   people: { id: string; handle: string }[]
   heard: (id: string) => Heard | null
   working: (profile: string) => { thread: number; since: number } | null
-  /** muster's word on an actor's presence, by ID: only asked for the agents parade doesn't start. */
+  /** muster's word on an actor's presence, by ID. */
   seen?: (id: string) => Seen | null
   tasks: Held[]
   now: number
 }): AgentRow[] {
   const me = given.members.find((member) => member.kind === 'person')!
-  const row = (id: string, name: string, kind: AgentRow['kind'], colour: string | null, working: AgentRow['working'], mention: boolean, presence: Presence | null = null): AgentRow => ({
-    id, name, kind, colour, you: id === me.id, mention, last: given.heard(id), working, presence, task: heldBy(given.tasks, id, given.now),
-  })
   const presenceOf = (id: string): Presence | null => {
     const seen = given.seen?.(id)
     return seen && (seen.waiting || seen.seen) ? { listening: seen.waiting, seen: seen.seen } : null
   }
-  const agents = given.members.filter((member) => member.kind === 'agent').map((member) => row(member.id, member.name, 'agent', member.colour, given.working(member.profile!), true))
+  const row = (id: string, name: string, profile: string | null, kind: AgentRow['kind'], colour: string | null, working: AgentRow['working'], mention: boolean): AgentRow => ({
+    id, name, profile, kind, colour, you: id === me.id, mention, last: given.heard(id), working, presence: presenceOf(id), task: heldBy(given.tasks, id, given.now),
+  })
+  const agents = given.members.filter((member) => member.kind === 'agent').map((member) => row(member.id, member.name, member.profile, 'agent', member.colour, given.working(member.profile!), true))
   // Parade doesn't run these, so it never asks whether they are working.
-  const connected = given.members.filter((member) => member.kind === 'connected').map((member) => row(member.id, member.name, 'connected', member.colour, null, true, presenceOf(member.id)))
-  const people = [{ id: me.id, handle: me.name }, ...given.people.filter((person) => person.id !== me.id)].map((person) => row(person.id, person.id === me.id ? me.name : person.handle, 'person', null, null, false))
+  const connected = given.members.filter((member) => member.kind === 'connected').map((member) => row(member.id, member.name, member.profile, 'connected', member.colour, null, true))
+  const people = [{ id: me.id, handle: me.name }, ...given.people.filter((person) => person.id !== me.id)].map((person) => row(person.id, person.id === me.id ? me.name : person.handle, null, 'person', null, null, false))
   return [...agents, ...connected, ...people]
 }

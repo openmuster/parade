@@ -13,7 +13,7 @@ import { settled } from './text.ts'
 /** The lists beside a channel, by their name in the address (`v=threads`). */
 export const LISTS = ['threads', 'activity', 'agents'] as const
 export type List = (typeof LISTS)[number]
-export const LIST_NAMES: Record<List, string> = { threads: 'Threads', activity: 'Activity', agents: 'Agents' }
+export const LIST_NAMES: Record<List, string> = { threads: 'Threads', activity: 'Activity', agents: 'People and agents' }
 export const listOf = (value: unknown): List | null => (LISTS.includes(value as List) ? (value as List) : null)
 
 /** The threads you chose: `true` to follow, `false` to leave one you would otherwise follow. By thread ID. */

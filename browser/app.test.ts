@@ -101,6 +101,25 @@ describe('the page', () => {
     await page.close()
   })
 
+  it('marks an agent\'s message with its own picture and Agent, whoever\'s profile it is, and a person\'s with neither', async () => {
+    await team.post({ channel: 'who-wrote', text: 'a person wrote this' })
+    await team.as('writer').post({ channel: 'who-wrote', text: 'an agent of yours wrote this' })
+    await team.backend.post({ principal: 'local:user:zed', profile: 'scout' }, { channel: 'who-wrote', text: 'another principal\'s agent wrote this' })
+    const page = await open('/?c=who-wrote')
+    const message = (text: string) => page.locator('.msg', { hasText: text })
+    await message('another principal').waitFor()
+    const ours = message('an agent of yours')
+    expect(await ours.locator('.agent-badge').textContent()).toBe('Agent')
+    expect(await ours.locator('.by').textContent()).not.toContain('via')
+    // Its picture is its profile's, the same wherever it is drawn.
+    const glyph = await ours.locator('[data-glyph]').getAttribute('data-glyph')
+    expect(glyph).toBeTruthy()
+    expect(await message('another principal').locator('.by').textContent()).toContain('via zed')
+    expect(await message('another principal').locator('.agent-badge').count()).toBe(1)
+    expect(await message('a person wrote').locator('.agent-badge').count()).toBe(0)
+    await page.close()
+  })
+
   it('sends a reply that names an agent by its whole ID, picked from the list', async () => {
     const root = await team.post({ channel: 'dev', text: 'a thread to reply in' })
     const page = await open(`/?t=${root.id}`)
@@ -1056,7 +1075,15 @@ describe('threads, activity and agents', () => {
     const claude = page.getByRole('listitem', { name: 'Claude' })
     await expect.poll(() => claude.textContent()).toContain('in #agents-here')
     expect(await claude.textContent()).toContain(`Holds #${job.task.id}: Hold this task`)
-    await page.getByRole('region', { name: 'People' }).waitFor()
+    // One list, the agents first: each agent says so at its end, and you say "you".
+    const list = page.getByRole('region', { name: 'People and agents' })
+    expect(await claude.locator('.role').textContent()).toBe('Agent')
+    const mine = list.getByRole('listitem', { name: me.split(':').at(-1)!, exact: true })
+    expect(await mine.locator('.role').textContent()).toBe('you')
+    // You are here: you are looking.
+    expect(await mine.locator('.presence-dot').getAttribute('data-here')).toBe('')
+    const kinds = await list.getByRole('listitem').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-kind')))
+    expect(kinds.indexOf('person')).toBeGreaterThan(kinds.lastIndexOf('agent'))
 
     await claude.getByRole('button', { name: 'Mention in #agents-here' }).click()
     await page.waitForURL((at) => at.searchParams.get('c') === 'agents-here' && !at.searchParams.has('v'))
@@ -1065,17 +1092,19 @@ describe('threads, activity and agents', () => {
     await page.close()
   })
 
-  it('lists an agent parade doesn\'t start under Connected, and names it by its whole ID from the @ list', async () => {
+  it('lists an agent parade doesn\'t start as an agent, and names it by its whole ID from the @ list', async () => {
     // What an agent joined with `mu connect` writes as: a profile of the owner's that the roster doesn't have.
     const job = await team.taskCreate({ channel: 'connected-here', text: 'Look at the logs' })
     await team.as('helper').taskClaim({ id: job.task.id })
     await team.as('helper').post({ channel: 'connected-here', text: 'helper checking in' })
     const page = await open('/?v=agents')
-    const helper = page.getByRole('region', { name: 'Connected' }).getByRole('listitem', { name: 'helper' })
+    const helper = page.getByRole('region', { name: 'People and agents' }).getByRole('listitem', { name: 'helper' })
     await expect.poll(() => helper.textContent()).toContain('in #connected-here')
-    expect(await helper.textContent()).toContain(`via ${me.split(':').at(-1)}`)
+    // Yours, under a profile of its own: an agent, and no "via" you.
+    expect(await helper.locator('.role').textContent()).toBe('Agent')
+    expect(await helper.textContent()).not.toContain('via ')
     expect(await helper.textContent()).toContain(`Holds #${job.task.id}: Look at the logs`)
-    // Parade doesn't run it: no "working now", and it is in no other group.
+    // Parade doesn't run it: no "working now", and it is listed once.
     expect(await helper.locator('.working-now').count()).toBe(0)
     expect(await page.getByRole('listitem', { name: 'helper' }).count()).toBe(1)
 
@@ -1097,24 +1126,26 @@ describe('threads, activity and agents', () => {
     await page.close()
   })
 
-  it('says a connected agent is listening while it has a wait open, and when another last checked in', async () => {
+  it('says an agent is listening while it has a wait open, and when another last checked in, with a dot for who is here', async () => {
     // An agent is an actor once it has written, as a connected one does to check in. Then what `mu wait` reports
     // as it opens a wait; a post alone is only a call, so the board notes when it was.
     await team.as('listener').post({ channel: 'presence-here', text: 'listening from here' })
     await team.as('listener').presence({ waiting: 600 })
     await team.as('poster').post({ channel: 'presence-here', text: 'checking in once' })
     const page = await open('/?v=agents')
-    const connected = page.getByRole('region', { name: 'Connected' })
+    const connected = page.getByRole('region', { name: 'People and agents' })
     const listener = connected.getByRole('listitem', { name: 'listener' })
     await listener.locator('.listening').waitFor()
+    expect(await listener.locator('.presence-dot').getAttribute('data-here')).toBe('')
     expect(await listener.locator('.presence-seen').count()).toBe(0)
     const poster = connected.getByRole('listitem', { name: 'poster' })
     await expect.poll(() => poster.locator('.presence-seen').textContent()).toMatch(/^checked in /)
     expect(await poster.locator('.listening').count()).toBe(0)
-    // The roster's agent has "working now" instead: never a presence badge.
+    // Heard from a moment ago: here.
+    expect(await poster.locator('.presence-dot').getAttribute('data-here')).toBe('')
+    // The roster's agent is an actor too, with a dot of its own.
     const claude = page.getByRole('listitem', { name: 'Claude', exact: true })
-    await claude.waitFor()
-    expect(await claude.locator('.listening, .presence-seen').count()).toBe(0)
+    await claude.locator('.presence-dot').waitFor()
     await page.close()
   })
 

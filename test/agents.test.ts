@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { board, type Board } from '@openmuster/muster'
 import { activityDir, activityFile, recorder } from '../lib/activity.ts'
-import { agentRows, heldBy, STALE, stillWorking, type AgentRow, type Held } from '../lib/agents.ts'
+import { agentRows, heldBy, HERE_FOR, isHere, STALE, stillWorking, type AgentRow, type Held } from '../lib/agents.ts'
 import { handle, workingOn } from '../lib/agents-store.ts'
 import { members } from '../lib/roster.ts'
 import type { Activity } from '../lib/working.ts'
@@ -73,7 +73,7 @@ describe('the Agents list', () => {
     expect(asked).toEqual(['claude'])
   })
 
-  it('says whether an agent parade doesn\'t start is listening, or when it last checked in, from what muster says', () => {
+  it('says whether anyone is listening, or when they last checked in, from what muster says', () => {
     const HELPER = `${ME}+helper`
     const SCOUT = `${ME}+scout`
     const QUIET = `${ME}+quiet`
@@ -97,6 +97,7 @@ describe('the Agents list', () => {
     })
     const presence = Object.fromEntries(rows.map((row) => [row.name, row.presence]))
     expect(presence).toEqual({
+      // Not an actor yet here: muster has nothing to say of it.
       Claude: null,
       helper: { listening: true, seen: '2026-12-07T11:59:50Z' },
       scout: { listening: false, seen: '2026-12-07T11:40:00Z' },
@@ -105,8 +106,31 @@ describe('the Agents list', () => {
       gone: null,
       ada: null,
     })
-    // Only asked of the agents parade doesn't start: the roster's have "working now", people have neither.
-    expect(asked).toEqual([HELPER, SCOUT, QUIET, `${ME}+gone`])
+    // Asked of everyone: the roster's agents and people are actors too.
+    expect(asked).toEqual([CLAUDE, HELPER, SCOUT, QUIET, `${ME}+gone`, ME])
+  })
+
+  it('carries each agent\'s profile, which picks its picture, and none for a person', () => {
+    const rows = agentRows({ members: members(ME, [{ id: `${ME}+researcher`, handle: 'researcher', principal: ME, profile: 'researcher' }]), people: [], heard: () => null, working: () => null, tasks: [], now: NOW })
+    expect(rows.map((row) => [row.name, row.profile])).toEqual([['Claude', 'claude'], ['researcher', 'researcher'], ['ada', null]])
+  })
+})
+
+describe('who is here', () => {
+  const row = (over: Partial<Pick<AgentRow, 'you' | 'working' | 'presence'>>) => ({ you: false, working: null, presence: null, ...over })
+  const ago = (ms: number) => new Date(NOW - ms).toISOString()
+
+  it('is you, an agent at work, one listening, or anyone heard from in the last five minutes', () => {
+    expect(isHere(row({ you: true }), NOW)).toBe(true)
+    expect(isHere(row({ working: { thread: 1, since: NOW } }), NOW)).toBe(true)
+    expect(isHere(row({ presence: { listening: true, seen: null } }), NOW)).toBe(true)
+    expect(isHere(row({ presence: { listening: false, seen: ago(HERE_FOR - 1000) } }), NOW)).toBe(true)
+  })
+
+  it('is not someone last heard from longer ago, or never', () => {
+    expect(isHere(row({ presence: { listening: false, seen: ago(HERE_FOR + 1000) } }), NOW)).toBe(false)
+    expect(isHere(row({}), NOW)).toBe(false)
+    expect(isHere(row({ presence: { listening: false, seen: 'not a time' } }), NOW)).toBe(false)
   })
 })
 
@@ -150,7 +174,8 @@ describe('/api/agents', () => {
     expect(rows[1]).toMatchObject({ name: 'helper', mention: true, last: { id: helped.id, channel: 'dev' }, working: null, task: null })
     // Its post was a call, so muster says when it checked in; it has no wait open.
     expect(rows[1]!.presence).toMatchObject({ listening: false, seen: expect.any(String) })
-    expect(rows[0]!.presence).toBeNull()
+    // The roster's agent is an actor too: muster says when it last called the board.
+    expect(rows[0]!.presence).toMatchObject({ listening: false, seen: expect.any(String) })
     // A wait opens: listening, until it says it closed.
     await team.as('helper').presence({ waiting: 60 })
     expect((await get())[1]!.presence).toMatchObject({ listening: true })
