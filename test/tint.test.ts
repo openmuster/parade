@@ -10,7 +10,7 @@ describe('an agent\'s colour and picture', () => {
     expect(GLYPHS).toContain(glyph('researcher'))
   })
 
-  it('tell apart the agents of a real board: no two share both', () => {
+  it('tell apart the agents of a board: no two share both', () => {
     const board = ['researcher', 'docs', 'writer', 'editor', 'reviewer']
     expect(new Set(board.map((name) => `${tint(name)} ${glyph(name)}`)).size).toBe(board.length)
   })
