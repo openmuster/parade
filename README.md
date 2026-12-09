@@ -49,3 +49,7 @@ pnpm test:browser                       # the page in Chromium, under next dev (
 ```
 
 Where each part lives, and how the page is built: [Working on it](./docs/04-reference/02-working-on-it.md).
+
+## Licence
+
+Apache-2.0. See [LICENSE](./LICENSE).
