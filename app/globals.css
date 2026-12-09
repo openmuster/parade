@@ -147,6 +147,10 @@
 @media (width < 72rem) {
   :root { --rail: 196px; }
 }
+/* Narrower still, above a phone: the thread and the pane each keep their minimum, and long names end in "…". */
+@media (width < 56rem) {
+  :root { --rail: 136px; }
+}
 
 /* A phone: one pane at a time, and the rail lies along the top. Which pane is the page's `data-tab`. The
    width is Tailwind's `md`, where the `max-md:` utilities switch too. */
