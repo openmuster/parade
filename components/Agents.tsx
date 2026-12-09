@@ -5,6 +5,7 @@ import { AtSign, Hash } from 'lucide-react'
 import { isHere, type AgentRow } from '@/lib/agents'
 import { browserStore, draftKey, keepDraft, readDraft } from '@/lib/drafts'
 import type { Member } from '@/lib/roster'
+import { titleOf } from '@/lib/brief'
 import { handle } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -119,7 +120,7 @@ export function Agents(props: {
                     </span>
                     {row.task && (
                       <button type="button" className="task-held col-span-2 col-start-2 min-w-0 truncate text-left text-sm text-foreground hover:underline" onClick={() => props.onThread(row.task!.channel, row.task!.id)}>
-                        Holds #{row.task.id}: {row.task.text}
+                        Holds #{row.task.id}: {titleOf(row.task.text)}
                       </button>
                     )}
                     <span className="col-span-2 col-start-2 flex flex-wrap gap-1.5 pt-1">

@@ -6,6 +6,7 @@ import type { Message, Task } from '@openmuster/muster'
 import type { Act } from '@/lib/act'
 import { looksLikePicture } from '@/lib/files'
 import { onMac } from '@/lib/keys'
+import { splitTitle } from '@/lib/brief'
 import { byPerson, drawsCards, linkedReply, linkTo } from '@/lib/message'
 import type { Member } from '@/lib/roster'
 import { fromBoard, toBoard } from '@/lib/text'
@@ -217,6 +218,8 @@ export function MessageView(props: {
   const person = whoIs(message.by, members)
   const task = row?.task ?? props.task ?? null
   const reacted = Object.values(message.reactions).some((ids) => ids.length > 0)
+  const cards = drawsCards(message.by, me, members.flatMap((member) => (member.kind === 'agent' && member.profile ? [member.profile] : [])))
+  const brief = splitTitle(message.text)
   const body = (
     <>
       <MessageAvatar className="self-start bg-transparent">
@@ -234,8 +237,14 @@ export function MessageView(props: {
         </MessageHeader>
         {mine && editing ? (
           <Editing message={message} members={members} change={change!} done={() => setEditing(false)} />
+        ) : task && message.re === null && !message.deleted ? (
+          // A task's first message: its title as the title, and the body's lines under it, as written.
+          <div className="body prose-message text-base">
+            <span className="task-title block font-semibold text-foreground"><Text text={brief.title} mentions={message.mentions} members={members} /></span>
+            {brief.rest && <span className={cn('task-body mt-1 block', row ? 'line-clamp-4 text-muted-foreground' : 'text-foreground')}><Text text={brief.rest} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} /></span>}
+          </div>
         ) : (
-          <div className={cn('body prose-message text-base', row && 'line-clamp-5')}>{message.deleted ? <span className="text-faint italic">deleted</span> : <Text text={message.text} mentions={message.mentions} members={members} cards={drawsCards(message.by, me, members.flatMap((member) => (member.kind === 'agent' && member.profile ? [member.profile] : [])))} blocks={message.blocks} />}</div>
+          <div className={cn('body prose-message text-base', row && 'line-clamp-5')}>{message.deleted ? <span className="text-faint italic">deleted</span> : <Text text={message.text} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} />}</div>
         )}
         {mine && <Deleting message={message} task={task} open={deleting} setOpen={setDeleting} change={change!} />}
         {message.attachments.length > 0 && (

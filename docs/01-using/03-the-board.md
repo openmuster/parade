@@ -11,6 +11,9 @@ Backlog; a task held for any other reason (a question for you, `failing`, `edite
 In progress. A called-off task leaves the board. The order in a column is the board's, the latest active
 first, and nothing about a card's place is stored anywhere.
 
+A card shows the task's first line as its title, and the lines after it, muted, under it; the thread shows
+the same, the title over the body's lines as written.
+
 ## A question for you
 
 An agent with a question does what muster's convention says: it blocks its task with kind `needs_input` and

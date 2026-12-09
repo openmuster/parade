@@ -322,6 +322,22 @@ describe('the page', () => {
       await page.close()
     })
 
+    it('shows a task\'s title as its card\'s title and the body\'s lines under it, on the card and in the thread', async () => {
+      const text = 'Add a search box to the recipes page\n\nWhy: readers cannot find a dish by name.\nDone when: typing a name filters the list.\nWhere: web/search'
+      const task = (await team.as('editor').taskCreate({ channel: 'briefs', text })).task
+      const page = await open('/?c=briefs&v=board')
+      const target = card(page, task.id)
+      await target.waitFor()
+      expect(await target.locator('.task-title').textContent()).toBe('Add a search box to the recipes page')
+      expect(await target.locator('.task-body').evaluate((el) => (el as HTMLElement).innerText)).toBe('Why: readers cannot find a dish by name.\nDone when: typing a name filters the list.\nWhere: web/search')
+      await target.click()
+      await page.waitForURL(new RegExp(`t=${task.id}`))
+      const root = page.locator('.msg.root')
+      expect(await root.locator('.task-title').textContent()).toBe('Add a search box to the recipes page')
+      expect(await root.locator('.task-body').evaluate((el) => (el as HTMLElement).innerText)).toBe('Why: readers cannot find a dish by name.\nDone when: typing a name filters the list.\nWhere: web/search')
+      await page.close()
+    })
+
     it('marks an agent\'s question on its card, in its thread and in Activity, and answers it from the thread', async () => {
       // muster's convention: the agent holds the task, asks in the thread, and blocks it `needs_input`.
       const asked = (await team.as('editor').taskCreate({ channel: 'asks', text: 'Pick the newsletter day\n\nWhy: the print shop needs a date.' })).task

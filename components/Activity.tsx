@@ -4,6 +4,7 @@ import { AtSign, MessageCircleQuestionMark, MessageSquareReply } from 'lucide-re
 import type { ActivityItem } from '@/lib/follow'
 import type { Question } from '@/lib/questions'
 import type { Member } from '@/lib/roster'
+import { titleOf } from '@/lib/brief'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -90,7 +91,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                       <Icon className="size-3.5 flex-none" aria-hidden />
                       <span className="truncate">
                         {item.kind === 'mention' ? 'Mention' : 'Reply'} in <span className="font-mono">#{item.channel}</span>
-                        {item.root !== null && <> · {plain(item.root, nameOf)}</>}
+                        {item.root !== null && <> · {titleOf(plain(item.root, nameOf))}</>}
                       </span>
                       <time className="ml-auto flex-none" dateTime={item.at}>{ago(item.at)}</time>
                       {item.unread && (
