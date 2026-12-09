@@ -5,7 +5,9 @@ description: What opens beside a thread, the canvas, a channel's files, and how 
 
 ## Preview
 
-Beside a thread: whatever its latest `preview` label points at, else its latest picture.
+Beside a channel, or a thread: whatever its latest `preview` label points at, else its latest picture. An
+open thread stands in for the pane; its header's window button shows the thread's preview, and **Back to the
+thread** goes back to it.
 
 ## Canvas
 
@@ -15,7 +17,7 @@ A thread's pictures, files and previews as cards to lay out. Where you put them 
 
 **Files**, beside Threads and Board above a channel (`v=files`), lists every file attached in it, the
 newest first: its name and size, who posted it, when, and in which thread. A row opens the thread at that
-message, a picture opens large, and a file downloads as it does in the thread. It looks through the
+message, beside the list, a picture opens large, and a file downloads as it does in the thread. It looks through the
 channel's 200 latest active threads and lists the newest 500 files in them; the palette jumps to it.
 
 ## Showing something running

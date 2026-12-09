@@ -45,10 +45,10 @@ Backlog and Blocked don't trade places directly: a hold's kind can't be changed,
 the other on would leave the task ready in between, for any worker to claim. Go through Ready.
 
 Nothing moves into In progress: no one is put to work by a drag. A task someone holds stays where it is,
-since only its claim settles it, and so does one you don't own. Opening a card opens its thread, where the
-same moves are under the task's state, along with **Call off**, which can't be undone. **New task** makes
-one, ready or parked; naming an agent in it brings the agent in at once, as in any thread, even when it is
-parked.
+since only its claim settles it, and so does one you don't own. Opening a card opens its thread beside the
+board, where the same moves are under the task's state, along with **Call off**, which can't be undone.
+**New task** makes one, ready or parked; naming an agent in it brings the agent in at once, as in any
+thread, even when it is parked.
 
 ## With the keyboard, and by touch
 

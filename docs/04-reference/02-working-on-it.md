@@ -35,6 +35,7 @@ lib/csp.ts         the page's policy                lib/channel.ts  muster's cha
 lib/channel-files.ts  a channel's files, for Files
 lib/split.ts, lib/days.ts, lib/viewer.ts, lib/connection.ts  the layout, its days, pictures, the feed's state
 lib/jump.ts        jumping to a date in a channel
+lib/drawer.ts      a thread in the drawer, over its channel   components/Drawer.tsx  the drawer
 app/, components/  the page                         scripts/      dev, seed
 components/ui/     shadcn components on ui-sdk      components/board/  the board's columns and cards, as a ui-sdk primitive
 docs/              these pages                      apps/docs/    the site that renders them

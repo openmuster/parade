@@ -28,7 +28,7 @@ Narrowing other than `in:` looks at the newest 500 matches, and other operators 
 | ⌥⇧↑ ⌥⇧↓ | the same among channels with something new |
 | ⌘[ ⌘] | back and forward |
 | ⌘. | closes the thread |
-| Escape | closes the thread when the focus is in it, and otherwise marks the channel read |
-| F6 | moves between the channels, the list and the pane |
+| Escape | closes the thread when the focus is in it, its composer too, and otherwise marks the channel read |
+| F6 | moves between the channels, the list, the thread and the pane |
 
-Ctrl stands for ⌘ off a Mac. In a text box only ⌘K and ⌘/ work.
+Ctrl stands for ⌘ off a Mac. In a text box only ⌘K and ⌘/ work, and Escape in a thread.
