@@ -175,7 +175,9 @@ export function App() {
         requestAnimationFrame(() => {
           const now = document.activeElement
           if (now && now !== document.body && now.isConnected) return
-          document.querySelector<HTMLElement>(`[data-thread="${closed}"]`)?.focus({ preventScroll: true })
+          const back = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>(`[data-thread="${closed}"]`)
+          opener.current = null
+          back?.focus({ preventScroll: true })
         })
     }
     dispatch({ type: 'view', view: viewKey(view.channel, view.thread, showsBoard(view), view.pages) })
@@ -249,8 +251,17 @@ export function App() {
     // A reply in the thread already open is drawn already: it won't scroll itself there on mount.
     if (reply) requestAnimationFrame(() => document.getElementById(`m${reply}`)?.scrollIntoView({ block: 'center' }))
   }
+  // What had the focus when a thread was opened (its row, a card, a file), to give it back when it closes.
+  const opener = useRef<HTMLElement | null>(null)
+  const opening = () => {
+    const el = document.activeElement
+    opener.current = el instanceof HTMLElement && el !== document.body && !el.closest('aside.drawer') ? el : null
+  }
   /** Opens a thread in the drawer, over its channel: lib/drawer.ts. */
-  const openThread = (to: string, thread: number) => go(withThread(view, channel, to, thread))
+  const openThread = (to: string, thread: number) => {
+    opening()
+    go(withThread(view, channel, to, thread))
+  }
   /** Closes the drawer, back to what was under it. */
   const closeThread = () => view && go(withoutThread(view, channel))
   // A list covers the channel: what is under it isn't being looked at, so it isn't marked read. A thread opens over its channel instead.
@@ -475,7 +486,8 @@ export function App() {
   // Only the channel, or what covers it: nothing beside, unless a thread is open over it.
   const wide = (board || !!listing || filing) && !open
   const pane = !wide && !drawer
-  const columns = wide ? 'grid-cols-[var(--rail)_minmax(0,1fr)]' : drawer ? 'grid-cols-[var(--rail)_minmax(0,var(--thread,1.5fr))_minmax(0,1fr)]' : 'grid-cols-[var(--rail)_minmax(0,var(--thread,1fr))_minmax(0,1.15fr)]'
+  // The drawer is never narrower than either side's minimum (lib/split.ts): on a small window it takes from the channel.
+  const columns = wide ? 'grid-cols-[var(--rail)_minmax(0,1fr)]' : drawer ? 'grid-cols-[var(--rail)_minmax(0,var(--thread,1.5fr))_minmax(320px,1fr)]' : 'grid-cols-[var(--rail)_minmax(0,var(--thread,1fr))_minmax(0,1.15fr)]'
   const showTab = (next: Tab) => {
     setTab(next)
     setSide(next === 'chat' ? 'thread' : 'pane')
@@ -549,7 +561,7 @@ export function App() {
           <Live live={state.live} notice={notice} className={cn(pane && 'md:hidden')} />
         </div>
         {filing ? (
-          <Files channel={where} cursor={snapshot.cursor} members={members} onOpen={(thread, message) => goTo(withThread(view, channel, where, thread), message === thread ? null : message)} />
+          <Files channel={where} cursor={snapshot.cursor} members={members} onOpen={(thread, message) => { opening(); goTo(withThread(view, channel, where, thread), message === thread ? null : message) }} />
         ) : snapshot.tasks ? (
           <Board
             channel={where}
@@ -594,7 +606,7 @@ export function App() {
       </section>
 
       {/* One element after the handle, which measures its neighbours: the drawer, or the pane. */}
-      {!wide && <Resizer key={drawer ? 'thread' : 'pane'} onChange={setSplit} />}
+      {!wide && <Resizer key={drawer ? 'thread' : 'pane'} label={drawer ? 'Resize the channel and the thread' : 'Resize the channel and the preview'} onChange={setSplit} />}
       {drawer && open && (
         <ThreadDrawer
           key={open.message.id}

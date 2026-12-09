@@ -76,12 +76,15 @@ export function ThreadDrawer(props: {
   const scroller = useRef<HTMLDivElement>(null)
   // New replies keep the reader at the bottom only if that is where they were.
   const stuck = useRef(true)
+  // A link to a reply scrolls there itself (components/Message.tsx): the first pass leaves it be.
+  const first = useRef(true)
   const count = open.replies.length + props.pending.length
   const written = props.working.reduce((sum, entry) => sum + entry.steps.length + entry.text.length, 0)
   useLayoutEffect(() => {
     const el = scroller.current
-    // A link to a reply scrolls there itself (components/Message.tsx): the first pass leaves it be.
-    if (el && stuck.current && !location.hash.startsWith('#m')) el.scrollTop = el.scrollHeight
+    const linked = first.current && location.hash.startsWith('#m')
+    first.current = false
+    if (el && stuck.current && !linked) el.scrollTop = el.scrollHeight
   }, [count, written])
 
   useEffect(() => {

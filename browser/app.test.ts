@@ -839,31 +839,57 @@ describe('a thread in the drawer', () => {
     await page.locator('.msg.row', { hasText: 'the latest thread' }).click()
     await side.locator('[role=article].msg.root', { hasText: 'the latest thread' }).waitFor()
     expect(await page.locator('[aria-current=true].msg.row').count()).toBe(1)
+
+    // The handle between the channel and the thread works as it does beside the preview.
+    const handle = page.getByRole('separator', { name: 'Resize the channel and the thread' })
+    await handle.focus()
+    await page.keyboard.press('Home')
+    await expect.poll(async () => Math.round((await list.boundingBox())!.width)).toBe(320)
+    await page.keyboard.press('End')
+    await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBe(320)
+    await handle.dblclick()
+    // A small window takes from the channel, never the thread below its minimum.
+    await page.setViewportSize({ width: 820, height: 800 })
+    await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBeGreaterThanOrEqual(320)
     await page.close()
   })
 
-  it('opens from a link over its own channel, its message marked and shown', async () => {
+  it('opens from a link over its own channel, its message marked and shown, and at a reply', async () => {
     for (let n = 0; n < 40; n++) await team.post({ channel: 'drawer-link', text: `a later thread ${n}` })
     const root = (await team.readChannel({ channel: 'drawer-link', limit: 100 })).threads.at(-1)!.message
-    const page = await open(`/?t=${root.id}`)
+    const early = await team.reply({ to: root.id, text: 'an early reply' })
+    for (let n = 0; n < 30; n++) await team.as('claude').reply({ to: root.id, text: `a later reply ${n}` })
+    const page = await open(`/?t=${root.id}#m${early.id}`)
     await drawer(page).locator('[role=article].msg.root', { hasText: 'a later thread 0' }).waitFor()
+    const inView = (el: Element) => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight }
+    await expect.poll(() => page.locator(`#m${early.id}`).evaluate(inView)).toBe(true)
     expect(await drawer(page).getAttribute('aria-label')).toBe('Thread in #drawer-link')
     const row = page.locator(`[data-thread="${root.id}"]`)
     await expect.poll(() => row.getAttribute('aria-current')).toBe('true')
     await expect.poll(() => row.evaluate((el) => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight })).toBe(true)
+    // What you send there is shown: the thread goes to its end, the link's reply notwithstanding.
+    const box = drawer(page).getByRole('combobox', { name: 'Reply…' })
+    await box.fill('sent from the link')
+    await box.press('Enter')
+    const sent = drawer(page).locator('[role=article].msg', { hasText: 'sent from the link' })
+    await sent.waitFor()
+    await expect.poll(() => sent.evaluate(inView)).toBe(true)
     await page.close()
   })
 
   it('opens beside the board from a card, and keeps the board under it', async () => {
     const { task } = await team.taskCreate({ channel: 'drawer-board', text: 'a card to open' })
     const page = await open('/?c=drawer-board&v=board')
-    await page.getByRole('option', { name: new RegExp(`^#${task.id} `) }).click()
+    const card = page.getByRole('option', { name: new RegExp(`^#${task.id} `) })
+    await card.click()
     await drawer(page).locator('[role=article].msg.root', { hasText: 'a card to open' }).waitFor()
     expect(page.url()).toMatch(/v=board/)
     expect(await page.getByRole('region', { name: 'Board' }).isVisible()).toBe(true)
     await page.keyboard.press('Escape')
     await drawer(page).waitFor({ state: 'detached' })
     expect(page.url()).toMatch(/v=board/)
+    // The focus goes back to the card it was opened from.
+    await expect.poll(() => card.evaluate((el) => el === document.activeElement)).toBe(true)
     await page.close()
   })
 
@@ -962,7 +988,7 @@ describe('layout: the split, days, pictures and the feed', () => {
   it('resizes the thread against the preview by dragging and by keys, keeps it, and resets it', async () => {
     await team.post({ channel: 'dev', text: 'a thread to resize beside' })
     const page = await open('/?c=dev')
-    const handle = page.getByRole('separator', { name: 'Resize the thread and the preview' })
+    const handle = page.getByRole('separator', { name: 'Resize the channel and the preview' })
     const width = async () => (await page.locator('.stream').boundingBox())!.width
     const box = (await handle.boundingBox())!
     // It sits in the gap between the thread and the pane.
