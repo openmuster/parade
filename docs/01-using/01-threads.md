@@ -15,8 +15,11 @@ and fenced code are recognised, nothing a message says is ever markup.
 - **Drafts.** What you type and leave in a channel or thread is kept in your browser until you send it.
 - **Older threads.** A channel shows its latest 100 threads; Load older reads further back, up to 2000,
   and the address keeps how far.
-- **Channels.** Make one from the "+" under the channels: lowercase names, `/` for one under another, by
-  muster's rules.
+- **Channels.** The rail lists them by name. A channel with `/` in its path sits under a group named for
+  its first part (`docs/guides` is `guides` under `docs`); a group folds, says what is new
+  in all of it while folded, and keeps the channel you are in shown. Which groups are folded stays in your
+  browser. Make a channel from the "+" beside Channels: lowercase names, `/` for one under another, by
+  muster's rules. On a phone the channels are a row you scroll sideways.
 - **Your own messages.** Edit or delete what you wrote, from a message's menu; deleting a task's first
   message calls the task off. Copy a link to a thread, or to a reply.
 - **A phone.** One pane at a time.

@@ -53,7 +53,8 @@ const raw = (path: string, options: { method?: string; headers?: Record<string, 
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'parade-browser-'))
-  port = await freePort()
+  // A port of your own when one is given (PARADE_PORT), so a run stays clear of a parade already serving; else any free one.
+  port = Number(process.env.PARADE_PORT) || (await freePort())
   url = `http://127.0.0.1:${port}`
   team = board({ dir: join(dir, 'board') })
   me = (await team.whoami()).principal
@@ -369,6 +370,37 @@ describe('the page', () => {
       await page.waitForURL(/c=made%2Fhere/)
       await page.getByRole('button', { name: '#made/here' }).waitFor()
       expect((await team.channels()).channels.some((entry) => entry.path === 'made/here')).toBe(true)
+      await page.close()
+    })
+
+    it('lists channels by name under their first part, folds a group, says what is new in it, and keeps the open one shown', async () => {
+      await team.post({ channel: 'docs/guides', text: 'one' })
+      await team.post({ channel: 'docs/reference', text: 'two' })
+      const page = await open('/?c=docs/guides')
+      const docsGroup = page.getByRole('group', { name: 'docs' })
+      const here = docsGroup.getByRole('button', { name: '#docs/guides' })
+      await here.waitFor()
+      // Named by the rest of its path, not three letters of it.
+      expect((await here.textContent())?.replace('#', '').trim()).toBe('guides')
+      expect(await here.getAttribute('aria-current')).toBe('true')
+      const head = docsGroup.getByRole('button', { name: /^docs, 2 channels/ })
+      expect(await head.getAttribute('aria-expanded')).toBe('true')
+      // Folded, the group keeps the channel on screen and hides the other.
+      await head.click()
+      await expect.poll(() => head.getAttribute('aria-expanded')).toBe('false')
+      expect(await here.isVisible()).toBe(true)
+      expect(await docsGroup.getByRole('button', { name: /^#docs\/reference/ }).count()).toBe(0)
+      // Elsewhere, the folded group says what is new in all of it.
+      await page.getByRole('button', { name: /^#dev/ }).click()
+      await page.waitForURL(/c=dev/)
+      await expect.poll(() => docsGroup.getByRole('button', { name: /^#docs\// }).count()).toBe(0)
+      await team.as('claude').post({ channel: 'docs/reference', text: 'news in a folded group' })
+      await expect.poll(() => head.getAttribute('aria-label')).toBe('docs, 2 channels, 1 new')
+      // Kept in this browser: still folded after a reload.
+      await page.reload()
+      await expect.poll(() => page.getByRole('button', { name: /^docs, 2 channels/ }).getAttribute('aria-expanded')).toBe('false')
+      await page.getByRole('button', { name: /^docs, 2 channels/ }).click()
+      await page.getByRole('button', { name: /^#docs\/reference, 1 new/ }).waitFor()
       await page.close()
     })
   })

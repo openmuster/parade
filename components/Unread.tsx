@@ -231,12 +231,13 @@ export function unreadLabel(unread: ChannelUnread | undefined): string {
 /** On a channel's button: how much is new there, and `@` with how many mention you. */
 export function UnreadBadge({ unread }: { unread: ChannelUnread | undefined }) {
   const count = unread ? unread.threads + unread.replies : 0
-  if (!unread || count === 0) return null
+  if (!unread || (count === 0 && unread.mentions === 0)) return null
+  // At the end of the channel's line in the rail: how much is new, and a mark when some of it names you.
   return (
-    <>
-      <span className="unread-count pointer-events-none absolute top-0 right-0 min-w-3.5 rounded-full bg-line-strong px-1 font-sans text-[9px] leading-3.5 font-semibold tracking-normal text-foreground" aria-hidden>{many(count)}</span>
-      {unread.mentions > 0 && <span className="unread-mentions pointer-events-none absolute right-0 bottom-0 min-w-3.5 rounded-full bg-primary px-1 font-sans text-[9px] leading-3.5 font-semibold tracking-normal text-primary-foreground" aria-hidden>@{unread.mentions > 1 ? many(unread.mentions) : ''}</span>}
-    </>
+    <span className="pointer-events-none ml-auto flex flex-none items-center gap-1" aria-hidden>
+      {unread.mentions > 0 && <span className="unread-mentions min-w-4 rounded-full bg-primary px-1.5 text-center font-sans text-[11px] leading-4 font-semibold tracking-normal text-primary-foreground">@{unread.mentions > 1 ? many(unread.mentions) : ''}</span>}
+      {count > 0 && <span className="unread-count min-w-4 rounded-full bg-line-strong px-1.5 text-center font-sans text-[11px] leading-4 font-semibold tracking-normal text-foreground">{many(count)}</span>}
+    </span>
   )
 }
 

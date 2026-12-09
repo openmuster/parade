@@ -3,6 +3,7 @@
 import { useId, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { channelPath } from '@/lib/channel'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -12,7 +13,7 @@ import { Input } from '@/components/ui/input'
  * Under the channels in the rail: makes a channel on the board and opens it. A name the board would refuse is
  * said so while it is typed, by the board's own rules; one that is already there is simply opened.
  */
-export function NewChannel(props: { onCreate: (path: string) => Promise<boolean> }) {
+export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>; className?: string }) {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -31,7 +32,7 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
   }
   return (
     <>
-      <Button variant="ghost" className="size-(--tap) flex-none rounded-lg p-0 text-muted-foreground" aria-label="New channel" title="New channel" onClick={() => setOpen(true)}><Plus /></Button>
+      <Button variant="ghost" className={cn('size-(--tap) flex-none rounded-lg p-0 text-muted-foreground', props.className)} aria-label="New channel" title="New channel" onClick={() => setOpen(true)}><Plus /></Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>

@@ -12,6 +12,7 @@ import type { Snapshot } from '@/lib/snapshot'
 import { landing, presetDay, sayLanding, type Preset } from '@/lib/jump'
 import { initial, MAX_PAGES, pagesOf, reduce, sendKey, sendRequest, THREAD_PAGE, viewKey, type Pending } from '@/lib/store'
 import { toBoard } from '@/lib/text'
+import { channelTree, railOrder } from '@/lib/channel-tree'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
@@ -37,7 +38,8 @@ import { FollowToggle, ListBar, Threads } from './Threads'
 import { Files } from './Files'
 import { ViewLinks } from './ViewLinks'
 import { Unsent } from './Unsent'
-import { unreadLabel, UnreadBadge, UnreadBell, UnreadCount, UnreadDivider, useUnread } from './Unread'
+import { UnreadBell, UnreadCount, UnreadDivider, useUnread } from './Unread'
+import { Channels } from './Channels'
 import { useWorking, WorkingCard } from './Working'
 import { KeySheet, useKeys } from './Keys'
 import { Palette } from './Palette'
@@ -225,8 +227,10 @@ export function App() {
   const filing = !!view?.files && view.thread === null && !listing
   const looked = useMemo(() => ((listing || filing) && snapshot ? { ...snapshot, threads: [] } : snapshot), [listing, filing, snapshot])
   const unread = useUnread(looked, { open: (to, thread) => go({ channel: to, thread, board: false }) })
+  // The channels in the rail's order, grouped by their first part: the order the keys step through and the palette lists.
+  const railChannels = useMemo(() => railOrder(channelTree(snapshot?.channels.map((entry) => entry.path) ?? [])), [snapshot?.channels])
   const keys = useKeys({
-    channels: snapshot?.channels.map((entry) => entry.path) ?? [],
+    channels: railChannels,
     // The address's channel, not the snapshot's: that one lags until the next read lands, so a second ⌥↓ would step from the old place.
     channel: view?.channel ?? channel,
     thread: open !== null,
@@ -427,27 +431,19 @@ export function App() {
 
   return (
     <main className={cn(shell, 'relative', wide ? 'grid-cols-[var(--rail)_minmax(0,1fr)]' : 'grid-cols-[var(--rail)_minmax(0,var(--thread,1fr))_minmax(0,1.15fr)]')} style={splitStyle(split)} data-tab={wide ? 'chat' : tab}>
-      <nav className="flex min-h-0 flex-col items-center gap-1.5 rounded-[22px] border bg-card py-2.5 max-md:flex-row max-md:flex-wrap max-md:rounded-[18px] max-md:px-2.5 max-md:py-1.5" aria-label="Channels and who is here">
-        <span className="mb-2 grid size-9 place-items-center max-md:mb-0" title="parade"><Mark size={24} /></span>
-        <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto [scrollbar-width:none] max-md:w-auto max-md:min-w-0 max-md:flex-row max-md:justify-start max-md:overflow-x-auto max-md:overflow-y-hidden">
-          {snapshot.channels.map((entry) => (
-            <Button
-              key={entry.path}
-              variant="ghost"
-              className="relative size-(--tap) flex-none rounded-lg border border-transparent p-0 font-mono text-[11px] font-semibold tracking-wide text-muted-foreground lowercase aria-[current=true]:border-line-strong aria-[current=true]:bg-raise aria-[current=true]:text-foreground"
-              aria-current={!listing && entry.path === channel}
-              aria-label={`#${entry.path}${unreadLabel(unread.channel(entry.path))}`}
-              title={`#${entry.path}`}
-              onClick={() => go({ channel: entry.path, thread: null, board, files: filing })}
-            >
-              {entry.path.split('/').at(-1)!.slice(0, 3)}
-              <UnreadBadge unread={unread.channel(entry.path)} />
-            </Button>
-          ))}
-          <NewChannel onCreate={createChannel} />
+      <nav className="flex min-h-0 flex-col gap-2 rounded-[22px] border bg-card p-2 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-1.5 max-md:rounded-[18px] max-md:px-2.5 max-md:py-1.5" aria-label="Channels and who is here">
+        <span className="flex h-9 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={24} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
+        <div className="max-md:order-2"><ViewLinks current={listing} counts={{ activity: forMe.value?.unread ?? 0 }} onGo={(list) => go({ channel, thread: null, board: false, list })} /></div>
+        <div className="flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto [scrollbar-width:none] max-md:order-3 max-md:w-full max-md:flex-none max-md:flex-row max-md:items-center max-md:overflow-x-auto max-md:overflow-y-hidden">
+          <div className="flex h-7 flex-none items-center justify-between pr-0.5 pl-2 max-md:hidden">
+            <span className="text-xs font-medium text-muted-foreground">Channels</span>
+            <NewChannel onCreate={createChannel} className="size-6 rounded-md" />
+          </div>
+          <Channels paths={railChannels} current={listing ? null : channel} unread={unread.channel} onOpen={(path) => go({ channel: path, thread: null, board, files: filing })} />
+          <NewChannel onCreate={createChannel} className="md:hidden" />
         </div>
         {!wide && (
-          <Tabs value={tab} onValueChange={(next) => next && setTab(next as Tab)} className="order-3 w-full md:hidden">
+          <Tabs value={tab} onValueChange={(next) => next && setTab(next as Tab)} className="order-4 w-full md:hidden">
             <TabsList variant="pill" className="w-full" aria-label="Pane">
               {(['chat', 'preview', 'canvas'] as const).map((name) => (
                 <TabsTrigger key={name} value={name}>{name[0]!.toUpperCase() + name.slice(1)}</TabsTrigger>
@@ -455,9 +451,8 @@ export function App() {
             </TabsList>
           </Tabs>
         )}
-        <ViewLinks current={listing} counts={{ activity: forMe.value?.unread ?? 0 }} onGo={(list) => go({ channel, thread: null, board: false, list })} />
-        <UnreadBell {...unread.bell} />
-        <div className="flex flex-col items-center gap-2.5 pt-2 max-md:flex-row max-md:pt-0">
+        <div className="flex flex-none flex-wrap items-center gap-2 border-t px-1 pt-2 max-md:order-2 max-md:flex-nowrap max-md:border-t-0 max-md:p-0">
+          <UnreadBell {...unread.bell} />
           {snapshot.members.filter((member) => member.kind === 'agent').map((member) => (
             <Face key={member.id} person={member} busy={busy(member.id)} title={`${member.name}${busy(member.id) ? ' is working' : ''}`} />
           ))}
@@ -597,7 +592,7 @@ export function App() {
       <Palette
         open={keys.palette}
         onOpenChange={keys.setPalette}
-        channels={snapshot.channels.map((entry) => entry.path)}
+        channels={railChannels}
         members={members}
         me={me}
         channel={channel}
