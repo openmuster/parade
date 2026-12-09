@@ -1,0 +1,134 @@
+'use client'
+
+import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
+import { AppWindow, ChevronLeft, X } from 'lucide-react'
+import type { Attachment, Message, Task } from '@openmuster/muster'
+import type { Column } from '@/lib/columns'
+import { focusOnOpen } from '@/lib/drawer'
+import type { Asking } from '@/lib/questions'
+import type { Member } from '@/lib/roster'
+import type { Pending } from '@/lib/store'
+import type { Working } from '@/lib/working'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Face, whoIsId } from './bits'
+import { Composer } from './Composer'
+import { DayDivider, dayStarts } from './DayDivider'
+import { MessageView, type Change, type Show } from './Message'
+import { QuestionBanner } from './Question'
+import { TaskActions } from './TaskActions'
+import { FollowToggle } from './Threads'
+import { UnreadDivider } from './Unread'
+import { Unsent } from './Unsent'
+import { WorkingCard } from './Working'
+
+/** Sends on their way, and those refused with Try again: under the list or the thread they were written in. */
+export function PendingList(props: { pending: Pending[]; me: Member; onRetry: (entry: Pending) => void; onDiscard: (entry: Pending) => void }) {
+  return props.pending.map((entry) =>
+    entry.error ? (
+      <Unsent key={entry.key} entry={entry} onRetry={() => props.onRetry(entry)} onDiscard={() => props.onDiscard(entry)} />
+    ) : (
+      <div key={entry.key} className="msg grid grid-cols-[var(--avatar)_minmax(0,1fr)] gap-3 p-2.5 opacity-50">
+        <Face person={props.me} />
+        <div className="body prose-message">{entry.text}</div>
+      </div>
+    ),
+  )
+}
+
+const iconButton = 'rounded-full text-muted-foreground'
+
+/**
+ * A thread, open beside its channel as in Slack: the root message on top, the replies under it, and a composer of
+ * its own. A labelled region, not a dialog: the channel beside it stays where it was and can still be used. The
+ * page mounts it anew for each thread, so each starts at its latest reply, with the focus in its composer (on its
+ * header on a touch screen or a phone, where the keyboard would cover it). × and Escape close it; on a phone,
+ * where it covers the channel, the arrow at its start does.
+ */
+export function ThreadDrawer(props: {
+  open: { message: Message; replies: Message[]; task: Task | null }
+  channel: string
+  cursor: number
+  members: Member[]
+  me: Member
+  asked: Asking | null
+  working: Working[]
+  pending: Pending[]
+  /** The reply where "New" starts, as the page's unread marks have it. */
+  divider: number | null
+  draft: string
+  show: Show
+  change: Change
+  react: (id: number, emoji: string, remove: boolean) => void
+  markUnread: (message: Message) => void
+  onSend: (text: string, attachments: Attachment[]) => void
+  onAnswer: (text: string) => void
+  onRetry: (entry: Pending) => void
+  onDiscard: (entry: Pending) => void
+  onMove: (to: Column) => void
+  onCancel: () => void
+  onPreview: () => void
+  onClose: () => void
+}) {
+  const { open, members, channel } = props
+  const id = open.message.id
+  const self = useRef<HTMLElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  // New replies keep the reader at the bottom only if that is where they were.
+  const stuck = useRef(true)
+  const count = open.replies.length + props.pending.length
+  const written = props.working.reduce((sum, entry) => sum + entry.steps.length + entry.text.length, 0)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    // A link to a reply scrolls there itself (components/Message.tsx): the first pass leaves it be.
+    if (el && stuck.current && !location.hash.startsWith('#m')) el.scrollTop = el.scrollHeight
+  }, [count, written])
+
+  useEffect(() => {
+    const touch = matchMedia('(pointer: coarse)').matches
+    const narrow = matchMedia('(width < 48rem)').matches
+    const target = focusOnOpen(touch, narrow) === 'composer' ? self.current?.querySelector<HTMLElement>('textarea') : self.current?.querySelector<HTMLElement>('h2')
+    target?.focus({ preventScroll: true })
+  }, [])
+
+  const days = dayStarts([open.message, ...open.replies])
+  const placeholder = props.asked ? `Answer ${whoIsId(props.asked.by, members).name}…` : 'Reply…'
+  return (
+    <aside ref={self} className={cn('panel drawer flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[22px] border bg-card', 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:[grid-area:2/1/3/2] max-md:rounded-[18px]')} aria-label={`Thread in #${channel}`} data-thread-open={id}>
+      <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
+        <Button variant="ghost" size="icon" className={cn(iconButton, 'md:hidden')} aria-label={`Back to #${channel}`} onClick={props.onClose}><ChevronLeft /></Button>
+        <h2 tabIndex={-1} className="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-sm outline-none">
+          <span className="font-semibold">Thread</span>
+          <span className="truncate font-mono text-muted-foreground">#{channel}</span>
+        </h2>
+        <FollowToggle thread={id} cursor={props.cursor} />
+        {open.task && <TaskActions task={open.task} me={props.me.id} onMove={props.onMove} onCancel={props.onCancel} />}
+        <Button variant="ghost" size="icon" className={cn(iconButton, 'max-md:hidden')} aria-label="Show the preview" title="Show the preview" onClick={props.onPreview}><AppWindow /></Button>
+        <Button variant="ghost" size="icon" className={cn(iconButton, 'max-md:hidden')} aria-label="Close the thread" title="Close (Esc)" onClick={props.onClose}><X /></Button>
+      </div>
+      {props.asked && open.task && <QuestionBanner task={open.task} by={props.asked.by} members={members} />}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2" ref={scroller} onScroll={(event) => { const el = event.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>
+        {days.has(0) && <DayDivider at={open.message.at} />}
+        <MessageView root message={open.message} task={open.task} asks={!!props.asked} members={members} me={props.me.id} show={props.show} react={(emoji, remove) => props.react(id, emoji, remove)} change={props.change} unread={props.markUnread} />
+        {open.replies.map((reply, index) => (
+          <Fragment key={reply.id}>
+            {days.has(index + 1) && <DayDivider at={reply.at} />}
+            <UnreadDivider show={reply.id === props.divider}>
+              <MessageView message={reply} members={members} me={props.me.id} show={props.show} react={(emoji, remove) => props.react(reply.id, emoji, remove)} change={props.change} unread={props.markUnread} />
+            </UnreadDivider>
+          </Fragment>
+        ))}
+        {props.working.map((entry) => <WorkingCard key={entry.profile} working={entry} members={members} />)}
+        <PendingList pending={props.pending} me={props.me} onRetry={props.onRetry} onDiscard={props.onDiscard} />
+      </div>
+      <Composer
+        key={`t${id}`}
+        draft={props.draft}
+        placeholder={placeholder}
+        members={members}
+        onSend={(text, attachments) => { stuck.current = true; props.onSend(text, attachments) }}
+        answer={props.asked ? { onAnswer: (text) => { stuck.current = true; props.onAnswer(text) } } : undefined}
+      />
+    </aside>
+  )
+}

@@ -31,6 +31,9 @@ let browser: Browser
 let me: string
 const problems: string[] = []
 
+/** The thread open beside its channel. */
+const drawer = (page: Page) => page.getByRole('complementary', { name: /^Thread in #/ })
+
 async function open(path: string, viewport = { width: 1280, height: 800 }, touch = false): Promise<Page> {
   const page = await browser.newPage({ viewport, ...(touch ? { hasTouch: true } : {}) })
   page.on('pageerror', (error) => problems.push(error.message))
@@ -123,7 +126,7 @@ describe('the page', () => {
   it('sends a reply that names an agent by its whole ID, picked from the list', async () => {
     const root = await team.post({ channel: 'dev', text: 'a thread to reply in' })
     const page = await open(`/?t=${root.id}`)
-    const box = page.getByRole('combobox')
+    const box = drawer(page).getByRole('combobox')
     await box.pressSequentially('look @cl')
     await page.getByRole('option', { name: /Claude/ }).waitFor()
     await box.press('Enter')
@@ -140,21 +143,28 @@ describe('the page', () => {
   it('attaches a picture, shows it in the thread, beside it, and on the canvas', async () => {
     const root = await team.post({ channel: 'dev', text: 'a thread for pictures' })
     const page = await open(`/?t=${root.id}`)
-    await page.locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
-    await page.locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
-    await page.getByRole('combobox').fill('here it is')
-    await page.getByRole('button', { name: 'Send' }).click()
-    await page.locator('.msg .thumb img').waitFor()
+    await drawer(page).locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
+    await drawer(page).locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
+    await drawer(page).getByRole('combobox').fill('here it is')
+    await drawer(page).getByRole('button', { name: 'Send' }).click()
+    await drawer(page).locator('.msg .thumb img').waitFor()
+    // The thread stands in for the pane while it is open; its header brings the pane back, and the pane the thread.
+    await page.getByRole('button', { name: 'Show the preview' }).click()
     await page.locator('.stage .picture img').waitFor()
+    expect(await drawer(page).count()).toBe(0)
     await page.getByRole('tab', { name: 'Canvas' }).first().click()
     await page.locator('.card', { hasText: 'dot.png' }).waitFor()
     expect((await team.readThread({ id: root.id })).replies.at(-1)?.attachments.map((file) => file.name)).toEqual(['dot.png'])
+    await page.getByRole('button', { name: 'Back to the thread' }).click()
+    await drawer(page).getByText('here it is').waitFor()
+    expect(new URL(page.url()).searchParams.get('t')).toBe(String(root.id))
     await page.close()
   })
 
   it('opens a preview when an agent labels a message, and never one that points at parade itself', async () => {
     const root = await team.post({ channel: 'dev', text: 'a thread with something running' })
     const page = await open(`/?t=${root.id}`)
+    await page.getByRole('button', { name: 'Show the preview' }).click()
     const reply = await team.as('claude').reply({ to: root.id, text: 'it is up' })
     await team.as('claude').label({ id: reply.id, set: { preview: `http://localhost:${port + 7}/claude/` } })
     await expect.poll(() => page.locator('.stage iframe').getAttribute('src')).toBe(`http://localhost:${port + 7}/claude/`)
@@ -264,8 +274,9 @@ describe('the page', () => {
       await page.getByRole('menuitem', { name: 'Call off…' }).click()
       await page.getByRole('alertdialog').getByRole('button', { name: 'Call it off' }).click()
       await expect.poll(async () => (await state(task.id))?.state).toBe('canceled')
-      await page.getByRole('button', { name: 'Back to the board of #work' }).click()
-      await page.waitForURL(/v=board/)
+      await page.getByRole('button', { name: 'Close the thread' }).click()
+      await page.waitForURL((address) => !address.search.includes('t='))
+      expect(page.url()).toMatch(/v=board/)
       await column(page, 'Ready').waitFor()
       expect(await card(page, task.id).count()).toBe(0)
       await page.close()
@@ -379,7 +390,7 @@ describe('the page', () => {
       expect((await team.readThread({ id: asked.id })).replies.map((reply) => reply.text)).toEqual(['monthly, or weekly?', 'one more thing first', 'Monthly, on the first Friday.'])
       await note.waitFor({ state: 'detached' })
       await page.getByRole('combobox', { name: 'Reply…' }).waitFor()
-      await page.getByRole('button', { name: 'Send' }).waitFor()
+      await drawer(page).getByRole('button', { name: 'Send' }).waitFor()
       await page.close()
     })
   })
@@ -396,8 +407,8 @@ describe('the page', () => {
         await route.fetch()
         await route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: { reason: 'unreachable', message: 'no answer' } }) })
       })
-      await page.getByRole('combobox').fill('only once, please')
-      await page.getByRole('button', { name: 'Send' }).click()
+      await drawer(page).getByRole('combobox').fill('only once, please')
+      await drawer(page).getByRole('button', { name: 'Send' }).click()
       await page.locator('.unsent', { hasText: 'only once, please' }).getByRole('button', { name: 'Try again' }).click()
       await page.locator('.unsent').waitFor({ state: 'detached' })
       expect((await team.readThread({ id: root.id })).replies.map((reply) => reply.text)).toEqual(['only once, please'])
@@ -407,19 +418,18 @@ describe('the page', () => {
     it('keeps what was typed in a thread and left, until it is sent', async () => {
       const root = await team.post({ channel: 'dev', text: 'a thread to leave mid-sentence' })
       const page = await open(`/?t=${root.id}`)
-      await page.getByRole('combobox').fill('half a thought')
-      await page.getByRole('button', { name: /^Back to/ }).click()
+      await page.getByRole('combobox', { name: 'Reply…' }).fill('half a thought')
+      await page.getByRole('button', { name: 'Close the thread' }).click()
       await page.waitForURL((address) => !address.search.includes('t='))
-      // The thread's composer stays until the channel's read lands: wait for the channel's own.
-      await page.getByRole('combobox', { name: 'Message #dev' }).waitFor()
-      await expect.poll(() => page.getByRole('combobox').inputValue()).toBe('')
+      await page.getByRole('combobox', { name: 'Reply…' }).waitFor({ state: 'detached' })
+      expect(await page.getByRole('combobox', { name: 'Message #dev' }).inputValue()).toBe('')
       await page.locator('.msg.row', { hasText: 'a thread to leave mid-sentence' }).click()
-      await expect.poll(() => page.getByRole('combobox').inputValue()).toBe('half a thought')
-      await page.getByRole('button', { name: 'Send' }).click()
-      await page.locator('.msg', { hasText: 'half a thought' }).waitFor()
+      await expect.poll(() => page.getByRole('combobox', { name: 'Reply…' }).inputValue()).toBe('half a thought')
+      await drawer(page).getByRole('button', { name: 'Send' }).click()
+      await drawer(page).locator('.msg', { hasText: 'half a thought' }).waitFor()
       await page.reload()
       await page.locator('.live.on:visible').first().waitFor()
-      expect(await page.getByRole('combobox').inputValue()).toBe('')
+      expect(await page.getByRole('combobox', { name: 'Reply…' }).inputValue()).toBe('')
       await page.close()
     })
 
@@ -652,7 +662,8 @@ describe('what is new to you', () => {
     expect(await button.getAttribute('aria-label')).toBe('#unread-again, 1 new')
 
     // In the channel's list its row says so; ⌥-click on the row makes the whole thread new, and opens nothing.
-    await page.getByRole('button', { name: /^Back to/ }).click()
+    await page.getByRole('button', { name: 'Close the thread' }).click()
+    await page.waitForURL((address) => !address.search.includes('t='))
     const row = page.locator('[data-unread]', { hasText: 'a thread to read twice' })
     await expect.poll(() => row.locator('.unread').textContent()).toBe('1 new reply')
     await row.locator('.msg.row').click({ modifiers: ['Alt'] })
@@ -772,6 +783,115 @@ describe('the palette and the lists', () => {
   })
 })
 
+describe('a thread in the drawer', () => {
+  it('opens beside the channel, which stays where it was, and closes with ×, Escape and Back', async () => {
+    for (let n = 0; n < 40; n++) await team.post({ channel: 'drawer-here', text: `an earlier thread ${n}` })
+    const root = await team.post({ channel: 'drawer-here', text: 'a thread to open beside' })
+    await team.as('claude').reply({ to: root.id, text: 'a reply in the drawer' })
+    await team.post({ channel: 'drawer-here', text: 'the latest thread' })
+    const page = await open('/?c=drawer-here')
+    const list = page.locator('section.stream')
+    const scroller = list.locator('.overflow-y-auto').first()
+    const row = page.locator(`[data-thread="${root.id}"]`)
+    await row.waitFor()
+    await row.scrollIntoViewIfNeeded()
+    const at = await scroller.evaluate((el) => el.scrollTop)
+
+    // Its "1 reply" opens it on the right, with the channel's list still in the middle, at the same place.
+    await row.getByText('1 reply').click()
+    await page.waitForURL((address) => address.searchParams.get('c') === 'drawer-here' && address.searchParams.get('t') === String(root.id))
+    const side = drawer(page)
+    await side.getByText('a reply in the drawer').waitFor()
+    expect(await side.getAttribute('aria-label')).toBe('Thread in #drawer-here')
+    expect(await side.getByRole('heading').textContent()).toBe('Thread#drawer-here')
+    expect(await side.locator('[role=article].msg.root').textContent()).toContain('a thread to open beside')
+    expect(await page.locator('section.pane').count()).toBe(0)
+    expect(await row.getAttribute('aria-current')).toBe('true')
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(at)
+    // The focus is in its composer, to reply.
+    await expect.poll(() => side.getByRole('combobox', { name: 'Reply…' }).evaluate((el) => el === document.activeElement)).toBe(true)
+
+    // ×: closed, and the focus back on the message it was opened from.
+    await side.getByRole('button', { name: 'Close the thread' }).click()
+    await page.waitForURL((address) => !address.searchParams.has('t'))
+    await side.waitFor({ state: 'detached' })
+    await page.locator('section.pane').waitFor()
+    await expect.poll(() => row.evaluate((el) => el === document.activeElement)).toBe(true)
+    expect(await row.getAttribute('aria-current')).toBeNull()
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(at)
+
+    // Enter on the row opens it again; Escape from its composer closes it.
+    await row.press('Enter')
+    await side.waitFor()
+    await expect.poll(() => side.getByRole('combobox', { name: 'Reply…' }).evaluate((el) => el === document.activeElement)).toBe(true)
+    await page.keyboard.press('Escape')
+    await side.waitFor({ state: 'detached' })
+    await expect.poll(() => row.evaluate((el) => el === document.activeElement)).toBe(true)
+
+    // Back opens it again, and Forward closes it: each is a step in the history.
+    await page.goBack()
+    await page.waitForURL(new RegExp(`t=${root.id}`))
+    await side.waitFor()
+    await page.goForward()
+    await side.waitFor({ state: 'detached' })
+
+    // Another thread replaces it, in place.
+    await page.locator('.msg.row', { hasText: 'the latest thread' }).click()
+    await side.locator('[role=article].msg.root', { hasText: 'the latest thread' }).waitFor()
+    expect(await page.locator('[aria-current=true].msg.row').count()).toBe(1)
+    await page.close()
+  })
+
+  it('opens from a link over its own channel, its message marked and shown', async () => {
+    for (let n = 0; n < 40; n++) await team.post({ channel: 'drawer-link', text: `a later thread ${n}` })
+    const root = (await team.readChannel({ channel: 'drawer-link', limit: 100 })).threads.at(-1)!.message
+    const page = await open(`/?t=${root.id}`)
+    await drawer(page).locator('[role=article].msg.root', { hasText: 'a later thread 0' }).waitFor()
+    expect(await drawer(page).getAttribute('aria-label')).toBe('Thread in #drawer-link')
+    const row = page.locator(`[data-thread="${root.id}"]`)
+    await expect.poll(() => row.getAttribute('aria-current')).toBe('true')
+    await expect.poll(() => row.evaluate((el) => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight })).toBe(true)
+    await page.close()
+  })
+
+  it('opens beside the board from a card, and keeps the board under it', async () => {
+    const { task } = await team.taskCreate({ channel: 'drawer-board', text: 'a card to open' })
+    const page = await open('/?c=drawer-board&v=board')
+    await page.getByRole('option', { name: new RegExp(`^#${task.id} `) }).click()
+    await drawer(page).locator('[role=article].msg.root', { hasText: 'a card to open' }).waitFor()
+    expect(page.url()).toMatch(/v=board/)
+    expect(await page.getByRole('region', { name: 'Board' }).isVisible()).toBe(true)
+    await page.keyboard.press('Escape')
+    await drawer(page).waitFor({ state: 'detached' })
+    expect(page.url()).toMatch(/v=board/)
+    await page.close()
+  })
+
+  it('lies over the channel on a phone, with a back arrow, and gives the channel back as it was', async () => {
+    const root = await team.post({ channel: 'drawer-phone', text: 'a thread on a phone' })
+    await team.as('claude').reply({ to: root.id, text: 'a reply on a phone' })
+    const page = await open('/?c=drawer-phone', { width: 390, height: 844 }, true)
+    const list = page.locator('section.stream')
+    const stream = await list.boundingBox()
+    await page.locator('.msg.row', { hasText: 'a thread on a phone' }).click()
+    const side = drawer(page)
+    await side.getByText('a reply on a phone').waitFor()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    // Exactly where the channel was, over it: nothing else moved.
+    expect(await side.boundingBox()).toEqual(stream)
+    expect(await list.boundingBox()).toEqual(stream)
+    expect(await list.getAttribute('inert')).not.toBeNull()
+    expect(await side.getByRole('button', { name: 'Close the thread' }).isVisible()).toBe(false)
+    // On a touch screen the focus goes to its header, not a text box that would bring the keyboard up.
+    await expect.poll(() => side.getByRole('heading').evaluate((el) => el === document.activeElement)).toBe(true)
+    await side.getByRole('button', { name: 'Back to #drawer-phone' }).click()
+    await side.waitFor({ state: 'detached' })
+    expect(await list.getAttribute('inert')).toBeNull()
+    expect(await list.boundingBox()).toEqual(stream)
+    await page.close()
+  })
+})
+
 describe('the keyboard', () => {
   it('steps through channels, closes a thread from inside it, moves between areas and shows its sheet', async () => {
     const root = await team.post({ channel: 'keys-a', text: 'a thread for keys' })
@@ -779,11 +899,10 @@ describe('the keyboard', () => {
     const page = await open(`/?c=keys-a&t=${root.id}`)
     const channel = () => new URL(page.url()).searchParams.get('c')
     // In the composer the keys are the writer's: ⌥↓ moves nothing.
-    await page.getByRole('textbox').last().click()
+    await drawer(page).getByRole('combobox').click()
     await page.keyboard.press('Alt+ArrowDown')
     expect(new URL(page.url()).searchParams.get('t')).toBe(String(root.id))
-    // Escape with the focus in the thread, but not in a text box, closes it.
-    await page.getByRole('button', { name: 'Back to #keys-a' }).focus()
+    // Escape with the focus anywhere in the thread, its composer too, closes it.
     await page.keyboard.press('Escape')
     await expect.poll(() => new URL(page.url()).searchParams.get('t')).toBeNull()
     const before = channel()
@@ -801,7 +920,7 @@ describe('the keyboard', () => {
     await expect.poll(channel).toBe(before)
     // F6 goes from wherever the focus is into the next area that is shown.
     await page.keyboard.press('F6')
-    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('nav, section.stream, section.pane')?.tagName ?? null)).not.toBeNull()
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('nav, section.stream, aside.drawer, section.pane')?.tagName ?? null)).not.toBeNull()
     await page.keyboard.press('ControlOrMeta+/')
     const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
     await sheet.getByText('Previous or next channel', { exact: true }).waitFor()
@@ -841,8 +960,8 @@ describe('the keyboard and what is new', () => {
 
 describe('layout: the split, days, pictures and the feed', () => {
   it('resizes the thread against the preview by dragging and by keys, keeps it, and resets it', async () => {
-    const root = await team.post({ channel: 'dev', text: 'a thread to resize beside' })
-    const page = await open(`/?t=${root.id}`)
+    await team.post({ channel: 'dev', text: 'a thread to resize beside' })
+    const page = await open('/?c=dev')
     const handle = page.getByRole('separator', { name: 'Resize the thread and the preview' })
     const width = async () => (await page.locator('.stream').boundingBox())!.width
     const box = (await handle.boundingBox())!
@@ -879,11 +998,11 @@ describe('layout: the split, days, pictures and the feed', () => {
     const root = await team.post({ channel: 'days', text: 'a thread written today' })
     await team.reply({ to: root.id, text: 'and a reply the same day' })
     let page = await open(`/?c=days&t=${root.id}`)
-    const days = page.locator('[data-slot=day-divider]')
+    const days = drawer(page).locator('[data-slot=day-divider]')
     await expect.poll(() => days.count()).toBe(1)
-    await page.getByRole('separator', { name: 'Today' }).waitFor()
+    await drawer(page).getByRole('separator', { name: 'Today' }).waitFor()
     // Before the root, not between replies of the same day.
-    expect(await page.locator('[data-slot=day-divider] + [role=article].msg.root').count()).toBe(1)
+    expect(await drawer(page).locator('[data-slot=day-divider] + [role=article].msg.root').count()).toBe(1)
     await page.close()
     // A reader whose clock is a day on sees the same messages as yesterday's, in the list too.
     page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
@@ -1072,7 +1191,7 @@ describe('jumping to a date', () => {
 
 describe('threads, activity and agents', () => {
   // The board is shared with every case above: each looks only at rows of its own, by their words.
-  it('lists the threads you follow across channels, opens one, and goes back to the list', async () => {
+  it('lists the threads you follow across channels, opens one beside its channel, and goes back to the list', async () => {
     const mine = await team.post({ channel: 'follow-a', text: 'my own question' })
     const theirs = await team.as('claude').post({ channel: 'follow-b', text: 'an agent\'s own thread' })
     await team.as('claude').reply({ to: mine.id, text: 'an answer' })
@@ -1092,13 +1211,17 @@ describe('threads, activity and agents', () => {
     await page.waitForURL(/v=threads/)
     await expect.poll(ours).toEqual([expect.stringContaining('an agent\'s own thread'), expect.stringContaining('my own question')])
 
+    // It opens in the drawer over its own channel; Back goes back to the list.
     await list.getByRole('button', { name: /my own question/ }).click()
-    await page.waitForURL(new RegExp(`t=${mine.id}`))
-    await page.getByRole('button', { name: 'Back to Threads' }).click()
+    await page.waitForURL((at) => at.searchParams.get('c') === 'follow-a' && at.searchParams.get('t') === String(mine.id) && !at.searchParams.has('v'))
+    await drawer(page).getByText('an answer').waitFor()
+    expect(await page.locator(`[data-thread="${mine.id}"]`).getAttribute('aria-current')).toBe('true')
+    await page.goBack()
     await page.waitForURL((at) => at.searchParams.get('v') === 'threads' && !at.searchParams.has('t'))
     await list.waitFor()
-    await page.goBack()
+    await page.goForward()
     await page.waitForURL(new RegExp(`t=${mine.id}`))
+    await drawer(page).waitFor()
     await page.close()
   })
 
@@ -1122,7 +1245,9 @@ describe('threads, activity and agents', () => {
     await item.click()
     await page.waitForURL(new RegExp(`t=${root.id}`))
     await expect.poll(count).toBe(before)
-    await page.getByRole('button', { name: 'Back to Activity' }).click()
+    await drawer(page).getByText('which region for the deploy').waitFor()
+    await page.goBack()
+    await page.waitForURL(/v=activity/)
     await expect.poll(() => item.getAttribute('data-unread')).toBeNull()
     await page.close()
   })
@@ -1287,7 +1412,7 @@ describe('threads, activity and agents', () => {
     const page = await open('/?v=threads', { width: 390, height: 844 }, true)
     await page.getByRole('list', { name: 'Threads you follow' }).or(page.getByText('No threads to follow yet')).first().waitFor()
     // The list is in the thread's place: the thread and the pane are not drawn beside it.
-    expect(await page.locator('section.pane:visible, section.stream[aria-label="Thread"]:visible').count()).toBe(0)
+    expect(await page.locator('section.pane:visible, aside.drawer:visible').count()).toBe(0)
     expect(await page.locator('section.stream:visible').getAttribute('aria-label')).toBe('Threads')
     await page.close()
   })
@@ -1322,12 +1447,13 @@ describe('a channel\'s files', () => {
     await page.keyboard.press('Escape')
     await page.getByRole('dialog').waitFor({ state: 'detached' })
 
-    // A row opens its thread at the message, and Back goes back to the files.
+    // A row opens its thread beside the files, at the message, and closing it leaves the files.
     await list.getByRole('button', { name: /^sketch\.png/ }).click()
     await page.waitForURL((at) => at.searchParams.get('t') === String(root.id) && at.hash === `#m${picture.id}`)
     await expect.poll(() => page.locator(`#m${picture.id}`).getAttribute('data-lit')).toBe('')
     expect(await page.locator(`#m${picture.id}`).evaluate((el) => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight })).toBe(true)
-    await page.getByRole('button', { name: 'Back to the files in #files-here' }).click()
+    expect(await list.isVisible()).toBe(true)
+    await page.getByRole('button', { name: 'Close the thread' }).click()
     await page.waitForURL((at) => at.searchParams.get('v') === 'files' && !at.searchParams.has('t'))
     await list.waitFor()
     await page.close()
@@ -1352,8 +1478,8 @@ describe('when things go wrong', () => {
     const refuse = (route: import('playwright').Route) =>
       route.request().method() === 'POST' ? route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { reason: 'forbidden', message: 'Not in this channel.' } }) }) : route.continue()
     await page.route('**/api/act', refuse)
-    await page.getByRole('combobox').fill('try me, then again')
-    await page.getByRole('button', { name: 'Send' }).click()
+    await drawer(page).getByRole('combobox').fill('try me, then again')
+    await drawer(page).getByRole('button', { name: 'Send' }).click()
     const unsent = page.getByRole('alert').filter({ hasText: 'Not sent' })
     await expect.poll(() => unsent.textContent()).toContain('Not in this channel.')
     expect(await unsent.textContent()).toContain('try me, then again')

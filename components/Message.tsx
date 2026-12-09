@@ -185,8 +185,11 @@ export function MessageView(props: {
   message: Message
   members: Member[]
   me: string
-  /** In a channel's list: the whole row opens the thread, and its text is cut short. `lit`: marked for a moment, as a jump's landing. */
-  row?: { replies: number; last: Message | null; task: Task | null; open: () => void; lit?: boolean; asks?: boolean }
+  /**
+   * In a channel's list: the whole row opens the thread, and its text is cut short. `lit`: marked for a moment, as
+   * a jump's landing. `current`: its thread is the one open in the drawer.
+   */
+  row?: { replies: number; last: Message | null; task: Task | null; open: () => void; lit?: boolean; asks?: boolean; current?: boolean }
   root?: boolean
   task?: Task | null
   /** Its task asks you something: lib/questions.ts. */
@@ -301,7 +304,7 @@ export function MessageView(props: {
   if (row)
     return (
       <>
-        <MessageShape role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-raise', litMark, 'motion-safe:data-lit:duration-700')} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) row.open() }}>
+        <MessageShape role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-raise', 'aria-[current=true]:bg-raise aria-[current=true]:ring-1 aria-[current=true]:ring-primary/50', litMark, 'motion-safe:data-lit:duration-700')} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) row.open() }}>
           {body}
         </MessageShape>
         {viewer}

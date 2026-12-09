@@ -1,12 +1,13 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { ChevronLeft, Share2 } from 'lucide-react'
+import { MessageSquare, Share2 } from 'lucide-react'
 import type { Attachment, Message } from '@openmuster/muster'
 import { read, Refused, write } from '@/lib/client'
 import { COLUMN_NAMES, type Column } from '@/lib/columns'
 import { draftKey } from '@/lib/drafts'
-import { LIST_NAMES, listOf, type List } from '@/lib/follow'
+import { sameUnder, withoutThread, withThread, type View } from '@/lib/drawer'
+import { LIST_NAMES, listOf } from '@/lib/follow'
 import { shown as whatToShow, type Page, type Shown } from '@/lib/preview'
 import type { Snapshot } from '@/lib/snapshot'
 import { landing, presetDay, sayLanding, type Preset } from '@/lib/jump'
@@ -19,8 +20,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast, Toaster } from '@/components/ui/toast'
-import { Face, whoIsId } from './bits'
-import { QuestionBanner } from './Question'
+import { Face } from './bits'
+import { PendingList, ThreadDrawer } from './Drawer'
 import { Board, type Moved } from './Board'
 import { DayDivider, dayStarts, zone, type DayJump } from './DayDivider'
 import { JumpToDate } from './JumpToDate'
@@ -32,21 +33,17 @@ import { LoadOlder } from './LoadOlder'
 import { Canvas, itemsOf, Live, PaneBar, Preview } from './Pane'
 import { Resizer, splitStyle, useSplit } from './Resizer'
 import { useFeedNotice } from './Connection'
-import { TaskActions } from './TaskActions'
 import { Activity, useForMe } from './Activity'
 import { Agents, prefillMention } from './Agents'
-import { FollowToggle, ListBar, Threads } from './Threads'
+import { ListBar, Threads } from './Threads'
 import { Files } from './Files'
 import { ViewLinks } from './ViewLinks'
-import { Unsent } from './Unsent'
 import { UnreadBell, UnreadCount, UnreadDivider, useUnread } from './Unread'
 import { Channels } from './Channels'
-import { useWorking, WorkingCard } from './Working'
+import { useWorking } from './Working'
 import { KeySheet, useKeys } from './Keys'
 import { Palette } from './Palette'
 
-/** `pages`: how far back a channel's threads go, kept in the address so a reload, and each re-read, goes as far. `list`: a list beside the channels (`v=threads`). `files`: the channel's files (`v=files`). */
-type View = { channel: string | null; thread: number | null; board: boolean; pages?: number; list?: List | null; files?: boolean }
 type Tab = 'chat' | 'preview' | 'canvas'
 
 const fromUrl = (): View => {
@@ -65,8 +62,8 @@ const toUrl = (view: View): string => {
   const text = query.toString()
   return text ? `?${text}` : location.pathname
 }
-/** A thread opened from the board keeps `board`, so going back goes to the board. Only the board itself reads tasks. */
-const showsBoard = (view: View): boolean => view.board && view.thread === null
+/** The board stays under a thread opened from it, in the drawer: it is read with the thread. */
+const showsBoard = (view: View): boolean => view.board
 /** Whether a view is a channel's list of threads, where a jump to a date lands. */
 const listsThreads = (view: View): boolean => view.thread === null && !view.board && !view.list && !view.files
 /** Whether two views are of the same place, however far back they read: going further back is not going elsewhere. */
@@ -87,12 +84,27 @@ const tradeKey = (): Promise<void> =>
 const UNFIXABLE = new Set(['key', 'host', 'origin'])
 
 const panel = 'panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[22px] border bg-card'
-const iconButton = 'rounded-full text-muted-foreground'
+
+/** Whether the page is a phone's: one pane at a time, the drawer over the channel. Tailwind's `md`, as in app/globals.css. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    const query = matchMedia('(width < 48rem)')
+    const look = () => setNarrow(query.matches)
+    look()
+    query.addEventListener('change', look)
+    return () => query.removeEventListener('change', look)
+  }, [])
+  return narrow
+}
 
 export function App() {
   const [state, dispatch] = useReducer(reduce, initial)
   const [view, setView] = useState<View | null>(null)
   const [tab, setTab] = useState<Tab>('chat')
+  // What the right column shows while a thread is open: the thread, or the preview and canvas it stands in for.
+  const [side, setSide] = useState<'thread' | 'pane'>('thread')
+  const narrow = useNarrow()
   const [pinned, setPinned] = useState<Shown | null>(null)
   const [reload, setReload] = useState(0)
   const [page, setPage] = useState<Page | null>(null)
@@ -143,14 +155,28 @@ export function App() {
 
   useEffect(() => {
     if (!view) return
-    const moved = !samePlace(current.current, view)
+    const was = current.current
+    const moved = !samePlace(was, view)
     current.current = view
     if (moved) {
-      stuck.current = true
       setPinned(null)
-      setMoving(null)
-      // A jump lands only in its channel's list: going anywhere else leaves it.
-      setJump((now) => (now && listsThreads(view) && view.channel === now.channel ? now : null))
+      if (!sameUnder(was, view)) {
+        // Another channel, or another way of seeing it: start at its latest. Opening a thread over it, or
+        // closing one, leaves it where it was.
+        stuck.current = true
+        setMoving(null)
+        // A jump lands only in its channel's list: going anywhere else leaves it.
+        setJump((now) => (now && listsThreads(view) && view.channel === now.channel ? now : null))
+      }
+      if (was?.thread !== view.thread) setSide('thread')
+      // A thread closed (×, Escape, Back): the focus goes back to its row in the channel, when it was lost with the drawer.
+      const closed = was?.thread ?? null
+      if (closed !== null && view.thread === null)
+        requestAnimationFrame(() => {
+          const now = document.activeElement
+          if (now && now !== document.body && now.isConnected) return
+          document.querySelector<HTMLElement>(`[data-thread="${closed}"]`)?.focus({ preventScroll: true })
+        })
     }
     dispatch({ type: 'view', view: viewKey(view.channel, view.thread, showsBoard(view), view.pages) })
     void load(view)
@@ -202,7 +228,8 @@ export function App() {
   }, [view === null, load])
 
   const snapshot = state.snapshot
-  const open = snapshot?.open ?? null
+  // The thread in the drawer: closed at once with the address, not when the next read lands.
+  const open = view?.thread ? (snapshot?.open ?? null) : null
   const working = useWorking(open?.message.id ?? null)
   const channel = snapshot?.channel ?? view?.channel ?? null
   const members = snapshot?.members ?? []
@@ -222,12 +249,16 @@ export function App() {
     // A reply in the thread already open is drawn already: it won't scroll itself there on mount.
     if (reply) requestAnimationFrame(() => document.getElementById(`m${reply}`)?.scrollIntoView({ block: 'center' }))
   }
-  // A list covers the channel: what is under it isn't being looked at, so it isn't marked read. A thread opened from one keeps it, so going back goes to the list.
+  /** Opens a thread in the drawer, over its channel: lib/drawer.ts. */
+  const openThread = (to: string, thread: number) => go(withThread(view, channel, to, thread))
+  /** Closes the drawer, back to what was under it. */
+  const closeThread = () => view && go(withoutThread(view, channel))
+  // A list covers the channel: what is under it isn't being looked at, so it isn't marked read. A thread opens over its channel instead.
   const listing = view && view.thread === null ? (view.list ?? null) : null
-  // The channel's files cover its list the same way. A thread opened from them keeps `files`, so going back goes to them.
-  const filing = !!view?.files && view.thread === null && !listing
+  // The channel's files cover its list the same way; a thread opened from them opens beside them.
+  const filing = !!view?.files && !listing
   const looked = useMemo(() => ((listing || filing) && snapshot ? { ...snapshot, threads: [] } : snapshot), [listing, filing, snapshot])
-  const unread = useUnread(looked, { open: (to, thread) => go({ channel: to, thread, board: false }) })
+  const unread = useUnread(looked, { open: (to, thread) => openThread(to, thread) })
   // The channels in the rail's order, grouped by their first part: the order the keys step through and the palette lists.
   const railChannels = useMemo(() => railOrder(channelTree(snapshot?.channels.map((entry) => entry.path) ?? [])), [snapshot?.channels])
   const keys = useKeys({
@@ -236,8 +267,8 @@ export function App() {
     channel: view?.channel ?? channel,
     thread: open !== null,
     openChannel: (path) => go({ channel: path, thread: null, board, files: filing }),
-    closeThread: () => go({ channel, thread: null, board: view?.board ?? false, list: view?.list ?? null, files: view?.files ?? false }),
-    closePane: () => setTab('chat'),
+    closeThread,
+    closePane: () => { setTab('chat'); setSide('thread') },
     news: unread.news,
     markRead: () => !listing && !filing && channel && unread.markChannel(channel, snapshot?.threads.map((thread) => thread.message.id) ?? []),
   })
@@ -247,21 +278,28 @@ export function App() {
   // What is on screen to look at: the open thread, or each thread's first and latest message.
   const messages = useMemo<Message[]>(() => {
     if (!snapshot) return []
-    if (snapshot.open) return [snapshot.open.message, ...snapshot.open.replies]
+    if (open) return [open.message, ...open.replies]
     return snapshot.threads.flatMap((thread) => (thread.last && thread.last.id !== thread.message.id ? [thread.message, thread.last] : [thread.message]))
-  }, [snapshot])
+  }, [snapshot, open])
   const showing: Shown = pinned ?? (page ? whatToShow(messages, page) : { kind: 'none' })
   const items = useMemo(() => (page ? itemsOf(messages, page) : []), [messages, page])
   const busy = (id: string): boolean => messages.some((message) => message.reactions.eyes?.includes(id))
-  const pending = state.pending.filter((entry) => (open ? entry.thread === open.message.id : entry.thread === null && entry.channel === channel))
+  // Sends under the channel's list, and under the open thread, apart.
+  const pending = state.pending.filter((entry) => entry.thread === null && entry.channel === channel)
+  const replying = open ? state.pending.filter((entry) => entry.thread === open.message.id) : []
 
-  // New messages keep the reader at the bottom only if that is where they were: nothing moves what someone is reading.
-  const count = (open ? open.replies.length : snapshot?.threads.length ?? 0) + pending.length
-  const written = working.reduce((sum, entry) => sum + entry.steps.length + entry.text.length, 0)
+  // New threads keep the reader at the bottom only if that is where they were: nothing moves what someone is reading.
+  // The drawer keeps its own place (components/Drawer.tsx).
+  const count = (snapshot?.threads.length ?? 0) + pending.length
   useLayoutEffect(() => {
     const el = scroller.current
     if (el && stuck.current) el.scrollTop = el.scrollHeight
-  }, [count, written, open?.message.id, channel])
+  }, [count, channel, snapshot?.tasks != null, filing, listing])
+  // The open thread's row is marked in the list, and brought into sight when it was opened from elsewhere.
+  const openId = open?.message.id ?? null
+  useEffect(() => {
+    if (openId !== null) document.querySelector(`[data-thread="${openId}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [openId, channel])
   // Older threads land above the one being read: keep that one where it was on screen.
   const anchor = useRef<{ pages: number; fromBottom: number } | null>(null)
   useLayoutEffect(() => {
@@ -359,10 +397,10 @@ export function App() {
     }
   }
 
-  /** `answer`: it answers the open thread's task and unblocks it, in one write. */
-  const send = async (text: string, attachments: Attachment[], answer = false) => {
-    const entry: Pending = { key: sendKey(), thread: open?.message.id ?? null, channel: channel ?? 'lobby', text, body: toBoard(text, members), attachments, ...(answer && open ? { answer: true } : {}) }
-    stuck.current = true
+  /** To the channel (`thread` null) or a thread. `answer`: it answers the thread's task and unblocks it, in one write. */
+  const send = async (thread: number | null, text: string, attachments: Attachment[], answer = false) => {
+    const entry: Pending = { key: sendKey(), thread, channel: channel ?? 'lobby', text, body: toBoard(text, members), attachments, ...(answer && thread ? { answer: true } : {}) }
+    if (thread === null) stuck.current = true
     dispatch({ type: 'sending', pending: entry })
     await deliver(entry)
   }
@@ -394,7 +432,9 @@ export function App() {
 
   const show = (message: number, file: Attachment) => {
     setPinned({ kind: 'picture', message, file })
+    // Beside the thread: in the pane, which stands in for an open thread until "Back to the thread".
     setTab('preview')
+    setSide('pane')
   }
 
   const shell = 'app grid h-dvh gap-2.5 p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_minmax(0,1fr)] max-md:gap-2 max-md:p-2 max-md:pt-[max(8px,env(safe-area-inset-top))]'
@@ -420,10 +460,9 @@ export function App() {
     )
   }
 
-  // What is listed, in the order it is drawn, and where its days begin: an open thread, or a channel's threads oldest first.
+  // What is listed, in the order it is drawn, and where its days begin: a channel's threads, oldest first.
   const rows = [...snapshot.threads].sort((a, b) => a.message.id - b.message.id)
-  const days = dayStarts(open ? [open.message, ...open.replies] : rows.map((thread) => thread.message))
-  const title = open ? open.message.text.split('\n')[0]!.replace(/@\[[^\]]+\]\s*/g, '').slice(0, 80) || `thread ${open.message.id}` : channel ?? 'lobby'
+  const days = dayStarts(rows.map((thread) => thread.message))
   const last = open ? [open.message, ...open.replies].filter((message) => !message.deleted).at(-1) : undefined
   const paneTab = tab === 'canvas' ? 'canvas' : 'preview'
   const firstAgent = snapshot.members.find((member) => member.kind === 'agent')
@@ -431,11 +470,19 @@ export function App() {
   const asked = open ? (snapshot.questions.find((question) => question.id === open.message.id) ?? null) : null
   const asks = (id: number): boolean => snapshot.questions.some((question) => question.id === id)
   const where = channel ?? 'lobby'
-  // Only the thread, or what covers it: no pane beside.
-  const wide = board || !!listing || filing
+  // The right column: the open thread, or the preview and canvas it stands in for until it is closed.
+  const drawer = open !== null && side === 'thread'
+  // Only the channel, or what covers it: nothing beside, unless a thread is open over it.
+  const wide = (board || !!listing || filing) && !open
+  const pane = !wide && !drawer
+  const columns = wide ? 'grid-cols-[var(--rail)_minmax(0,1fr)]' : drawer ? 'grid-cols-[var(--rail)_minmax(0,var(--thread,1.5fr))_minmax(0,1fr)]' : 'grid-cols-[var(--rail)_minmax(0,var(--thread,1fr))_minmax(0,1.15fr)]'
+  const showTab = (next: Tab) => {
+    setTab(next)
+    setSide(next === 'chat' ? 'thread' : 'pane')
+  }
 
   return (
-    <main className={cn(shell, 'relative', wide ? 'grid-cols-[var(--rail)_minmax(0,1fr)]' : 'grid-cols-[var(--rail)_minmax(0,var(--thread,1fr))_minmax(0,1.15fr)]')} style={splitStyle(split)} data-tab={wide ? 'chat' : tab}>
+    <main className={cn(shell, 'relative', columns)} style={splitStyle(split)} data-tab={wide ? 'chat' : tab}>
       <nav className="flex min-h-0 flex-col gap-2 rounded-[22px] border bg-card p-2 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-1.5 max-md:rounded-[18px] max-md:px-2.5 max-md:py-1.5" aria-label="Channels and who is here">
         <span className="flex h-9 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={24} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
         <div className="max-md:order-2"><ViewLinks current={listing} counts={{ activity: forMe.value?.unread ?? 0 }} asking={forMe.value?.questions.length ?? 0} onGo={(list) => go({ channel, thread: null, board: false, list })} /></div>
@@ -448,7 +495,7 @@ export function App() {
           <NewChannel onCreate={createChannel} className="md:hidden" />
         </div>
         {!wide && (
-          <Tabs value={tab} onValueChange={(next) => next && setTab(next as Tab)} className="order-4 w-full md:hidden">
+          <Tabs value={tab} onValueChange={(next) => next && showTab(next as Tab)} className="order-4 w-full md:hidden">
             <TabsList variant="pill" className="w-full" aria-label="Pane">
               {(['chat', 'preview', 'canvas'] as const).map((name) => (
                 <TabsTrigger key={name} value={name}>{name[0]!.toUpperCase() + name.slice(1)}</TabsTrigger>
@@ -468,8 +515,8 @@ export function App() {
       {listing && (
         <section className={cn(panel, 'stream')} aria-label={LIST_NAMES[listing]}>
           <ListBar title={LIST_NAMES[listing]} live={state.live} notice={notice} />
-          {listing === 'threads' && <Threads cursor={snapshot.cursor} members={members} onOpen={(to, thread) => go({ channel: to, thread, board: false, list: 'threads' })} />}
-          {listing === 'activity' && <Activity forMe={forMe} members={members} onOpen={(to, thread) => go({ channel: to, thread, board: false, list: 'activity' })} />}
+          {listing === 'threads' && <Threads cursor={snapshot.cursor} members={members} onOpen={openThread} />}
+          {listing === 'activity' && <Activity forMe={forMe} members={members} onOpen={openThread} />}
           {listing === 'agents' && (
             <Agents
               cursor={snapshot.cursor}
@@ -477,37 +524,32 @@ export function App() {
               here={channel}
               channels={snapshot.channels.map((entry) => entry.path)}
               onChannel={(to) => go({ channel: to, thread: null, board: false })}
-              onThread={(to, thread) => go({ channel: to, thread, board: false, list: 'agents' })}
+              onThread={(to, thread) => (to ? openThread(to, thread) : go({ channel: null, thread, board: false }))}
               onMention={(to, name) => { prefillMention(me, to, name); go({ channel: to, thread: null, board: false }) }}
             />
           )}
         </section>
       )}
-      <section className={cn(panel, 'stream', listing && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Thread'}>
+      {/* On a phone the drawer lies over the channel: the channel stays as it was under it, out of reach until it closes. */}
+      <section className={cn(panel, 'stream', listing && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>
         <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
-          {open && <Button variant="ghost" size="icon" className={iconButton} aria-label={view?.list ? `Back to ${LIST_NAMES[view.list]}` : view?.board ? `Back to the board of #${where}` : view?.files ? `Back to the files in #${where}` : `Back to #${where}`} onClick={() => go({ channel, thread: null, board: view?.board ?? false, list: view?.list ?? null, files: view?.files ?? false })}><ChevronLeft /></Button>}
           <div className="min-w-0 flex-1">
             <span className="inline-flex max-w-full items-center rounded-full border bg-raise px-3.5 py-1.5 text-sm font-medium whitespace-nowrap">
-              {!open && <span className="mr-1 font-normal text-muted-foreground">#</span>}
-              <span className="truncate">{title}</span>
+              <span className="mr-1 font-normal text-muted-foreground">#</span>
+              <span className="truncate">{where}</span>
             </span>
           </div>
-          {!open && (
-            <Tabs value={view && showsBoard(view) ? 'board' : filing ? 'files' : 'threads'} onValueChange={(next) => go({ channel, thread: null, board: next === 'board', files: next === 'files' })}>
-              <TabsList variant="pill" aria-label="How to see the channel">
-                <TabsTrigger value="threads">Threads</TabsTrigger>
-                <TabsTrigger value="board">Board</TabsTrigger>
-                <TabsTrigger value="files">Files</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          )}
-          {open && <FollowToggle thread={open.message.id} cursor={snapshot.cursor} />}
-          {open?.task && <TaskActions task={open.task} me={me} onMove={(to) => void moveTask(open.message.id, to)} onCancel={() => void act({ do: 'task-cancel', id: open.message.id })} />}
-          <Live live={state.live} notice={notice} className={cn(!board && !filing && 'md:hidden')} />
+          <Tabs value={view && showsBoard(view) ? 'board' : filing ? 'files' : 'threads'} onValueChange={(next) => go({ channel, thread: null, board: next === 'board', files: next === 'files' })}>
+            <TabsList variant="pill" aria-label="How to see the channel">
+              <TabsTrigger value="threads">Threads</TabsTrigger>
+              <TabsTrigger value="board">Board</TabsTrigger>
+              <TabsTrigger value="files">Files</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <Live live={state.live} notice={notice} className={cn(pane && 'md:hidden')} />
         </div>
-        {asked && open?.task && <QuestionBanner task={open.task} by={asked.by} members={members} />}
         {filing ? (
-          <Files channel={where} cursor={snapshot.cursor} members={members} onOpen={(thread, message) => goTo({ channel, thread, board: false, files: true }, message === thread ? null : message)} />
+          <Files channel={where} cursor={snapshot.cursor} members={members} onOpen={(thread, message) => goTo(withThread(view, channel, where, thread), message === thread ? null : message)} />
         ) : snapshot.tasks ? (
           <Board
             channel={where}
@@ -518,26 +560,13 @@ export function App() {
             moving={moving}
             questions={snapshot.questions.map((question) => question.id)}
             onMove={(move) => void moveTask(move.id, move.to)}
-            onOpen={(id) => go({ channel, thread: id, board: true })}
+            onOpen={(id) => openThread(where, id)}
             onCreate={async (text, backlog) => (await act({ do: 'task-create', channel: where, text: toBoard(text, members), backlog })) !== null}
           />
         ) : (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2" ref={scroller} onScroll={(event) => { const el = event.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>
-              {open ? (
-                <>
-                  {days.has(0) && <DayDivider at={open.message.at} />}
-                  <MessageView root message={open.message} task={open.task} asks={!!asked} members={members} me={me} show={show} react={(emoji, remove) => void act({ do: 'react', id: open.message.id, emoji, remove })} change={act} unread={unread.markUnread} />
-                  {open.replies.map((reply, index) => (
-                    <Fragment key={reply.id}>
-                      {days.has(index + 1) && <DayDivider at={reply.at} />}
-                      <UnreadDivider show={reply.id === unread.divider}>
-                        <MessageView message={reply} members={members} me={me} show={show} react={(emoji, remove) => void act({ do: 'react', id: reply.id, emoji, remove })} change={act} unread={unread.markUnread} />
-                      </UnreadDivider>
-                    </Fragment>
-                  ))}
-                </>
-              ) : snapshot.threads.length === 0 ? (
+              {snapshot.threads.length === 0 ? (
                 <Empty>
                   <EmptyHeader>
                     <EmptyTitle className="text-base font-semibold">Nothing here yet</EmptyTitle>
@@ -551,34 +580,53 @@ export function App() {
                     <Fragment key={thread.message.id}>
                       {days.has(index) && <DayDivider at={thread.message.at} jump={dayJump} />}
                       <UnreadCount unread={unread.thread(thread.message.id)}>
-                        <MessageView message={thread.message} members={members} me={me} show={show} unread={unread.markUnread} row={{ replies: thread.replies, last: thread.last, task: thread.task, asks: asks(thread.message.id), open: () => go({ channel, thread: thread.message.id, board: false }), lit: lit === thread.message.id }} />
+                        <MessageView message={thread.message} members={members} me={me} show={show} unread={unread.markUnread} row={{ replies: thread.replies, last: thread.last, task: thread.task, asks: asks(thread.message.id), open: () => openThread(where, thread.message.id), lit: lit === thread.message.id, current: openId === thread.message.id }} />
                       </UnreadCount>
                     </Fragment>
                   ))}
                 </>
               )}
-              {open && working.map((entry) => <WorkingCard key={entry.profile} working={entry} members={members} />)}
-              {pending.map((entry) =>
-                entry.error ? (
-                  <Unsent key={entry.key} entry={entry} onRetry={() => void retry(entry)} onDiscard={() => dispatch({ type: 'dismiss', key: entry.key })} />
-                ) : (
-                  <div key={entry.key} className="msg grid grid-cols-[var(--avatar)_minmax(0,1fr)] gap-3 p-2.5 opacity-50">
-                    <Face person={snapshot.me} />
-                    <div className="body prose-message">{entry.text}</div>
-                  </div>
-                ),
-              )}
+              <PendingList pending={pending} me={snapshot.me} onRetry={(entry) => void retry(entry)} onDiscard={(entry) => dispatch({ type: 'dismiss', key: entry.key })} />
             </div>
-            <Composer key={open ? `t${open.message.id}` : `c${channel}${listing ? '-list' : ''}`} draft={draftKey(me, channel, open?.message.id ?? null)} placeholder={asked ? `Answer ${whoIsId(asked.by, members).name}…` : open ? 'Reply…' : `Message #${where}`} members={members} onSend={(text, attachments) => void send(text, attachments)} answer={asked ? { onAnswer: (text) => void send(text, [], true) } : undefined} />
+            <Composer key={`c${channel}${listing ? '-list' : ''}`} draft={draftKey(me, channel, null)} placeholder={`Message #${where}`} members={members} onSend={(text, attachments) => void send(null, text, attachments)} />
           </>
         )}
       </section>
 
-      {!wide && <Resizer onChange={setSplit} />}
-      {!wide && (
+      {/* One element after the handle, which measures its neighbours: the drawer, or the pane. */}
+      {!wide && <Resizer key={drawer ? 'thread' : 'pane'} onChange={setSplit} />}
+      {drawer && open && (
+        <ThreadDrawer
+          key={open.message.id}
+          open={open}
+          channel={where}
+          cursor={snapshot.cursor}
+          members={members}
+          me={snapshot.me}
+          asked={asked}
+          working={working}
+          pending={replying}
+          divider={unread.divider}
+          draft={draftKey(me, channel, open.message.id)}
+          show={show}
+          change={act}
+          react={(id, emoji, remove) => void act({ do: 'react', id, emoji, remove })}
+          markUnread={unread.markUnread}
+          onSend={(text, attachments) => void send(open.message.id, text, attachments)}
+          onAnswer={(text) => void send(open.message.id, text, [], true)}
+          onRetry={(entry) => void retry(entry)}
+          onDiscard={(entry) => dispatch({ type: 'dismiss', key: entry.key })}
+          onMove={(to) => void moveTask(open.message.id, to)}
+          onCancel={() => void act({ do: 'task-cancel', id: open.message.id })}
+          onPreview={() => showTab('preview')}
+          onClose={closeThread}
+        />
+      )}
+      {pane && (
         <section className={cn(panel, 'pane')} aria-label="Preview and canvas">
           <Tabs value={paneTab} onValueChange={(next) => next && setTab(next as Tab)} className="min-h-0 flex-1 gap-0">
             <PaneBar tab={paneTab} live={state.live} notice={notice} shown={showing} onReload={() => setReload((count) => count + 1)}>
+              {open && <Button variant="outline" size="xs" className="rounded-full text-muted-foreground max-md:hidden" onClick={() => showTab('chat')}><MessageSquare data-icon="inline-start" /> Back to the thread</Button>}
               <Button variant="outline" size="xs" className="rounded-full text-muted-foreground" onClick={() => void share()}><Share2 data-icon="inline-start" /> Share</Button>
             </PaneBar>
             <TabsContent value="preview" className="flex min-h-0 flex-col">
@@ -604,7 +652,7 @@ export function App() {
         me={me}
         channel={channel}
         onList={(list) => (list === 'date' ? setChoosing(new Date().toISOString()) : go(list === 'files' ? { channel, thread: null, board: false, files: true } : { channel, thread: null, board: false, list }))}
-        onGo={(to) => goTo({ channel: to.channel, thread: to.thread, board: false }, to.reply)}
+        onGo={(to) => (to.thread ? goTo(withThread(view, channel, to.channel, to.thread), to.reply) : go({ channel: to.channel, thread: null, board: false }))}
       />
       <KeySheet open={keys.sheet} onOpenChange={keys.setSheet} />
       {channel && <JumpToDate channel={channel} from={choosing} onOpenChange={(open) => { if (!open) setChoosing(null) }} onJump={jumpTo} />}

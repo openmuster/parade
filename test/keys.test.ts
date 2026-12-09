@@ -48,13 +48,18 @@ describe('a key press', () => {
     expect(commandFor(press('Escape'), mac)).toBe('mark-read')
     expect(commandFor(press('Escape', { meta: true }), mac)).toBeNull()
   })
+  it('closes the thread with Escape from its composer, where the focus goes when it opens, and only there', () => {
+    expect(commandFor(press('Escape'), { ...typing(mac), inThread: true })).toBe('close-thread')
+    expect(commandFor(press('Escape'), typing(mac))).toBeNull()
+    expect(commandFor(press('Escape', { shift: true }), { ...typing(mac), inThread: true })).toBeNull()
+  })
   it('steps through the channels with something new with ⌥⇧↑ and ⌥⇧↓', () => {
     expect(commandFor(press('ArrowUp', { alt: true, shift: true }), mac)).toBe('unread-back')
     expect(commandFor(press('ArrowDown', { alt: true, shift: true }), pc)).toBe('unread-next')
     expect(commandFor(press('ArrowDown', { alt: true, shift: true }), typing(mac))).toBeNull()
   })
   it('does nothing else while typing, and nothing at all over a dialog or a menu', () => {
-    for (const key of [press('ArrowUp', { alt: true }), press('.', { meta: true }), press('[', { meta: true }), press('F6'), press('Escape')]) {
+    for (const key of [press('ArrowUp', { alt: true }), press('.', { meta: true }), press('[', { meta: true }), press('F6')]) {
       expect(commandFor(key, { ...typing(mac), inThread: true })).toBeNull()
     }
     for (const key of [press('k', { meta: true }), press('/', { meta: true }), press('/'), press('Escape')]) {
