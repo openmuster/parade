@@ -8,6 +8,7 @@ import { moveTask } from './tasks.ts'
 export type Act =
   | { do: 'post'; channel: string; text: string; attachments?: Attachment[]; idempotencyKey?: string }
   | { do: 'reply'; to: number; text: string; attachments?: Attachment[]; idempotencyKey?: string }
+  | { do: 'answer'; id: number; text: string; idempotencyKey?: string }
   | { do: 'react'; id: number; emoji: string; remove?: boolean }
   | { do: 'preview'; id: number; url: string | null }
   | { do: 'task'; id: number; to: Column }
@@ -104,6 +105,17 @@ async function deleteOwn(team: Board, message: number): Promise<Message> {
   return team.remove({ id: message, ifRevision: found.revision })
 }
 
+/**
+ * Answers a task held for an answer: the reply and the unblock in one write (muster's `answer`). One that is no
+ * longer held that way is refused, so the words aren't lost as a reply nobody unblocked for: send them as one.
+ */
+async function answer(team: Board, task: number, text: string, key: { idempotencyKey?: string }) {
+  const answered = await team.taskAnswer({ ids: [task], text, ...key })
+  const skipped = answered.skipped.find((entry) => entry.id === task)
+  if (skipped) throw new Refusal('not_asking', `#${task} isn't waiting for an answer any more. Send it as a reply instead.`)
+  return answered
+}
+
 /** Does one write as the person, and returns what the board answered. */
 export async function act(team: Board, body: unknown): Promise<unknown> {
   const ask = (body ?? {}) as Record<string, unknown>
@@ -112,6 +124,8 @@ export async function act(team: Board, body: unknown): Promise<unknown> {
       return team.post({ channel: text(ask.channel, 'channel'), text: text(ask.text, 'text'), attachments: files(ask.attachments), ...sendKey(ask.idempotencyKey) })
     case 'reply':
       return team.reply({ to: id(ask.to, 'to'), text: text(ask.text, 'text'), attachments: files(ask.attachments), ...sendKey(ask.idempotencyKey) })
+    case 'answer':
+      return answer(team, id(ask.id, 'id'), text(ask.text, 'text'), sendKey(ask.idempotencyKey))
     case 'react':
       return team.react({ id: id(ask.id, 'id'), emoji: text(ask.emoji, 'emoji'), ...(ask.remove === true ? { remove: true } : {}) })
     case 'preview':

@@ -23,6 +23,7 @@ import { toast } from '@/components/ui/toast'
 import { Toggle } from '@/components/ui/toggle'
 import { ago, Face, fileUrl, OFFERED, REACTIONS, size, whoIs, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
+import { NeedsAnswer } from './Question'
 import { Text } from './Text'
 
 export type Show = (message: number, file: Message['attachments'][number]) => void
@@ -184,9 +185,11 @@ export function MessageView(props: {
   members: Member[]
   me: string
   /** In a channel's list: the whole row opens the thread, and its text is cut short. `lit`: marked for a moment, as a jump's landing. */
-  row?: { replies: number; last: Message | null; task: Task | null; open: () => void; lit?: boolean }
+  row?: { replies: number; last: Message | null; task: Task | null; open: () => void; lit?: boolean; asks?: boolean }
   root?: boolean
   task?: Task | null
+  /** Its task asks you something: lib/questions.ts. */
+  asks?: boolean
   react?: (emoji: string, remove: boolean) => void
   show?: Show
   /** In an open thread: edit and delete, offered on the person's own messages. */
@@ -263,7 +266,7 @@ export function MessageView(props: {
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {message.labels.ref && <Badge variant="chip" className="chip state">{message.labels.ref}{message.labels.state ? ` · ${message.labels.state}` : ''}</Badge>}
             {message.labels.project && <Badge variant="chip" className="chip"><span>{message.labels.project}</span></Badge>}
-            {task && <State task={task} members={members} />}
+            {task && (row?.asks ?? props.asks) ? <NeedsAnswer /> : task && <State task={task} members={members} />}
             {message.labels.preview && <Badge variant="chip" className="chip"><AppWindow /> <span>preview</span></Badge>}
             {row && row.replies > 0 && (
               <Badge variant="chip" className="chip"><MessageSquare /> <span>{row.replies} {row.replies === 1 ? 'reply' : 'replies'}{row.last ? ` · ${whoIs(row.last.by, members).name} ${ago(row.last.at)}` : ''}</span></Badge>

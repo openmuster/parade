@@ -11,6 +11,7 @@ import type { Heard } from './agents.ts'
 import { activityOf, followedThreads, follows, LATEST, latest, MAX_ACTIVITY, type ActivityItem, type Mentioned, type Summary, type ThreadRow } from './follow.ts'
 import { refused } from './guard.ts'
 import { readState } from './reads-store.ts'
+import { questions, type Question } from './questions.ts'
 import { postOf } from './reads.ts'
 import { failed, ok } from './respond.ts'
 
@@ -136,13 +137,18 @@ export async function following(team: Board, thread: number, env: Env = process.
   return { thread, following: follows(chosen, index.threads.has(thread)), chosen: chosen !== undefined }
 }
 
-/** Activity: mentions of you, and the latest answer in each thread you follow, the newest first, and how many are unread. */
-export async function activity(team: Board, env: Env = process.env): Promise<{ cursor: number; items: ActivityItem[]; unread: number }> {
+/**
+ * Activity: the questions agents are waiting on you to answer, anywhere on the board, then mentions of you and
+ * the latest answer in each thread you follow, the newest first, and how many of those are unread. A question
+ * stays until it is answered, read or not.
+ */
+export async function activity(team: Board, env: Env = process.env): Promise<{ cursor: number; items: ActivityItem[]; unread: number; questions: Question[] }> {
   const state = await readState(team, env)
-  if (!state) return { cursor: 0, items: [], unread: 0 }
+  if (!state) return { cursor: 0, items: [], unread: 0, questions: [] }
   const index = await involvement(team, state.key, state.me)
   const given = { chosen: state.follow, involved: (thread: number) => index.threads.has(thread), me: state.me, marks: state.marks, unread: state.reads.threads }
-  return { cursor: state.reads.cursor, ...activityOf([...index.mentions.values()], await latestThreads(team), given) }
+  const { principal } = await team.whoami()
+  return { cursor: state.reads.cursor, ...activityOf([...index.mentions.values()], await latestThreads(team), given), questions: await questions(team, principal) }
 }
 
 /** `/api/for-me`: Activity, read like the rest of the board. */

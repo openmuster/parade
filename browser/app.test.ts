@@ -321,6 +321,51 @@ describe('the page', () => {
       expect((await state(task.id))?.state).toBe('ready')
       await page.close()
     })
+
+    it('marks an agent\'s question on its card, in its thread and in Activity, and answers it from the thread', async () => {
+      // muster's convention: the agent holds the task, asks in the thread, and blocks it `needs_input`.
+      const asked = (await team.as('editor').taskCreate({ channel: 'asks', text: 'Pick the newsletter day\n\nWhy: the print shop needs a date.' })).task
+      const held = await team.as('writer').taskClaim({ id: asked.id })
+      await team.as('writer').reply({ to: asked.id, text: 'monthly, or weekly?' })
+      await team.as('writer').taskBlock({ id: asked.id, token: held.token, kind: 'needs_input', reason: 'Monthly, or weekly in summer?' })
+      // One you blocked yourself, as a drag to Blocked does, asks you nothing.
+      const mine = (await team.taskCreate({ channel: 'asks', text: 'Held by you' })).task
+      await team.taskBlock({ id: mine.id, kind: 'needs_input' })
+
+      const page = await open('/?c=asks&v=board')
+      const question = card(page, asked.id)
+      await question.waitFor()
+      expect(await question.getAttribute('data-question')).toBe('')
+      expect(await question.textContent()).toContain('Needs your answer')
+      expect(await card(page, mine.id).getAttribute('data-question')).toBeNull()
+      expect(await card(page, mine.id).textContent()).toContain('on hold')
+      // The rail says a question waits, apart from what is new.
+      await expect.poll(() => page.getByRole('button', { name: /^Activity/ }).getAttribute('aria-label')).toMatch(/1 waiting for your answer/)
+      await page.getByRole('button', { name: /^Activity/ }).click()
+      const waiting = page.getByRole('region', { name: 'Needs your answer' }).getByRole('button', { name: /Monthly, or weekly in summer\?/ })
+      expect(await waiting.textContent()).toContain(`#${asked.id} Pick the newsletter day`)
+      await waiting.click()
+      await page.waitForURL(new RegExp(`t=${asked.id}`))
+
+      // In the thread: who is waiting and what they asked, and a composer that answers.
+      const note = page.getByRole('note', { name: 'Needs your answer' })
+      expect(await note.textContent()).toContain('writer is waiting for your answer')
+      const box = page.getByRole('combobox', { name: 'Answer writer…' })
+      // A plain reply is still there, and leaves the task held.
+      await box.fill('one more thing first')
+      await page.getByRole('button', { name: 'Reply only' }).click()
+      await page.locator('.msg', { hasText: 'one more thing first' }).waitFor()
+      expect((await state(asked.id))?.state).toBe('blocked')
+      // Enter answers: the reply and the unblock in one write.
+      await box.fill('Monthly, on the first Friday.')
+      await box.press('Enter')
+      await expect.poll(async () => (await state(asked.id))?.state).toBe('ready')
+      expect((await team.readThread({ id: asked.id })).replies.map((reply) => reply.text)).toEqual(['monthly, or weekly?', 'one more thing first', 'Monthly, on the first Friday.'])
+      await note.waitFor({ state: 'detached' })
+      await page.getByRole('combobox', { name: 'Reply…' }).waitFor()
+      await page.getByRole('button', { name: 'Send' }).waitFor()
+      await page.close()
+    })
   })
 
   describe('sending again, drafts, older threads and new channels', () => {

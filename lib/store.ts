@@ -2,15 +2,18 @@ import type { Attachment } from '@openmuster/muster'
 import type { Snapshot } from './snapshot.ts'
 
 /**
- * A write the page has sent and the board hasn't answered yet, or refused. `key` is also the send's
+ * A write the page has sent and the board hasn't answered yet, or refused. `answer`: it answers the thread's task
+ * and unblocks it (no files: muster's answer carries none). `key` is also the send's
  * idempotency key on the board, and `body` the text exactly as sent: a retry sends the same request under
  * the same key, so it lands once even when the first try did land and only its answer was lost.
  */
-export type Pending = { key: string; thread: number | null; channel: string; text: string; body: string; attachments: Attachment[]; error?: string }
+export type Pending = { key: string; thread: number | null; channel: string; text: string; body: string; attachments: Attachment[]; error?: string; answer?: boolean }
 
 /** What the page asks the board for a pending send, the first time and every time again: the same request under the same key. */
 export const sendRequest = (entry: Pending) =>
-  entry.thread
+  entry.answer && entry.thread
+    ? { do: 'answer' as const, id: entry.thread, text: entry.body, idempotencyKey: entry.key }
+    : entry.thread
     ? { do: 'reply' as const, to: entry.thread, text: entry.body, attachments: entry.attachments, idempotencyKey: entry.key }
     : { do: 'post' as const, channel: entry.channel, text: entry.body, attachments: entry.attachments, idempotencyKey: entry.key }
 

@@ -11,6 +11,22 @@ Backlog; a task held for any other reason (a question for you, `failing`, `edite
 In progress. A called-off task leaves the board. The order in a column is the board's, the latest active
 first, and nothing about a card's place is stored anywhere.
 
+## A question for you
+
+An agent with a question does what muster's convention says: it blocks its task with kind `needs_input` and
+asks in the thread. Parade reads who put the block on from the board's log, and when it was anyone but you,
+the task is a question for you, and says so wherever it shows: the card is outlined in amber and says
+**Needs your answer**, with the question under it; the thread opens with who is waiting and what they asked;
+and Activity lists it under **Needs your answer**, with an amber count in the rail, until it is answered,
+read or not. A task you held yourself with `needs_input` (a drag to Blocked) asks you nothing, and says
+**on hold**.
+
+In that thread, what you write answers it: Enter, or **Answer and unblock**, replies and unblocks the task in
+one write (muster's `answer`, as `mu tasks answer <id> <text>` does). The arrow beside it, **Reply only**,
+replies and leaves it held. An answer carries no files: with files attached, Enter replies with them, and you
+answer after. If the task was unblocked meanwhile, the answer is refused and your words stay, to send as a
+reply.
+
 ## Moving a card
 
 A card goes only where the board lets you, writing as you, take it:

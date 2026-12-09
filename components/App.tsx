@@ -19,7 +19,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast, Toaster } from '@/components/ui/toast'
-import { Face } from './bits'
+import { Face, whoIsId } from './bits'
+import { QuestionBanner } from './Question'
 import { Board, type Moved } from './Board'
 import { DayDivider, dayStarts, zone, type DayJump } from './DayDivider'
 import { JumpToDate } from './JumpToDate'
@@ -358,8 +359,9 @@ export function App() {
     }
   }
 
-  const send = async (text: string, attachments: Attachment[]) => {
-    const entry: Pending = { key: sendKey(), thread: open?.message.id ?? null, channel: channel ?? 'lobby', text, body: toBoard(text, members), attachments }
+  /** `answer`: it answers the open thread's task and unblocks it, in one write. */
+  const send = async (text: string, attachments: Attachment[], answer = false) => {
+    const entry: Pending = { key: sendKey(), thread: open?.message.id ?? null, channel: channel ?? 'lobby', text, body: toBoard(text, members), attachments, ...(answer && open ? { answer: true } : {}) }
     stuck.current = true
     dispatch({ type: 'sending', pending: entry })
     await deliver(entry)
@@ -425,6 +427,9 @@ export function App() {
   const last = open ? [open.message, ...open.replies].filter((message) => !message.deleted).at(-1) : undefined
   const paneTab = tab === 'canvas' ? 'canvas' : 'preview'
   const firstAgent = snapshot.members.find((member) => member.kind === 'agent')
+  // The open thread's task, when it asks you something, and who asked.
+  const asked = open ? (snapshot.questions.find((question) => question.id === open.message.id) ?? null) : null
+  const asks = (id: number): boolean => snapshot.questions.some((question) => question.id === id)
   const where = channel ?? 'lobby'
   // Only the thread, or what covers it: no pane beside.
   const wide = board || !!listing || filing
@@ -433,7 +438,7 @@ export function App() {
     <main className={cn(shell, 'relative', wide ? 'grid-cols-[var(--rail)_minmax(0,1fr)]' : 'grid-cols-[var(--rail)_minmax(0,var(--thread,1fr))_minmax(0,1.15fr)]')} style={splitStyle(split)} data-tab={wide ? 'chat' : tab}>
       <nav className="flex min-h-0 flex-col gap-2 rounded-[22px] border bg-card p-2 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-1.5 max-md:rounded-[18px] max-md:px-2.5 max-md:py-1.5" aria-label="Channels and who is here">
         <span className="flex h-9 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={24} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
-        <div className="max-md:order-2"><ViewLinks current={listing} counts={{ activity: forMe.value?.unread ?? 0 }} onGo={(list) => go({ channel, thread: null, board: false, list })} /></div>
+        <div className="max-md:order-2"><ViewLinks current={listing} counts={{ activity: forMe.value?.unread ?? 0 }} asking={forMe.value?.questions.length ?? 0} onGo={(list) => go({ channel, thread: null, board: false, list })} /></div>
         <div className="flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto [scrollbar-width:none] max-md:order-3 max-md:w-full max-md:flex-none max-md:flex-row max-md:items-center max-md:overflow-x-auto max-md:overflow-y-hidden">
           <div className="flex h-7 flex-none items-center justify-between pr-0.5 pl-2 max-md:hidden">
             <span className="text-xs font-medium text-muted-foreground">Channels</span>
@@ -500,6 +505,7 @@ export function App() {
           {open?.task && <TaskActions task={open.task} me={me} onMove={(to) => void moveTask(open.message.id, to)} onCancel={() => void act({ do: 'task-cancel', id: open.message.id })} />}
           <Live live={state.live} notice={notice} className={cn(!board && !filing && 'md:hidden')} />
         </div>
+        {asked && open?.task && <QuestionBanner task={open.task} by={asked.by} members={members} />}
         {filing ? (
           <Files channel={where} cursor={snapshot.cursor} members={members} onOpen={(thread, message) => goTo({ channel, thread, board: false, files: true }, message === thread ? null : message)} />
         ) : snapshot.tasks ? (
@@ -510,6 +516,7 @@ export function App() {
             me={me}
             members={members}
             moving={moving}
+            questions={snapshot.questions.map((question) => question.id)}
             onMove={(move) => void moveTask(move.id, move.to)}
             onOpen={(id) => go({ channel, thread: id, board: true })}
             onCreate={async (text, backlog) => (await act({ do: 'task-create', channel: where, text: toBoard(text, members), backlog })) !== null}
@@ -520,7 +527,7 @@ export function App() {
               {open ? (
                 <>
                   {days.has(0) && <DayDivider at={open.message.at} />}
-                  <MessageView root message={open.message} task={open.task} members={members} me={me} show={show} react={(emoji, remove) => void act({ do: 'react', id: open.message.id, emoji, remove })} change={act} unread={unread.markUnread} />
+                  <MessageView root message={open.message} task={open.task} asks={!!asked} members={members} me={me} show={show} react={(emoji, remove) => void act({ do: 'react', id: open.message.id, emoji, remove })} change={act} unread={unread.markUnread} />
                   {open.replies.map((reply, index) => (
                     <Fragment key={reply.id}>
                       {days.has(index + 1) && <DayDivider at={reply.at} />}
@@ -544,7 +551,7 @@ export function App() {
                     <Fragment key={thread.message.id}>
                       {days.has(index) && <DayDivider at={thread.message.at} jump={dayJump} />}
                       <UnreadCount unread={unread.thread(thread.message.id)}>
-                        <MessageView message={thread.message} members={members} me={me} show={show} unread={unread.markUnread} row={{ replies: thread.replies, last: thread.last, task: thread.task, open: () => go({ channel, thread: thread.message.id, board: false }), lit: lit === thread.message.id }} />
+                        <MessageView message={thread.message} members={members} me={me} show={show} unread={unread.markUnread} row={{ replies: thread.replies, last: thread.last, task: thread.task, asks: asks(thread.message.id), open: () => go({ channel, thread: thread.message.id, board: false }), lit: lit === thread.message.id }} />
                       </UnreadCount>
                     </Fragment>
                   ))}
@@ -562,7 +569,7 @@ export function App() {
                 ),
               )}
             </div>
-            <Composer key={open ? `t${open.message.id}` : `c${channel}${listing ? '-list' : ''}`} draft={draftKey(me, channel, open?.message.id ?? null)} placeholder={open ? 'Reply…' : `Message #${where}`} members={members} onSend={(text, attachments) => void send(text, attachments)} />
+            <Composer key={open ? `t${open.message.id}` : `c${channel}${listing ? '-list' : ''}`} draft={draftKey(me, channel, open?.message.id ?? null)} placeholder={asked ? `Answer ${whoIsId(asked.by, members).name}…` : open ? 'Reply…' : `Message #${where}`} members={members} onSend={(text, attachments) => void send(text, attachments)} answer={asked ? { onAnswer: (text) => void send(text, [], true) } : undefined} />
           </>
         )}
       </section>

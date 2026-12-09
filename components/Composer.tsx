@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, AtSign, Paperclip, X } from 'lucide-react'
+import { ArrowUp, AtSign, CornerDownLeft, Paperclip, X } from 'lucide-react'
 import type { Attachment } from '@openmuster/muster'
 import { Refused, store } from '@/lib/client'
 import { browserStore, keepDraft, readDraft } from '@/lib/drafts'
@@ -19,7 +19,12 @@ export function mentionAt(text: string, caret: number): { from: number; word: st
   return match ? { from: caret - match[2]!.length - 1, word: match[2]!.toLowerCase() } : null
 }
 
-export function Composer(props: { placeholder: string; members: Member[]; draft: string; onSend: (text: string, attachments: Attachment[]) => void }) {
+/**
+ * Where you write. In a thread whose task asks you something (`answer`), what you write answers it: Enter, or
+ * Answer and unblock, replies and unblocks the task in one write; Reply only (the arrow) leaves it held. An
+ * answer carries no files, so with files attached Enter replies with them, and the answer waits.
+ */
+export function Composer(props: { placeholder: string; members: Member[]; draft: string; onSend: (text: string, attachments: Attachment[]) => void; answer?: { onAnswer: (text: string) => void } }) {
   const { members, draft } = props
   const person = members.find((member) => member.kind === 'person')!
   // The page remounts the composer for each channel and thread: what was typed there and left comes back.
@@ -99,10 +104,20 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
     setFiles([])
     setCaret(0)
   }
+  // An answer is words only: muster's answer carries no files.
+  const answerable = !!props.answer && files.length === 0 && storing === 0
+  const answer = () => {
+    const body = text.trim()
+    if (!body || !answerable) return
+    props.answer!.onAnswer(body)
+    setText('')
+    setCaret(0)
+  }
 
   return (
     <div
-      className={cn('composer relative mx-2.5 mb-2.5 flex-none rounded-[20px] border bg-raise px-3 pt-2.5 pb-1.5 transition-colors duration-100 focus-within:border-line-strong', over && 'border-primary focus-within:border-primary')}
+      className={cn('composer relative mx-2.5 mb-2.5 flex-none rounded-[20px] border bg-raise px-3 pt-2.5 pb-1.5 transition-colors duration-100 focus-within:border-line-strong', props.answer && 'border-warn/40 focus-within:border-warn/70', over && 'border-primary focus-within:border-primary')}
+      data-answering={props.answer ? '' : undefined}
       onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setOver(true) } }}
       onDragLeave={() => setOver(false)}
       onDrop={(event) => { event.preventDefault(); setOver(false); void add([...event.dataTransfer.files]) }}
@@ -170,7 +185,8 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           }
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()
-            send()
+            if (answerable) answer()
+            else send()
           }
         }}
       />
@@ -194,7 +210,22 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           }}
         ><AtSign /></Button>
         <span className="min-w-0 flex-1 truncate pl-1 text-xs text-warn" role="status">{problem || (storing > 0 ? 'storing…' : '')}</span>
-        <Button size="icon" className="rounded-full active:scale-[0.92] disabled:opacity-30" aria-label="Send" disabled={(!text.trim() && files.length === 0) || storing > 0} onClick={send}><ArrowUp strokeWidth={2.5} /></Button>
+        {props.answer ? (
+          <>
+            <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground disabled:opacity-30" aria-label="Reply only" title="Reply without unblocking the task" disabled={(!text.trim() && files.length === 0) || storing > 0} onClick={send}><ArrowUp strokeWidth={2.5} /></Button>
+            <Button
+              size="sm"
+              className="answer rounded-full active:scale-[0.96] disabled:opacity-30"
+              title={files.length > 0 ? 'An answer carries no files: reply with them first, then answer' : 'Reply and unblock the task, in one write'}
+              disabled={!text.trim() || !answerable}
+              onClick={answer}
+            >
+              Answer and unblock <CornerDownLeft data-icon="inline-end" />
+            </Button>
+          </>
+        ) : (
+          <Button size="icon" className="rounded-full active:scale-[0.92] disabled:opacity-30" aria-label="Send" disabled={(!text.trim() && files.length === 0) || storing > 0} onClick={send}><ArrowUp strokeWidth={2.5} /></Button>
+        )}
       </div>
     </div>
   )
