@@ -63,7 +63,7 @@ beforeAll(async () => {
     cwd: ROOT,
     detached: true,
     stdio: 'ignore',
-    env: { ...process.env, MUSTER_DIR: join(dir, 'board'), MUSTER_CONFIG: join(dir, 'config'), NEXT_TELEMETRY_DISABLED: '1', PARADE_WORK_PORT: '4999', PARADE_STATE: join(dir, 'state') },
+    env: { ...process.env, MUSTER_DIR: join(dir, 'board'), MUSTER_CONFIG: join(dir, 'config'), NEXT_TELEMETRY_DISABLED: '1', PARADE_WORK_PORT: process.env.PARADE_WORK_PORT ?? '4999', PARADE_STATE: join(dir, 'state') },
   })
   for (let tries = 0; tries < 240; tries++) {
     if (await fetch(`${url}/api/snapshot`).then((response) => response.ok, () => false)) break

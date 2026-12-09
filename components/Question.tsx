@@ -32,7 +32,7 @@ export function QuestionBanner({ task, by, members }: { task: Task; by: string; 
         </span>
         {task.hold?.reason && <p className="m-0 text-base break-words text-foreground">{task.hold.reason}</p>}
       </div>
-      <NeedsAnswer className="max-md:hidden" />
+      <NeedsAnswer className="max-xl:hidden" />
     </div>
   )
 }
