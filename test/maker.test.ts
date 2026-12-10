@@ -56,9 +56,10 @@ describe('where an agent\'s maker comes from', () => {
     expect(identityOf({})).toEqual({ maker: null, source: null, claim: null })
   })
 
-  it('takes a confirmed name parade draws no glyph for as none, and falls to what is seen or claimed', () => {
-    expect(identityOf({ confirmed: 'mistral', client: 'claude-code' })).toEqual({ maker: 'claude', source: 'claimed', claim: 'claude-code' })
-    expect(identityOf({ confirmed: 'mistral', roster: 'codex' })).toMatchObject({ maker: 'codex', source: 'seen' })
+  it('keeps a confirmed name parade draws no glyph for as confirmed, with no maker, over what is seen or claimed', () => {
+    expect(identityOf({ confirmed: 'mistral', client: 'claude-code' })).toEqual({ maker: null, source: 'confirmed', claim: 'claude-code' })
+    expect(identityOf({ confirmed: 'mistral', roster: 'codex' })).toEqual({ maker: null, source: 'confirmed', claim: null })
+    expect(faceOf({ name: 'helper', kind: 'connected', ...identityOf({ confirmed: 'mistral', client: 'claude-code' }) })).toEqual({ kind: 'letter', letter: 'H', tinted: true })
   })
 
   it('says what a claim is in the tooltip, and that a confirmation is the owner\'s', () => {

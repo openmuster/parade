@@ -42,7 +42,7 @@ const MAKER_NAMES: Record<Maker, string> = { claude: 'Claude', codex: 'Codex', g
 /** Where an agent's face comes from, in a few words: what parade runs, what the owner confirmed, or what it says. */
 function faceFrom(row: AgentRow): string {
   if (row.source === 'seen') return `${MAKER_NAMES[row.maker!]}: parade runs it`
-  if (row.source === 'confirmed') return `${MAKER_NAMES[row.maker!]}: confirmed`
+  if (row.source === 'confirmed') return row.maker ? `${MAKER_NAMES[row.maker]}: confirmed` : 'Confirmed: no glyph for it'
   const claimed = clientOf(row.claim)
   if (row.source === 'claimed') return `Says ${claimed?.name ?? row.claim}: not confirmed`
   return row.claim ? `Says ${row.claim}` : 'No maker'

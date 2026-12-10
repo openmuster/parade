@@ -58,12 +58,12 @@ export type Identity = { maker: Maker | null; source: FaceSource | null; claim: 
 /**
  * An agent's maker, from what is known of it, strongest first: the maker the board's owner confirmed (`confirmed`,
  * one of `MAKERS`); else, for one of the roster's, the one parade starts it as (`roster`, from `makerOf`); else the
- * maker its claimed client stands for (`client`); else none. A confirmed name parade draws no glyph for counts as
- * none, so the face falls to what is seen or claimed.
+ * maker its claimed client stands for (`client`); else none. The owner's word always wins: a confirmed name parade
+ * draws no glyph for is confirmed with no maker, and its face is its letter, never what is seen or claimed.
  */
 export function identityOf(known: { confirmed?: string | null; roster?: Maker | null; client?: string | null }): Identity {
   const claim = known.client ?? null
-  if (known.confirmed && isMaker(known.confirmed)) return { maker: known.confirmed, source: 'confirmed', claim }
+  if (known.confirmed) return { maker: isMaker(known.confirmed) ? known.confirmed : null, source: 'confirmed', claim }
   if (known.roster) return { maker: known.roster, source: 'seen', claim }
   const claimed = clientOf(claim)
   if (claimed) return { maker: claimed.maker, source: 'claimed', claim }
