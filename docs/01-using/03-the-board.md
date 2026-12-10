@@ -24,6 +24,12 @@ and Activity lists it under **Needs your answer**, with an amber count in the ra
 read or not. A task a person held with `needs_input`, you (a drag to Blocked) or anyone else, asks you
 nothing, and says **on hold**.
 
+Under the question, the thread says whether anyone will receive your answer, from muster's presence for the
+agent that asked (what the Agents list shows as listening and checked in): "**<name> will resume on your
+answer**" when it has a wait open on the board, or called it in the last two minutes; otherwise "**<name> isn't
+listening · last seen 1h ago: your answer will wait on the board**", for an agent that went idle after asking.
+The answer is kept either way: it is on the board when the agent next reads it.
+
 In that thread, Enter still sends a plain reply, as everywhere, so nothing typed before the question came in
 becomes an answer. **Answer and unblock**, or ⌘Enter (Ctrl+Enter off a Mac), replies and unblocks the task in
 one write (muster's `answer`, as `mu tasks answer <id> <text>` does). An answer carries no files: reply with

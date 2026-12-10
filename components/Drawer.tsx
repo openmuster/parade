@@ -125,7 +125,7 @@ export function ThreadDrawer(props: {
         <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Show the preview" title="Show the preview" onClick={props.onPreview}><AppWindow /></Button>
         <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Close the thread" title="Close (Esc)" onClick={props.onClose}><X /></Button>
       </div>
-      {props.asked && open.task && <QuestionBanner task={open.task} by={props.asked.by} members={members} />}
+      {props.asked && open.task && <QuestionBanner task={open.task} by={props.asked.by} members={members} cursor={props.cursor} />}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2" ref={scroller} onScroll={(event) => { const el = event.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>
         {days.has(0) && <DayDivider at={open.message.at} />}
         <MessageView root message={open.message} task={open.task} asks={!!props.asked} members={members} me={props.me.id} show={props.show} react={(emoji, remove) => props.react(id, emoji, remove)} change={props.change} unread={props.markUnread} />

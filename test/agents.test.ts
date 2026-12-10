@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { board, type Board } from '@openmuster/muster'
 import { activityDir, activityFile, recorder } from '../lib/activity.ts'
-import { agentRows, heldBy, HERE_FOR, isHere, QUEUE_DONE, queueOf, STALE, stillWorking, type AgentRow, type Held } from '../lib/agents.ts'
+import { agentRows, heldBy, HERE_FOR, isHere, QUEUE_DONE, queueOf, receiverOf, RESUMES_FOR, STALE, stillWorking, type AgentRow, type Held } from '../lib/agents.ts'
 import { handle, peopleOf, workingOn } from '../lib/agents-store.ts'
 import { members } from '../lib/roster.ts'
 import type { Activity } from '../lib/working.ts'
@@ -131,6 +131,23 @@ describe('who is here', () => {
     expect(isHere(row({ presence: { listening: false, seen: ago(HERE_FOR + 1000) } }), NOW)).toBe(false)
     expect(isHere(row({}), NOW)).toBe(false)
     expect(isHere(row({ presence: { listening: false, seen: 'not a time' } }), NOW)).toBe(false)
+  })
+})
+
+describe('who will receive an answer', () => {
+  const ago = (ms: number) => new Date(NOW - ms).toISOString()
+
+  it('resumes when it has a wait open, or checked in within the last two minutes', () => {
+    expect(receiverOf({ listening: true, seen: null }, NOW)).toEqual({ resumes: true })
+    expect(receiverOf({ listening: true, seen: ago(RESUMES_FOR * 10) }, NOW)).toEqual({ resumes: true })
+    expect(receiverOf({ listening: false, seen: ago(RESUMES_FOR - 1000) }, NOW)).toEqual({ resumes: true })
+  })
+
+  it('leaves the answer on the board otherwise, saying when it was last seen', () => {
+    const seen = ago(RESUMES_FOR + 1000)
+    expect(receiverOf({ listening: false, seen }, NOW)).toEqual({ resumes: false, seen })
+    expect(receiverOf(null, NOW)).toEqual({ resumes: false, seen: null })
+    expect(receiverOf({ listening: false, seen: 'not a time' }, NOW)).toEqual({ resumes: false, seen: null })
   })
 })
 
