@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@openmuster/muster':
-        specifier: 0.3.1-alpha.18
-        version: 0.3.1-alpha.18
+        specifier: 0.3.1-alpha.19
+        version: 0.3.1-alpha.19
       '@ui-sdk/core':
         specifier: 0.1.0-beta.24
         version: 0.1.0-beta.24
@@ -1108,8 +1108,8 @@ packages:
     resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
     engines: {node: '>= 8'}
 
-  '@openmuster/muster@0.3.1-alpha.18':
-    resolution: {integrity: sha512-QunnEYB0ZEBdphATiLy5+Lg337sY1TZt0rz8350MWkjDnpZmifYAKx+QuAohla0hF65wdM71HhovzvQP9102Mg==}
+  '@openmuster/muster@0.3.1-alpha.19':
+    resolution: {integrity: sha512-zUNSL90kJ3PhDU9G5DZKc0NZYPgLyGoBBFzYwNMuCide4YlzY+PIL6XXxkCy3nKr9NbCa3U1oN2XbeyswSb0Jw==}
     engines: {node: ^22.22.3 || >=24.15}
     hasBin: true
 
@@ -3045,6 +3045,7 @@ packages:
   glob@13.0.7:
     resolution: {integrity: sha512-wfsFgXQ8A3SEI9XGf7Nl3Y9l7ffSrGh7SUCT7vU/2CzYPep9kjxAn1S40F9OPKxAMGCVl7HtNlJhrCJUeUq83g==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   gopd@1.2.0:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
@@ -5836,7 +5837,7 @@ snapshots:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.3
 
-  '@openmuster/muster@0.3.1-alpha.18': {}
+  '@openmuster/muster@0.3.1-alpha.19': {}
 
   '@opennextjs/aws@4.2.0(next@16.4.6(@babel/core@7.29.17(supports-color@10.2.2))(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(supports-color@10.2.2)':
     dependencies:
