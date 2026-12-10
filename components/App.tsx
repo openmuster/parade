@@ -468,7 +468,7 @@ export function App() {
       toast('Link copied', { description: 'Anyone on your network with it can write here.' })
     } catch {
       // With the address in hand, it goes in the toast to copy by hand.
-      toast('The link couldn\'t be copied.', { type: 'error', description: url ?? undefined })
+      toast('The link couldn\'t be copied.', { type: 'error', copy: url ?? undefined })
     }
   }
 

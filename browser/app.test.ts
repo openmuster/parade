@@ -2417,6 +2417,31 @@ describe('type, surfaces and edges', () => {
     await page.close()
   })
 
+  it('lets a link the clipboard refused be selected in its toast, without swiping the toast away', async () => {
+    const root = await team.post({ channel: 'toasted', text: 'a link to copy by hand' })
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    page.on('pageerror', (error) => problems.push(error.message))
+    await page.addInitScript({ content: 'navigator.clipboard.writeText = () => Promise.reject(new DOMException("denied", "NotAllowedError"))' })
+    await page.goto(`${url}/?t=${root.id}`)
+    await page.locator('.live.on:visible').first().waitFor()
+    const message = drawer(page).locator('[role=article].msg', { hasText: 'a link to copy by hand' })
+    await message.hover()
+    await message.getByRole('button', { name: 'Message actions' }).click()
+    await page.getByRole('menuitem', { name: 'Copy link' }).click()
+    const link = page.locator('[data-slot=toast-description]').getByText(new RegExp(`t=${root.id}`))
+    await link.waitFor()
+    // Once it has slid in, a drag across the link selects it, and the toast stays.
+    await link.evaluate((el) => Promise.all(el.closest('[data-slot=toast]')!.getAnimations().map((animation) => animation.finished)))
+    const box = (await link.boundingBox())!
+    await page.mouse.move(box.x + 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 8 })
+    await page.mouse.up()
+    expect(await page.evaluate(() => getSelection()!.toString())).toContain(`t=${root.id}`)
+    expect(await page.locator('[data-slot=toast]', { hasText: 'couldn\'t be copied' }).isVisible()).toBe(true)
+    await page.close()
+  })
+
   it('had no script errors', () => {
     expect(problems.slice(before)).toEqual([])
   })

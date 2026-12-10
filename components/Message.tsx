@@ -92,7 +92,7 @@ async function copyLink(message: Message): Promise<void> {
     toast('Link copied', { description: message.re === null ? 'It opens this thread.' : 'It opens this thread at this reply.' })
   } catch {
     // Nothing to paste: the address goes in the toast, to copy by hand.
-    toast('The link couldn\'t be copied.', { type: 'error', description: linkTo(location.origin + location.pathname, message) })
+    toast('The link couldn\'t be copied.', { type: 'error', copy: linkTo(location.origin + location.pathname, message) })
   }
 }
 
