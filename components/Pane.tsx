@@ -12,7 +12,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@k
 import { Input } from '@keystoneui/react/input'
 import { TabsList, TabsTrigger } from '@keystoneui/react/tabs'
 import { fileUrl } from './bits'
-import { Connection, type Notice } from './Connection'
+import { Connection } from './Connection'
+import { type Notice } from '@/hooks/use-feed-notice'
 
 // What a preview may do: run its scripts and forms as its own site. It is always another address than
 // parade's (lib/preview.ts refuses parade's own), so it can't read this page or act as its reader, and it

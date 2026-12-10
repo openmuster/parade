@@ -13,8 +13,9 @@ import { Button } from '@keystoneui/react/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@keystoneui/react/item'
 import { ago, Face } from './bits'
 import { Connect } from './Connect'
-import { ListState, useBoardRead } from './Threads'
+import { ListState } from './Threads'
 import { AgentTag } from '@/components/parade/chip'
+import { useBoardRead } from '@/hooks/use-board-read'
 
 /** How often the list is read again while open, for who is listening. */
 const PRESENCE_EVERY = 15_000

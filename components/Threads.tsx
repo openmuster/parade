@@ -10,35 +10,10 @@ import { Button } from '@keystoneui/react/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { Spinner } from '@keystoneui/react/spinner'
 import { toast } from '@/lib/toast'
-import { ago, Face, whoIsId } from './bits'
-import type { Notice } from './Connection'
-import { Live } from './Pane'
-
-/**
- * Something parade works out from the board, read again each time the page reads the board (`cursor`), and
- * whenever `again` changes: a mark or a follow is parade's own, and moves no cursor. An answer from an older
- * read of the board never replaces a newer one.
- */
-export function useBoardRead<T extends { cursor: number }>(path: string | null, cursor: number, again: unknown = null): { value: T | null; problem: string | null } {
-  const [value, setValue] = useState<{ path: string; value: T } | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
-  useEffect(() => {
-    if (path === null) return
-    let over = false
-    read<T>(path).then(
-      (next) => {
-        if (over) return
-        setProblem(null)
-        setValue((now) => (now && now.path === path && now.value.cursor > next.cursor ? now : { path, value: next }))
-      },
-      (error: Error) => !over && setProblem(error.message),
-    )
-    return () => {
-      over = true
-    }
-  }, [path, cursor, again])
-  return { value: value && value.path === path ? value.value : null, problem }
-}
+import { ago, Face, whoIsId } from '@/components/bits'
+import { Live } from '@/components/Pane'
+import { useBoardRead } from '@/hooks/use-board-read'
+import { type Notice } from '@/hooks/use-feed-notice'
 
 /** A list's bar: its name where a channel's is, and whether the page is following the board (App's notice). */
 export function ListBar({ title, live, notice }: { title: string; live: boolean; notice: Notice }) {

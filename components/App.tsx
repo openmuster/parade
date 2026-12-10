@@ -21,30 +21,34 @@ import { Spinner } from '@keystoneui/react/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@keystoneui/react/tabs'
 import { toast, Toaster } from '@/lib/toast'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarProvider } from '@/components/kit/sidebar'
-import { Face } from './bits'
-import { PendingList, ThreadDrawer } from './Drawer'
-import { Board, type Moved } from './Board'
-import { DayDivider, dayStarts, zone, type DayJump } from './DayDivider'
-import { JumpToDate } from './JumpToDate'
-import { Mark } from './Mark'
-import { Composer } from './Composer'
-import { MessageView } from './Message'
-import { NewChannel } from './NewChannel'
-import { LoadOlder } from './LoadOlder'
-import { Canvas, itemsOf, Live, PaneBar, Preview } from './Pane'
-import { Resizer, splitStyle, useSplit } from './Resizer'
-import { useFeedNotice } from './Connection'
-import { Activity, useForMe } from './Activity'
-import { Agents, prefillMention } from './Agents'
-import { ListBar, Threads } from './Threads'
-import { Files } from './Files'
-import { ViewLinks } from './ViewLinks'
-import { AgentsAtHand } from './AgentsAtHand'
-import { UnreadBell, UnreadCount, UnreadDivider, useUnread } from './Unread'
-import { Channels } from './Channels'
-import { useWorking } from './Working'
-import { KeySheet, useKeys } from './Keys'
-import { Palette } from './Palette'
+import { Face } from '@/components/bits'
+import { PendingList, ThreadDrawer } from '@/components/Drawer'
+import { Board, type Moved } from '@/components/Board'
+import { DayDivider, dayStarts, zone, type DayJump } from '@/components/DayDivider'
+import { JumpToDate } from '@/components/JumpToDate'
+import { Mark } from '@/components/Mark'
+import { Composer } from '@/components/Composer'
+import { MessageView } from '@/components/Message'
+import { NewChannel } from '@/components/NewChannel'
+import { LoadOlder } from '@/components/LoadOlder'
+import { Canvas, itemsOf, Live, PaneBar, Preview } from '@/components/Pane'
+import { Resizer } from '@/components/Resizer'
+import { Activity, useForMe } from '@/components/Activity'
+import { Agents, prefillMention } from '@/components/Agents'
+import { ListBar, Threads } from '@/components/Threads'
+import { Files } from '@/components/Files'
+import { ViewLinks } from '@/components/ViewLinks'
+import { AgentsAtHand } from '@/components/AgentsAtHand'
+import { UnreadBell, UnreadCount } from '@/components/Unread'
+import { Channels } from '@/components/Channels'
+import { KeySheet } from '@/components/Keys'
+import { Palette } from '@/components/Palette'
+import { useNarrow } from '@/hooks/use-narrow'
+import { splitStyle, useSplit } from '@/hooks/use-split'
+import { useFeedNotice } from '@/hooks/use-feed-notice'
+import { useUnread } from '@/hooks/use-unread'
+import { useWorking } from '@/hooks/use-working'
+import { useKeys } from '@/hooks/use-keys'
 
 type Tab = 'chat' | 'preview' | 'canvas'
 
@@ -87,18 +91,6 @@ const UNFIXABLE = new Set(['key', 'host', 'origin'])
 
 const panel = 'panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel'
 
-/** Whether the page is a phone's: one pane at a time, the drawer over the channel. Tailwind's `md`, as in app/globals.css. */
-function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(false)
-  useEffect(() => {
-    const query = matchMedia('(width < 48rem)')
-    const look = () => setNarrow(query.matches)
-    look()
-    query.addEventListener('change', look)
-    return () => query.removeEventListener('change', look)
-  }, [])
-  return narrow
-}
 
 export function App() {
   const [state, dispatch] = useReducer(reduce, initial)

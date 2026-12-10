@@ -9,8 +9,9 @@ import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { ago, Face, whoIsId } from './bits'
-import { ListState, useBoardRead } from './Threads'
+import { ListState } from './Threads'
 import { AgentTag } from '@/components/parade/chip'
+import { useBoardRead } from '@/hooks/use-board-read'
 
 export type ForMe = { cursor: number; items: ActivityItem[]; unread: number; questions: Question[] }
 

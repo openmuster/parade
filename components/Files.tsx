@@ -12,7 +12,8 @@ import { buttonVariants } from '@keystoneui/react/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { ago, fileUrl, size, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
-import { ListState, useBoardRead } from './Threads'
+import { ListState } from './Threads'
+import { useBoardRead } from '@/hooks/use-board-read'
 
 /**
  * Every file attached in a channel, the newest first: its name and size, who posted it, when, and in which
