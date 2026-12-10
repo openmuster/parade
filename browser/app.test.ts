@@ -1429,6 +1429,27 @@ describe('threads, activity and agents', () => {
     await page.close()
   })
 
+  it('groups the threads you follow under the agent in each, and goes back to the latest first', async () => {
+    const forClaude = await team.post({ channel: 'grouped', text: 'grouped for claude' })
+    const forEditor = await team.post({ channel: 'grouped', text: 'grouped for editor' })
+    await team.as('claude').reply({ to: forClaude.id, text: 'on it' })
+    await team.as('editor').reply({ to: forEditor.id, text: 'me too' })
+    const page = await open('/?v=threads')
+    await page.getByRole('list', { name: 'Threads you follow' }).getByRole('button', { name: /grouped for editor/ }).waitFor()
+
+    await page.getByRole('button', { name: 'By agent', exact: true }).click()
+    const claude = page.getByRole('region', { name: 'Threads with Claude' })
+    const editor = page.getByRole('region', { name: 'Threads with editor' })
+    await expect.poll(() => claude.getByRole('button').allTextContents()).toContainEqual(expect.stringContaining('grouped for claude'))
+    expect(await claude.getByRole('button').allTextContents()).not.toContainEqual(expect.stringContaining('grouped for editor'))
+    expect(await editor.getByRole('button').allTextContents()).toContainEqual(expect.stringContaining('grouped for editor'))
+    expect(await page.getByRole('list', { name: 'Threads you follow' }).count()).toBe(0)
+
+    await page.getByRole('button', { name: 'Latest', exact: true }).click()
+    await page.getByRole('list', { name: 'Threads you follow' }).waitFor()
+    await page.close()
+  })
+
   it('brings an agent\'s question to Activity wherever it was asked, unread until its thread is opened', async () => {
     const page = await open('/?c=dev')
     await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some((entry) => entry.name.includes('/api/for-me')))).toBe(true)

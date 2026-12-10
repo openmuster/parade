@@ -30,3 +30,24 @@ export function pickedLabel(picked: readonly { name: string }[], total: number):
   if (picked.length === 1) return picked[0]!.name
   return `${picked.length} of ${total} agents`
 }
+
+/** Threads under one agent, or under none (`agent` null): the ones no agent is in. */
+export type AgentGroup<Row> = { agent: string | null; rows: Row[] }
+
+/**
+ * A list of threads, the latest first, put under the agents in them: each thread once, under the first agent in
+ * its `with` (who wrote its latest reply, else who started it, else who it names first). The groups keep the order
+ * their latest thread had; the threads no agent is in come last.
+ */
+export function byAgent<Row extends { with: readonly string[] }>(rows: readonly Row[], isAgent: (id: string) => boolean): AgentGroup<Row>[] {
+  const groups = new Map<string | null, Row[]>()
+  for (const row of rows) {
+    const agent = row.with.find(isAgent) ?? null
+    const group = groups.get(agent)
+    if (group) group.push(row)
+    else groups.set(agent, [row])
+  }
+  const none = groups.get(null)
+  groups.delete(null)
+  return [...[...groups].map(([agent, rows]) => ({ agent, rows })), ...(none ? [{ agent: null, rows: none }] : [])]
+}

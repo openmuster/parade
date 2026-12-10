@@ -27,8 +27,13 @@ describe('what you follow', () => {
     const threads = [summary(1, 9), summary(2, 4), summary(3, null), summary(5, 12, { channel: 'ops' }), summary(6, 7)]
     const rows = followedThreads(threads, { chosen: { 6: false, 2: true }, involved: (thread) => thread !== 2, unread: { 5: { root: false, replies: 2, mentions: 1, after: 5 } } })
     expect(rows.map((row) => row.thread)).toEqual([5, 1, 2])
-    expect(rows[0]).toEqual({ thread: 5, channel: 'ops', text: 'thread 5', replies: 1, last: { id: 12, by: `${ME}+claude`, at: 't12' }, unread: 2, mentions: 1 })
+    expect(rows[0]).toEqual({ thread: 5, channel: 'ops', text: 'thread 5', replies: 1, last: { id: 12, by: `${ME}+claude`, at: 't12' }, unread: 2, mentions: 1, with: [`${ME}+claude`] })
     expect(rows[1]?.unread).toBe(0)
+  })
+
+  it('says who is in each thread: the latest reply\'s writer, who started it, then who it names, each once', () => {
+    const [row] = followedThreads([summary(4, 9, { by: by(null), mentions: [`${ME}+lead`, `${ME}+claude`] })], { chosen: {}, involved: () => true, unread: {} })
+    expect(row?.with).toEqual([`${ME}+claude`, ME, `${ME}+lead`])
   })
 
   it('sends the start of a long first message, as the board wrote it', () => {

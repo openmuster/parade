@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { read, write } from '@/lib/client'
 import type { ThreadRow } from '@/lib/follow'
+import { byAgent } from '@/lib/agent-filter'
+import { ToggleGroup, ToggleGroupItem } from '@keystoneui/react/toggle-group'
 import type { Member } from '@/lib/roster'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
@@ -44,7 +46,8 @@ const many = (count: number): string => (count > 99 ? '99+' : String(count))
 /** The threads you follow that have replies, across channels, the latest reply first. Opening one opens the thread. */
 export function Threads({ cursor, members, onOpen }: { cursor: number; members: Member[]; onOpen: (channel: string, thread: number) => void }) {
   const { value, problem } = useBoardRead<{ cursor: number; threads: ThreadRow[] }>('/api/threads', cursor)
-  const nameOf = (id: string) => whoIsId(id, members).name
+  const [order, setOrder] = useState<'latest' | 'agent'>('latest')
+  const isAgent = (id: string) => whoIsId(id, members).kind !== 'person'
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2">
@@ -58,43 +61,71 @@ export function Threads({ cursor, members, onOpen }: { cursor: number; members: 
             </EmptyHeader>
           </Empty>
         ) : (
-          <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label="Threads you follow">
-            {value.threads.map((row) => {
-              const who = whoIsId(row.last.by, members)
-              return (
-                <li key={row.thread}>
-                  <button
-                    type="button"
-                    className="followed grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg p-2.5 text-left hover:bg-raise focus-visible:bg-raise focus-visible:outline-none"
-                    data-unread={row.unread > 0 ? '' : undefined}
-                    onClick={() => onOpen(row.channel, row.thread)}
-                  >
-                    <span className="row-span-3"><Face person={who} /></span>
-                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span className="font-mono">#{row.channel}</span>
-                      {row.unread > 0 && (
-                        <span className={cn('unread rounded-full px-2 py-px font-medium', row.mentions ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary')}>
-                          {row.mentions ? '@ ' : ''}{many(row.unread)} new
-                        </span>
-                      )}
-                    </span>
-                    {/* The board's words, drawn as text: nothing a message says is markup. */}
-                    <span className="line-clamp-2 text-base text-foreground">{plain(row.text, nameOf)}</span>
-                    <span className="text-xs text-muted-foreground">
-                      <b className="font-medium text-foreground">{who.name}</b> replied · <time dateTime={row.last.at}>{ago(row.last.at)}</time> · {row.replies} {row.replies === 1 ? 'reply' : 'replies'}
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
+          <div className="flex flex-col gap-3">
+            <ToggleGroup aria-label="Order" className="self-end" size="sm" spacing={1} variant="outline" value={[order]} onValueChange={(next) => next[0] && setOrder(next[0] as 'latest' | 'agent')}>
+              <ToggleGroupItem value="latest">Latest</ToggleGroupItem>
+              <ToggleGroupItem value="agent">By agent</ToggleGroupItem>
+            </ToggleGroup>
+            {order === 'latest' ? (
+              <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label="Threads you follow">
+                {value.threads.map((row) => <FollowedRow key={row.thread} row={row} members={members} onOpen={onOpen} />)}
+              </ul>
+            ) : (
+              byAgent(value.threads, isAgent).map((group) => {
+                const agent = group.agent === null ? null : whoIsId(group.agent, members)
+                const name = agent?.name ?? 'No agent'
+                return (
+                  <section key={group.agent ?? ''} className="flex flex-col gap-1" aria-label={`Threads with ${name}`}>
+                    <h3 className="flex items-center gap-2 px-2.5 text-xs font-medium text-muted-foreground [--avatar:--spacing(5)]">
+                      {agent && <Face person={agent} />}
+                      <span className="text-foreground">{name}</span>
+                      <span>{group.rows.length}</span>
+                    </h3>
+                    <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                      {group.rows.map((row) => <FollowedRow key={row.thread} row={row} members={members} onOpen={onOpen} />)}
+                    </ul>
+                  </section>
+                )
+              })
+            )}
+          </div>
         )}
       </div>
     </>
   )
 }
 
-/** Follow an open thread, or leave it: kept with your read marks, so it holds on every device. */
+/** One followed thread: who answered last, where, its words, and what is new in it. */
+function FollowedRow({ row, members, onOpen }: { row: ThreadRow; members: Member[]; onOpen: (channel: string, thread: number) => void }) {
+  const who = whoIsId(row.last.by, members)
+  const nameOf = (id: string) => whoIsId(id, members).name
+  return (
+    <li key={row.thread}>
+      <button
+        type="button"
+        className="followed grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg p-2.5 text-left hover:bg-raise focus-visible:bg-raise focus-visible:outline-none"
+        data-unread={row.unread > 0 ? '' : undefined}
+        onClick={() => onOpen(row.channel, row.thread)}
+      >
+        <span className="row-span-3"><Face person={who} /></span>
+        <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="font-mono">#{row.channel}</span>
+          {row.unread > 0 && (
+            <span className={cn('unread rounded-full px-2 py-px font-medium', row.mentions ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary')}>
+              {row.mentions ? '@ ' : ''}{many(row.unread)} new
+            </span>
+          )}
+        </span>
+        {/* The board's words, drawn as text: nothing a message says is markup. */}
+        <span className="line-clamp-2 text-base text-foreground">{plain(row.text, nameOf)}</span>
+        <span className="text-xs text-muted-foreground">
+          <b className="font-medium text-foreground">{who.name}</b> replied · <time dateTime={row.last.at}>{ago(row.last.at)}</time> · {row.replies} {row.replies === 1 ? 'reply' : 'replies'}
+        </span>
+      </button>
+    </li>
+  )
+}
+
 export function FollowToggle({ thread, cursor }: { thread: number; cursor: number }) {
   const [state, setState] = useState<{ thread: number; following: boolean } | null>(null)
   // A read that set off before a change of yours is older than it: it never undoes it.
