@@ -169,8 +169,9 @@
   * { @apply border-border outline-ring/50; }
   html, body { height: 100%; }
   /* A phone: no grey flash over what is tapped (every control has its own press state), no pull-to-refresh or
-     rubber band behind the app's own scrollers, and no font inflation when it is turned sideways. */
-  html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+     rubber band behind the app's own scrollers, and no font inflation when it is turned sideways. Only the vertical
+     axis: a sideways swipe on a trackpad still goes back and forward. */
+  html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior-y: none; }
   /* A tap on a control never waits for a double tap. */
   button, [role='button'], [role='tab'], [role='option'], [role='menuitem'] { touch-action: manipulation; }
   /* A control's words aren't selected by a long press. Not a channel's message rows: a row is a button that opens

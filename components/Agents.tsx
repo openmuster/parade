@@ -110,7 +110,7 @@ export function Agents(props: {
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-3 *:mx-auto *:w-full *:max-w-3xl max-md:px-1 max-md:py-2">
-        {props.channels.length > 0 && <div className="mx-2.5 mb-3"><Connect channels={props.channels} here={props.here} /></div>}
+        {props.channels.length > 0 && <div className="mb-3 px-2.5"><Connect channels={props.channels} here={props.here} /></div>}
         {!value ? (
           <ListState problem={problem} />
         ) : (
