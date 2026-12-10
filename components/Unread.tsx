@@ -214,7 +214,7 @@ function useBell() {
 export function UnreadBell({ on, toggle }: { on: boolean; toggle: () => void }) {
   const label = on ? 'Notifying you of mentions while this tab is hidden' : 'Notify me of mentions while this tab is hidden'
   return (
-    <Button variant="ghost" size="icon" className={cn('rounded-full text-muted-foreground', on && 'text-foreground')} aria-pressed={on} aria-label={label} title={label} onClick={toggle}>
+    <Button variant="ghost" size="icon-sm" className={cn('text-muted-foreground', on && 'text-foreground')} aria-pressed={on} aria-label={label} title={label} onClick={toggle}>
       {on ? <Bell /> : <BellOff />}
     </Button>
   )

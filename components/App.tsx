@@ -587,7 +587,7 @@ export function App() {
       <section className={cn(panel, 'stream', listing && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>
         <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
           <div className="min-w-0 flex-1">
-            <span className="inline-flex max-w-full items-center rounded-full border bg-raise px-3.5 py-1.5 text-sm font-medium whitespace-nowrap">
+            <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">
               <span className="mr-1 font-normal text-muted-foreground">#</span>
               <span className="truncate">{where}</span>
             </span>
@@ -682,8 +682,8 @@ export function App() {
         <section className={cn(panel, 'pane')} aria-label="Preview and canvas">
           <Tabs value={paneTab} onValueChange={(next) => next && setTab(next as Tab)} className="min-h-0 flex-1 gap-0">
             <PaneBar tab={paneTab} live={state.live} notice={notice} shown={showing} onReload={() => setReload((count) => count + 1)}>
-              {open && <Button variant="outline" size="xs" className="rounded-full text-muted-foreground max-md:hidden" onClick={() => showTab('chat')}><MessageSquare data-icon="inline-start" /> Back to the thread</Button>}
-              <Button variant="outline" size="xs" className="rounded-full text-muted-foreground" onClick={() => void share()}><Share2 data-icon="inline-start" /> Share</Button>
+              {open && <Button variant="outline" size="xs" className="text-muted-foreground max-md:hidden" onClick={() => showTab('chat')}><MessageSquare data-icon="inline-start" /> Back to the thread</Button>}
+              <Button variant="outline" size="xs" className="text-muted-foreground" onClick={() => void share()}><Share2 data-icon="inline-start" /> Share</Button>
             </PaneBar>
             <TabsContent value="preview" className="flex min-h-0 flex-col">
               <Preview

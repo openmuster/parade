@@ -207,10 +207,10 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
           </Empty>
         )}
         <div data-zoom className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-full border bg-raise p-[3px]">
-          <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom out" onClick={() => zoomBy(0.85)}><Minus /></Button>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Zoom out" onClick={() => zoomBy(0.85)}><Minus /></Button>
           <output className="min-w-11 text-center font-mono text-xs text-muted-foreground">{Math.round(view.zoom * 100)}%</output>
-          <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom in" onClick={() => zoomBy(1.18)}><Plus /></Button>
-          <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Put everything back" onClick={() => { setPlaces({}); save(storage, {}); setView({ x: 24, y: 24, zoom: 1 }) }}><Scan /></Button>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Zoom in" onClick={() => zoomBy(1.18)}><Plus /></Button>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Put everything back" onClick={() => { setPlaces({}); save(storage, {}); setView({ x: 24, y: 24, zoom: 1 }) }}><Scan /></Button>
         </div>
       </div>
     </div>
@@ -240,8 +240,8 @@ export function PaneBar(props: { tab: 'preview' | 'canvas'; live: boolean; notic
       </TabsList>
       <Live live={props.live} notice={props.notice} />
       <span className="flex-1" />
-      {props.tab === 'preview' && props.shown.kind === 'url' && <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
-      {props.tab === 'preview' && href && <a className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'rounded-full text-muted-foreground')} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
+      {props.tab === 'preview' && props.shown.kind === 'url' && <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
+      {props.tab === 'preview' && href && <a className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-muted-foreground')} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
       {props.children}
     </div>
   )

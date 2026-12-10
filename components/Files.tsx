@@ -58,7 +58,7 @@ export function Files({ channel, cursor, members, onOpen }: { channel: string; c
                       {size(entry.file.size)} · <b className="font-medium text-foreground">{nameOf(entry.by)}</b> · <time dateTime={entry.at} title={new Date(entry.at).toLocaleString()}>{ago(entry.at)}</time> · in {topic ? `“${topic}”` : `thread ${entry.thread}`}
                     </span>
                   </button>
-                  <a className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'rounded-full text-muted-foreground')} href={url} download={entry.file.name} aria-label={`Download ${entry.file.name}`}><Download /></a>
+                  <a className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-muted-foreground')} href={url} download={entry.file.name} aria-label={`Download ${entry.file.name}`}><Download /></a>
                 </li>
               )
             })}

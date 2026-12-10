@@ -32,7 +32,7 @@ export function Unsent(props: { entry: Pending; onRetry: () => void; onReply: ()
         ) : (
           <Button variant="outline" size="xs" className="rounded-full" onClick={props.onRetry}><RotateCw data-icon="inline-start" /> Try again</Button>
         )}
-        <Button variant="ghost" size="xs" className="rounded-full text-muted-foreground" title={stale ? 'Put the words back in the composer' : undefined} onClick={props.onDiscard}><X data-icon="inline-start" /> {stale ? 'Back to the composer' : 'Discard'}</Button>
+        <Button variant="ghost" size="xs" className="text-muted-foreground" title={stale ? 'Put the words back in the composer' : undefined} onClick={props.onDiscard}><X data-icon="inline-start" /> {stale ? 'Back to the composer' : 'Discard'}</Button>
       </div>
     </div>
   )

@@ -8,7 +8,7 @@ import { Spinner } from '@keystoneui/react/spinner'
 export function LoadOlder(props: { loading: boolean; onLoad: () => void }) {
   return (
     <div className="older flex justify-center pb-2">
-      <Button variant="outline" size="xs" className="rounded-full text-muted-foreground" disabled={props.loading} onClick={props.onLoad}>
+      <Button variant="outline" size="xs" className="text-muted-foreground" disabled={props.loading} onClick={props.onLoad}>
         {props.loading ? <Spinner data-icon="inline-start" /> : <ChevronUp data-icon="inline-start" />} Load older
       </Button>
     </div>

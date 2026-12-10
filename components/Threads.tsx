@@ -45,7 +45,7 @@ export function ListBar({ title, live, notice }: { title: string; live: boolean;
   return (
     <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
       <span className="min-w-0 flex-1">
-        <span className="inline-flex max-w-full items-center rounded-full border bg-raise px-3.5 py-1.5 text-sm font-medium whitespace-nowrap">{title}</span>
+        <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">{title}</span>
       </span>
       <Live live={live} notice={notice} />
     </div>
@@ -148,7 +148,7 @@ export function FollowToggle({ thread, cursor }: { thread: number; cursor: numbe
     }
   }
   return (
-    <Button variant="outline" size="xs" className="rounded-full text-muted-foreground aria-pressed:text-foreground" aria-pressed={state.following} title={state.following ? 'Leave this thread: it drops out of Threads' : 'Follow this thread: it shows in Threads'} onClick={() => void toggle()}>
+    <Button variant="outline" size="xs" className="text-muted-foreground aria-pressed:text-foreground" aria-pressed={state.following} title={state.following ? 'Leave this thread: it drops out of Threads' : 'Follow this thread: it shows in Threads'} onClick={() => void toggle()}>
       {state.following ? 'Following' : 'Follow'}
     </Button>
   )

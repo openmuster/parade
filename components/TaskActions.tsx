@@ -23,7 +23,7 @@ export function TaskActions({ task, me, onMove, onCancel }: { task: Task; me: st
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="rounded-full" />}>
+        <DropdownMenuTrigger render={<Button variant="outline" size="xs" />}>
           {column ? COLUMN_NAMES[column] : 'Called off'} <ChevronDown data-icon="inline-end" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">

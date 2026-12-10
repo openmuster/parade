@@ -153,7 +153,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           {files.map((file) => (
             <Chip key={file.id} className="chip pr-1">
               <Paperclip /> <span>{file.name}</span> · {size(file.size)}
-              <Button variant="ghost" size="icon-xs" className="size-4 rounded-full" aria-label={`Remove ${file.name}`} onClick={() => setFiles((held) => held.filter((entry) => entry.id !== file.id))}><X /></Button>
+              <Button variant="ghost" size="icon-xs" className="size-4" aria-label={`Remove ${file.name}`} onClick={() => setFiles((held) => held.filter((entry) => entry.id !== file.id))}><X /></Button>
             </Chip>
           ))}
         </div>

@@ -73,7 +73,7 @@ function ReactPicker({ message, me, react }: { message: Message; me: string; rea
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-auto flex-row gap-0.5 rounded-full p-0.5" aria-label="React">
         {OFFERED.map((name) => (
-          <Button key={name} variant="ghost" size="icon-sm" className="rounded-full text-[15px]" aria-label={name} onClick={() => { setOpen(false); react(name, (message.reactions[name] ?? []).includes(me)) }}>{REACTIONS[name]}</Button>
+          <Button key={name} variant="ghost" size="icon-sm" className="text-[15px]" aria-label={name} onClick={() => { setOpen(false); react(name, (message.reactions[name] ?? []).includes(me)) }}>{REACTIONS[name]}</Button>
         ))}
       </PopoverContent>
     </Popover>
