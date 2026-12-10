@@ -250,7 +250,7 @@ export function MessageView(props: {
           <Editing message={message} members={members} change={change!} done={() => setEditing(false)} />
         ) : (
           <Bubble align={align} variant={align === 'end' ? 'outline' : 'muted'} className={cn(row ? 'max-w-[88%]' : 'max-w-[92%]', message.deleted && 'opacity-70')}>
-            <BubbleContent dir="auto" className={cn('body prose-message', row && !task && 'line-clamp-5')}>
+            <BubbleContent dir="auto" className="body prose-message">
               {message.deleted ? (
                 <span className="italic opacity-70">deleted</span>
               ) : task && message.re === null ? (
@@ -259,6 +259,12 @@ export function MessageView(props: {
                   {brief.title && <span className={cn('task-title block font-semibold', row && 'line-clamp-2 break-words')}><Text text={brief.title} mentions={message.mentions} members={members} /></span>}
                   {brief.rest && <span className={cn('task-body block', brief.title && 'mt-1', row && 'line-clamp-4 opacity-80')}><Text text={brief.rest} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} /></span>}
                 </>
+              ) : row ? (
+                // Clamped inside the bubble's padding, not on it: line-clamp hides only past the padding box, so the
+                // sixth line would show through the bubble's bottom padding.
+                <div className="line-clamp-5">
+                  <Text text={message.text} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} />
+                </div>
               ) : (
                 <Text text={message.text} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} />
               )}
