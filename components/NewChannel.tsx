@@ -3,6 +3,8 @@
 import { useId, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { channelPath } from '@/lib/channel'
+import { focusField } from '@/lib/dialog-focus'
+import { useJudged } from '@/hooks/use-judged'
 import { cn } from '@/lib/utils'
 import { Button } from '@keystoneui/react/button'
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
@@ -17,34 +19,39 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const { judged, setJudged, onPointerDownCapture, onBlur } = useJudged()
   const id = useId()
+  const form = useId()
   const typed = name.trim().toLowerCase()
   const path = channelPath(typed)
+  const wrong = judged && typed !== '' && !path
   const make = async () => {
+    setJudged(true)
     if (!path || busy) return
     setBusy(true)
     const made = await props.onCreate(path)
     setBusy(false)
     if (made) {
       setName('')
+      setJudged(false)
       setOpen(false)
     }
   }
   return (
     <>
-      <Button variant="ghost" className={cn('size-(--tap) flex-none rounded-lg p-0 text-muted-foreground', props.className)} aria-label="New channel" title="New channel" onClick={() => setOpen(true)}><Plus /></Button>
+      <Button variant="ghost" className={cn('size-(--tap) flex-none rounded-lg p-0 text-muted-foreground', props.className)} aria-label="New channel" title="New channel" onClick={() => { setJudged(false); setOpen(true) }}><Plus /></Button>
       <Modal open={open} onOpenChange={setOpen}>
-        <ModalContent className="sm:max-w-sm" initialFocus={() => document.getElementById(id)}>
+        <ModalContent className="sm:max-w-sm" initialFocus={focusField(id)} onPointerDownCapture={onPointerDownCapture}>
           <ModalHeader>
             <ModalTitle>New channel</ModalTitle>
             <ModalDescription>A place on the board for threads and tasks.</ModalDescription>
           </ModalHeader>
-          <form onSubmit={(event) => { event.preventDefault(); void make() }}>
+          <form id={form} onSubmit={(event) => { event.preventDefault(); void make() }}>
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor={id}>Name</FieldLabel>
-                <Input id={id} value={name} onChange={(event) => setName(event.target.value)} placeholder="design/posters" autoComplete="off" spellCheck={false} aria-invalid={typed !== '' && !path} autoFocus />
-                {typed !== '' && !path ? (
+                <Input id={id} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="design/posters" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={wrong} />
+                {wrong ? (
                   <FieldError>Lowercase letters, numbers, &quot;.&quot;, &quot;_&quot; and &quot;-&quot;, each part starting with a letter or number. &quot;/&quot; puts one channel under another.</FieldError>
                 ) : (
                   <FieldDescription>&quot;/&quot; puts one channel under another: design/posters.</FieldDescription>
@@ -53,7 +60,7 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
             </FieldGroup>
           </form>
           <ModalFooter>
-            <Button disabled={!path || busy} onClick={() => void make()}>Create</Button>
+            <Button type="submit" form={form} disabled={!path} isLoading={busy}>Create</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>

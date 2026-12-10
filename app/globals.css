@@ -63,7 +63,8 @@
   --raise: var(--muted);
   --hover: var(--accent);
   --line-strong: oklch(1 0 0 / 16%);
-  --faint: oklch(0.552 0.016 285.938);
+  /* Placeholders are the only label a box has: 4.5:1 or better on every surface, below muted-foreground. */
+  --faint: oklch(0.65 0.016 285.938);
   --warn: var(--warning-text);
   --live: var(--success-text);
   --person: oklch(0.967 0.001 286.375);
@@ -76,7 +77,7 @@
   --ks-control-lg: calc(var(--spacing) * 10);
 
   --rail: 232px;
-  --tap: 40px;
+  --tap: 44px;
   --avatar: 30px;
   --ease: var(--ease-ks-out);
 }
@@ -174,22 +175,21 @@
   html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior-y: none; }
   /* A tap on a control never waits for a double tap. */
   button, [role='button'], [role='tab'], [role='option'], [role='menuitem'] { touch-action: manipulation; }
+  /* Nor on a link or a field, in a rule of its own so their text stays selectable. */
+  a, input, select, textarea, label { touch-action: manipulation; }
   /* A control's words aren't selected by a long press. Not a channel's message rows: a row is a button that opens
      its thread, but what it holds is a message, and its words are there to be selected and copied. */
   button, [role='button']:not(.row), [role='tab'], [role='option'], [role='menuitem'] { -webkit-user-select: none; user-select: none; }
   body { @apply overflow-hidden bg-background font-sans text-sm text-foreground antialiased; }
-  /* A text box on a touch screen stays at 16px, or iOS zooms the page into it when it takes the focus. */
-  @media (pointer: coarse) {
-    input, textarea, select { font-size: var(--text-field); }
-  }
   ::selection { background: color-mix(in oklch, var(--info) 35%, transparent); }
 }
 
 @layer components {
   /* What a message says is text, laid out as written. Its code, links and mentions are drawn by Text.tsx. */
   .prose-message { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .prose-message :not(pre) > code:not([data-slot]) { font: 13px/1.4 var(--font-mono); background: var(--raise); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; }
-  .prose-message a { color: var(--link); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--link) 35%, transparent); text-underline-offset: 3px; }
+  .prose-message :not(pre) > code:not([data-slot]) { font: 0.929em/1.4 var(--font-mono); background: var(--raise); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; }
+  .prose-message a { color: var(--link); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--link) 35%, transparent); text-decoration-thickness: 0.09em; text-underline-offset: 0.2em; text-decoration-skip-ink: auto; transition: text-decoration-color 150ms var(--ease); }
+  @media (hover: hover) { .prose-message a:hover { text-decoration-color: currentColor; } }
 
   /* The canvas's dotted ground. */
   .dots { background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 22px 22px; }
@@ -214,12 +214,31 @@
   .app[data-tab='chat'] .pane, .app:not([data-tab='chat']) .stream { display: none; }
 }
 
+/* A text box on a touch screen stays at 16px, or iOS zooms the page into it when it takes the focus. Gated on the
+   pointer, not the width, so an iPad's are 16px too. Outside every layer, so it beats the `text-base` (14px here) and
+   `text-sm` that Keystone's fields carry; inside @layer base any text utility would win over it. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: var(--text-field); }
+}
+
+/* A finger needs a bigger target than a pointer: on a touch screen, Keystone's controls (buttons, fields, selects)
+   step back up the ladder, every icon button to --tap and the smallest to 36px. Gated on the pointer, not the
+   width, so an iPad's are too. Inside @layer base Keystone's own :root ladder would tie with it. */
+@media (pointer: coarse) {
+  :root {
+    --ks-control-xs: calc(var(--spacing) * 9);
+    --ks-control-sm: var(--tap);
+    --ks-control-md: var(--tap);
+    --ks-control-lg: calc(var(--spacing) * 12);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* The working ring is a ::before on the face; the caret an ::after. Both stop. */
   .typing::after, [data-busy]::before, [data-busy]::after { animation: none !important; }
-  /* What arrives still fades in, without moving. */
-  .animate-rise { animation-name: fade; }
+  /* What arrives still fades in, without moving: its own length, as Keystone's rule above cuts every animation to 0.01ms. */
+  .animate-rise { animation: fade 220ms var(--ease); }
 }
 
-/* The palette opens on a keystroke many times a day: it is there at once, and gone at once. */
-.palette[data-slot='modal-content'], .palette-overlay { transition: none; }
+/* The palette and the shortcut sheet open on a keystroke many times a day: there at once, and gone at once. */
+.palette[data-slot='modal-content'], .palette-overlay, .keys[data-slot='modal-content'], .keys-overlay { transition: none; }

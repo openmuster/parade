@@ -25,7 +25,7 @@ export function ViewLinks({ current, counts = {}, asking = 0, onGo }: { current:
           <SidebarMenuItem key={list} className="flex-none">
             <SidebarMenuButton
               isActive={current === list}
-              className="relative text-muted-foreground data-active:text-foreground max-md:size-(--tap) max-md:justify-center max-md:p-0"
+              className="relative text-muted-foreground data-active:text-foreground pointer-coarse:h-(--tap) max-md:size-(--tap) max-md:justify-center max-md:p-0"
               aria-current={current === list}
               aria-label={`${LIST_NAMES[list]}${count > 0 ? `, ${count} new` : ''}${asks > 0 ? `, ${asks} waiting for your answer` : ''}`}
               title={LIST_NAMES[list]}

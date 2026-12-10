@@ -13,6 +13,7 @@ import { plain, settled } from '@/lib/text'
 import { Modal, ModalContent, ModalDescription, ModalTitle } from '@keystoneui/react/modal'
 import { Spinner } from '@keystoneui/react/spinner'
 import { toast } from '@/lib/toast'
+import { useLagged } from '@/hooks/use-lagged'
 import { Face, whoIs, whoIsId } from './bits'
 
 /** Where a choice leads: a channel, or a thread, at one of its replies when `reply` is set. */
@@ -35,7 +36,10 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
   const [typed, setTyped] = useState('')
   const [at, setAt] = useState(0)
   const [found, setFound] = useState<(Found & { words: string[] }) | null>(null)
+  // Searching from the first key (so "Nothing found" waits for an answer); fetching once the board is asked.
   const [searching, setSearching] = useState(false)
+  const [fetching, setFetching] = useState(false)
+  const spinning = useLagged(fetching)
   const [recent, setRecent] = useState<string[]>([])
   const asks = useRef(latestOnly())
   const list = useId()
@@ -59,20 +63,24 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
     const ask = asks.current.ask()
     if (!asking) {
       setSearching(false)
+      setFetching(false)
       setFound(null)
       return
     }
     setSearching(true)
     const wait = setTimeout(() => {
+      setFetching(true)
       read<Found>(`/api/search?${new URLSearchParams({ q: typed })}`).then(
         (answer) => {
           if (!asks.current.isLatest(ask)) return
           setFound({ ...answer, words: query.words })
           setSearching(false)
+          setFetching(false)
         },
         (error: Error) => {
           if (!asks.current.isLatest(ask)) return
           setSearching(false)
+          setFetching(false)
           setFound(null)
           toast(error.message, { type: 'error' })
         },
@@ -123,7 +131,7 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
       <ModalContent showCloseButton={false} overlayClassName="palette-overlay" className="palette top-[12%] max-h-[70dvh] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-xl">
         <ModalTitle className="sr-only">Search or jump to</ModalTitle>
         <label className="flex items-center gap-2.5 border-b px-3.5 py-3">
-          {searching ? <Spinner className="size-4 text-muted-foreground" /> : <Search className="size-4 text-muted-foreground" aria-hidden />}
+          {spinning ? <Spinner className="size-4 text-muted-foreground" /> : <Search className="size-4 text-muted-foreground" aria-hidden />}
           <input
             autoFocus
             role="combobox"
@@ -135,6 +143,7 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
             className="min-w-0 flex-1 bg-transparent text-field outline-none placeholder:text-faint pointer-fine:text-base"
             placeholder="Channels, people and agents, or words in a message"
             autoComplete="off"
+            enterKeyHint="search"
             spellCheck={false}
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
@@ -165,21 +174,21 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
                 <>
                   <Hash className="size-4 flex-none text-muted-foreground" aria-hidden />
                   <span className="truncate font-medium">{choice.jump.path}</span>
-                  {recent.includes(choice.jump.path) && <span className="ml-auto text-xs text-muted-foreground">recent</span>}
+                  {recent.includes(choice.jump.path) && <span className="ml-auto shrink-0 text-xs whitespace-nowrap text-muted-foreground">recent</span>}
                 </>
               )}
               {choice.jump?.kind === 'view' && (
                 <>
                   {choice.jump.list === 'date' ? <CalendarDays className="size-4 flex-none text-muted-foreground" aria-hidden /> : <ListIcon className="size-4 flex-none text-muted-foreground" aria-hidden />}
                   <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{choice.jump.name}</span>
-                  <span className="ml-auto text-xs text-muted-foreground">{choice.jump.list === 'date' ? `in #${channel}` : 'list'}</span>
+                  <span className="ml-auto shrink-0 text-xs whitespace-nowrap text-muted-foreground">{choice.jump.list === 'date' ? `in #${channel}` : 'list'}</span>
                 </>
               )}
               {choice.jump?.kind === 'member' && (
                 <>
                   <Face person={choice.jump.member} />
                   <span className="truncate font-medium">{choice.jump.member.name}</span>
-                  <span className="ml-auto text-xs text-muted-foreground">{choice.jump.member.kind === 'person' ? 'person' : 'agent'} · where they last wrote</span>
+                  <span className="ml-auto shrink-0 text-xs whitespace-nowrap text-muted-foreground">{choice.jump.member.kind === 'person' ? 'person' : 'agent'} · where they last wrote</span>
                 </>
               )}
               {choice.message && (

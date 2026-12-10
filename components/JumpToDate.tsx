@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react'
 import { dayNumber } from '@/lib/days'
 import { dayOfInput, inputOfDay } from '@/lib/jump'
+import { focusField } from '@/lib/dialog-focus'
 import { Button } from '@keystoneui/react/button'
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 import { Field, FieldLabel } from '@keystoneui/react/field'
@@ -29,7 +30,7 @@ export function JumpToDate(props: { channel: string; from: string | null; onOpen
   }
   return (
     <Modal open={open} onOpenChange={props.onOpenChange}>
-      <ModalContent className="sm:max-w-xs" initialFocus={() => document.getElementById(id)}>
+      <ModalContent className="sm:max-w-xs" initialFocus={focusField(id)}>
         <ModalHeader>
           <ModalTitle>Jump to a date</ModalTitle>
           <ModalDescription>The first thread in #{props.channel} on that day or after it.</ModalDescription>
@@ -37,7 +38,7 @@ export function JumpToDate(props: { channel: string; from: string | null; onOpen
         <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); go() }}>
           <Field>
             <FieldLabel htmlFor={id}>Date</FieldLabel>
-            <Input id={id} type="date" value={value} max={today} required onChange={(event) => setValue(event.target.value)} autoFocus />
+            <Input id={id} type="date" value={value} max={today} required onChange={(event) => setValue(event.target.value)} />
           </Field>
           <ModalFooter>
             <Button type="submit" disabled={day === null}>Go</Button>

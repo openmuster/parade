@@ -4,6 +4,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Copy, Plug } from 'lucide-react'
 import type { Connected, ConnectSetup } from '@/lib/connect'
 import { read, Refused, write } from '@/lib/client'
+import { focusField } from '@/lib/dialog-focus'
+import { useJudged } from '@/hooks/use-judged'
 import { Button } from '@keystoneui/react/button'
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@keystoneui/react/field'
@@ -37,6 +39,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
   const [made, setMade] = useState<Connected | null>(null)
   const [revoked, setRevoked] = useState(false)
   const [copied, setCopied] = useState(false)
+  const { judged, setJudged, onPointerDownCapture, onBlur } = useJudged()
   const ids = { channel: useId(), name: useId(), url: useId(), prompt: useId(), form: useId() }
   // Which opening of the dialog a request belongs to: one that answers after the dialog closed is not shown.
   const opening = useRef(0)
@@ -56,6 +59,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
 
   const typed = name.trim().toLowerCase()
   const badName = typed !== '' && !PROFILE.test(typed)
+  const showBad = judged && badName
   const taken = typed !== '' && !!setup?.taken.includes(typed)
   const where = channel || props.here || props.channels[0] || ''
   const ready = !!where && typed !== '' && !badName && !taken && !busy
@@ -70,8 +74,11 @@ export function Connect(props: { channels: string[]; here: string | null }) {
     setCopied(false)
     setProblem(null)
     setName('')
+    setJudged(false)
   }
   const make = async () => {
+    // A tried submit judges the name, as leaving the field does.
+    setJudged(true)
     if (!ready) return
     const mine = opening.current
     setBusy(true)
@@ -107,18 +114,20 @@ export function Connect(props: { channels: string[]; here: string | null }) {
     try {
       await navigator.clipboard.writeText(made.prompt)
       setCopied(true)
+      setProblem((now) => (now?.reason === 'copy' ? null : now))
     } catch {
       select()
+      setProblem({ reason: 'copy', message: 'It couldn\'t be copied here. It\'s selected: copy it with your keyboard.' })
     }
   }
 
   return (
     <>
-      <Button variant="outline" size="xs" className="connect-agent text-muted-foreground" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="xs" className="connect-agent text-muted-foreground" onClick={() => { setJudged(false); setOpen(true) }}>
         <Plug data-icon="inline-start" /> Connect an agent
       </Button>
-      <Modal open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-        <ModalContent className="sm:max-w-lg" initialFocus={() => document.getElementById(ids.name) ?? document.getElementById(ids.prompt)}>
+      <Modal open={open} onOpenChange={(next) => (next ? (setJudged(false), setOpen(true)) : close())}>
+        <ModalContent className="sm:max-w-lg" initialFocus={focusField(ids.name, ids.prompt)} onPointerDownCapture={onPointerDownCapture}>
           <ModalHeader>
             <ModalTitle>{made ? `Paste this into ${made.profile}` : 'Connect an agent'}</ModalTitle>
             <ModalDescription>
@@ -152,14 +161,14 @@ export function Connect(props: { channels: string[]; here: string | null }) {
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={ids.name}>Name</FieldLabel>
-                  <Input id={ids.name} value={name} onChange={(event) => setName(event.target.value)} placeholder="helper" autoComplete="off" spellCheck={false} aria-invalid={badName || taken} autoFocus />
-                  {badName ? <FieldError>Lowercase letters, numbers, &quot;.&quot;, &quot;_&quot; and &quot;-&quot;, starting with a letter or number.</FieldError>
+                  <Input id={ids.name} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="helper" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={showBad || taken} />
+                  {showBad ? <FieldError>Lowercase letters, numbers, &quot;.&quot;, &quot;_&quot; and &quot;-&quot;, starting with a letter or number.</FieldError>
                     : taken ? <FieldError>Parade starts &quot;{typed}&quot; itself. Give this one a name of its own.</FieldError>
                     : <FieldDescription>What it writes as. It reads in the channel, posts and reacts; nothing else.</FieldDescription>}
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={ids.url}>Board URL</FieldLabel>
-                  <Input id={ids.url} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://board.example/api/board" autoComplete="off" spellCheck={false} inputMode="url" />
+                  <Input id={ids.url} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://board.example/api/board" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" />
                   <FieldDescription>Where the agent reaches the board, as <code>mu serve</code> printed it. Parade doesn&apos;t check it.</FieldDescription>
                 </Field>
                 {problem && (
@@ -175,7 +184,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
           <ModalFooter>
             {made ? (
               <>
-                {!revoked && <Button variant="outline" disabled={busy} onClick={() => void revoke()}>Revoke</Button>}
+                {!revoked && <Button variant="outline" isLoading={busy} onClick={() => void revoke()}>Revoke</Button>}
                 {!revoked && <Button variant="outline" onClick={() => void copy()}><Copy data-icon="inline-start" /> {copied ? 'Copied' : 'Copy'}</Button>}
                 <Button onClick={close}>Done</Button>
               </>

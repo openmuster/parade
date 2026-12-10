@@ -13,6 +13,7 @@ import { dropTo, movable, stepColumn } from '@/lib/board-move'
 import { canMove, type Column, COLUMN_NAMES, columnOf, COLUMNS } from '@/lib/columns'
 import type { Member } from '@/lib/roster'
 import { briefOf, titleOf } from '@/lib/brief'
+import { focusField } from '@/lib/dialog-focus'
 import { plain, settled } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { useFlip } from '@/hooks/use-flip'
@@ -239,7 +240,7 @@ function ColumnView(props: { column: Column; count: number; fades: boolean; lift
       <div role="listbox" aria-labelledby={id} className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
         {props.children}
         {props.count === 0 && (
-          <div className="flex min-h-16 items-center justify-center rounded-lg border border-dashed text-xs text-faint" aria-hidden>
+          <div className="flex min-h-16 items-center justify-center rounded-lg border border-dashed text-xs text-muted-foreground" aria-hidden>
             {props.lifting && !props.fades ? 'Drop here' : 'Nothing here'}
           </div>
         )}
@@ -266,7 +267,7 @@ function DraggableCard(props: { task: TaskListing; label: string; locked: boolea
       data-locked={props.locked ? '' : undefined}
       data-question={props.asks ? '' : undefined}
       className={cn(
-        'task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-lg border bg-card p-2.5 text-left outline-none select-none transition-[border-color,background-color,opacity] duration-(--duration-fast) ease-(--ease-ks-out) hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50 data-locked:cursor-pointer',
+        'task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-lg border bg-card p-2.5 text-left outline-none select-none transition-[opacity,background-color] duration-(--duration-fast) ease-(--ease-ks-out) hover:border-line-strong active:bg-raise active:duration-0 active:delay-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50 data-locked:cursor-pointer',
         props.dragging && 'opacity-40',
         props.asks && 'border-warning/50 hover:border-warning/80',
         props.lifted && 'border-ring ring-2 ring-ring/40',
@@ -309,13 +310,15 @@ function CardBody({ task, members, asks }: { task: TaskListing; members: Member[
 
 function NewTask(props: { open: boolean; backlog: boolean; channel: string; onClose: () => void; onCreate: (text: string, backlog: boolean) => Promise<boolean> }) {
   const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
+  // Which button's task is being made, so that one shows it.
+  const [busy, setBusy] = useState<'backlog' | 'ready' | null>(null)
   const id = useId()
+  const form = useId()
   const make = async (backlog: boolean) => {
     if (!text.trim() || busy) return
-    setBusy(true)
+    setBusy(backlog ? 'backlog' : 'ready')
     const made = await props.onCreate(text.trim(), backlog)
-    setBusy(false)
+    setBusy(null)
     if (made) {
       setText('')
       props.onClose()
@@ -323,12 +326,12 @@ function NewTask(props: { open: boolean; backlog: boolean; channel: string; onCl
   }
   return (
     <Modal open={props.open} onOpenChange={(open) => { if (!open) props.onClose() }}>
-      <ModalContent className="sm:max-w-md" initialFocus={() => document.getElementById(id)}>
+      <ModalContent className="sm:max-w-md" initialFocus={focusField(id)}>
         <ModalHeader>
           <ModalTitle>New task in #{props.channel}</ModalTitle>
           <ModalDescription>A thread with a state. Ready work is anyone&apos;s to claim; parked work waits in the backlog until you ready it.</ModalDescription>
         </ModalHeader>
-        <form onSubmit={(event) => { event.preventDefault(); void make(props.backlog) }}>
+        <form id={form} onSubmit={(event) => { event.preventDefault(); void make(props.backlog) }}>
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor={id}>What needs doing</FieldLabel>
@@ -345,8 +348,9 @@ function NewTask(props: { open: boolean; backlog: boolean; channel: string; onCl
           </FieldGroup>
         </form>
         <ModalFooter>
-          <Button variant={props.backlog ? 'default' : 'outline'} disabled={!text.trim() || busy} onClick={() => void make(true)}>Park in backlog</Button>
-          <Button variant={props.backlog ? 'outline' : 'default'} disabled={!text.trim() || busy} onClick={() => void make(false)}>Add to Ready</Button>
+          {/* The column it was opened from is the form's own submit; the other is a click. */}
+          <Button variant={props.backlog ? 'default' : 'outline'} disabled={!text.trim() || (busy !== null && busy !== 'backlog')} isLoading={busy === 'backlog'} {...(props.backlog ? { type: 'submit', form } : { onClick: () => void make(true) })}>Park in backlog</Button>
+          <Button variant={props.backlog ? 'outline' : 'default'} disabled={!text.trim() || (busy !== null && busy !== 'ready')} isLoading={busy === 'ready'} {...(props.backlog ? { onClick: () => void make(false) } : { type: 'submit', form })}>Add to Ready</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>

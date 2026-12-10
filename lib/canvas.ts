@@ -23,3 +23,6 @@ export function zoomAt(view: View, factor: number, at: { x: number; y: number })
  * each is followed in proportion, with a mouse's big notch held to one step.
  */
 export const wheelFactor = (deltaY: number): number => Math.exp(-Math.min(10, Math.max(-10, deltaY)) * 0.01)
+
+/** A wheel event's delta in pixels: some mice count lines (deltaMode 1) or pages (deltaMode 2), not pixels. */
+export const wheelPixels = (delta: number, mode: number, page: number): number => (mode === 1 ? delta * 16 : mode === 2 ? delta * page : delta)

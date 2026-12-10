@@ -18,6 +18,8 @@ import { caretPoint } from '@/components/kit/mention'
 import { Face, size } from './bits'
 import { Chip } from '@/components/parade/chip'
 
+const NO_FILES_IN_ANSWER = 'An answer carries no files: reply with them first, then answer.'
+
 /** The `@word` the caret is at the end of, and where it starts: what the picker completes. */
 export function mentionAt(text: string, caret: number): { from: number; word: string } | null {
   const match = /(^|[\s(])@([\w/.-]*)$/.exec(text.slice(0, caret))
@@ -81,11 +83,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
   const mac = useMemo(() => (typeof navigator === 'undefined' ? true : onMac()), [])
   // Every change is kept as it is made, and sending empties it: a tab closed mid-sentence loses nothing.
   useEffect(() => keepDraft(browserStore(), draft, text), [draft, text])
-  useEffect(() => {
-    if (!problem) return
-    const timer = setTimeout(() => setProblem(''), 6000)
-    return () => clearTimeout(timer)
-  }, [problem])
+  // A problem stays until the next thing you do here (typing, adding a file, sending): not on a timer that runs out unread.
 
   const pick = (member: Member) => {
     if (!at) return
@@ -97,6 +95,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
   }
 
   const add = async (list: File[]) => {
+    setProblem('')
     for (const file of list) {
       if (files.length + storing >= FILES_PER_MESSAGE) return setProblem(`A message carries at most ${FILES_PER_MESSAGE} files.`)
       if (file.size > FILE_MAX) {
@@ -119,6 +118,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
     const body = text.trim()
     if ((!body && files.length === 0) || storing > 0) return
     props.onSend(body || files.map((file) => file.name).join(', '), files)
+    setProblem('')
     setText('')
     setFiles([])
     setCaret(0)
@@ -129,6 +129,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
     const body = text.trim()
     if (!body || !answerable) return
     props.answer!.onAnswer(body)
+    setProblem('')
     setText('')
     setCaret(0)
   }
@@ -145,7 +146,8 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
       // Files attached, or on their way: the thread around it doesn't close on Escape (components/Keys.tsx).
       data-holding={files.length > 0 || storing > 0 ? '' : undefined}
       onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setOver(true) } }}
-      onDragLeave={() => setOver(false)}
+      // Crossing into a child is not leaving: only a pointer that has left the box takes the mark away.
+      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false) }}
       onDrop={(event) => { event.preventDefault(); setOver(false); void add([...event.dataTransfer.files]) }}
     >
       {files.length > 0 && (
@@ -153,7 +155,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           {files.map((file) => (
             <Chip key={file.id} className="chip pr-1">
               <Paperclip /> <span>{file.name}</span> · {size(file.size)}
-              <Button variant="ghost" size="icon-xs" className="relative size-4 after:absolute after:-inset-2.5 after:content-['']" aria-label={`Remove ${file.name}`} onClick={() => setFiles((held) => held.filter((entry) => entry.id !== file.id))}><X /></Button>
+              <Button variant="ghost" size="icon-xs" className="relative size-4 after:absolute after:-inset-2.5 after:content-['']" aria-label={`Remove ${file.name}`} onClick={() => { setProblem(''); setFiles((held) => held.filter((entry) => entry.id !== file.id)) }}><X /></Button>
             </Chip>
           ))}
         </div>
@@ -172,6 +174,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           setText(next)
           setCaret(area.current?.selectionStart ?? next.length)
           setShut(false)
+          setProblem('')
         }}
         onItemHighlighted={(member) => { highlighted.current = member as Member | undefined }}
         onOpenChange={(now) => { if (!now) setShut(true) }}
@@ -185,6 +188,9 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           aria-expanded={open}
           aria-label={props.placeholder}
           placeholder={props.placeholder}
+          // The keyboard's return key says what Enter does: sends, but on a phone writes a new line (see onKeyDown).
+          enterKeyHint="send"
+          onFocus={(event) => { event.currentTarget.enterKeyHint = phone() ? 'enter' : 'send' }}
           render={<InputGroupTextarea ref={area} rows={1} className="max-h-[40dvh] min-h-9 px-3 pt-2.5 pb-1 text-field leading-[1.45] placeholder:text-faint md:pt-2.5 pointer-fine:text-sm" />}
           onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
           onPaste={(event) => {
@@ -228,13 +234,15 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
                 <span className="flex min-w-0 flex-1 items-center gap-2">
                   <Face person={member} />
                   <span className="min-w-0 flex-1 truncate">{member.name}</span>
-                  <span className="font-mono text-xs text-muted-foreground">{handle(member, person)}</span>
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground">{handle(member, person)}</span>
                 </span>
               </ComboboxItem>
             )}
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
+      {/* What went wrong, or why Answer is off: on a line of its own, so a phone has room for it beside nothing, and not only in a title. Empty, it takes no room. */}
+      <p className="line-clamp-2 px-3 text-xs text-warn" role="status" title={problem || undefined}>{problem || (storing > 0 ? 'storing…' : props.answer && files.length > 0 ? NO_FILES_IN_ANSWER : '')}</p>
       <div className="flex items-center gap-1 px-1.5 pb-1.5">
         <input ref={input} type="file" multiple hidden onChange={(event) => { void add([...(event.target.files ?? [])]); event.target.value = '' }} />
         <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
@@ -254,14 +262,14 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
             setShut(false)
           }}
         ><AtSign /></Button>
-        <span className="min-w-0 flex-1 truncate pl-1 text-xs text-warn" role="status">{problem || (storing > 0 ? 'storing…' : '')}</span>
+        <span className="flex-1" />
         {props.answer ? (
           <>
             <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={empty} onClick={send}><ArrowUp /></Button>
             <Button
               size="sm"
               className="answer"
-              title={files.length > 0 ? 'An answer carries no files: reply with them first, then answer' : 'Reply and unblock the task, in one write'}
+              title={files.length > 0 ? NO_FILES_IN_ANSWER : 'Reply and unblock the task, in one write'}
               aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'}
               disabled={!text.trim() || !answerable}
               onClick={answer}

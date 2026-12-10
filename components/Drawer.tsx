@@ -8,9 +8,11 @@ import { focusOnOpen } from '@/lib/drawer'
 import type { Asking } from '@/lib/questions'
 import type { Member } from '@/lib/roster'
 import type { Pending } from '@/lib/store'
-import type { Working } from '@/lib/working'
+import { useWorking } from '@/hooks/use-working'
 import { cn } from '@/lib/utils'
+import { Bubble, BubbleContent } from '@keystoneui/react/bubble'
 import { Button } from '@keystoneui/react/button'
+import { Message as MessageShape, MessageAvatar, MessageContent, MessageHeader } from '@keystoneui/react/message'
 import { Spinner } from '@keystoneui/react/spinner'
 import { Face, whoIsId } from './bits'
 import { Composer } from './Composer'
@@ -29,10 +31,21 @@ export function PendingList(props: { pending: Pending[]; me: Member; onRetry: (e
     entry.error ? (
       <Unsent key={entry.key} entry={entry} onRetry={() => props.onRetry(entry)} onReply={() => props.onReply(entry)} onDiscard={() => props.onDiscard(entry)} />
     ) : (
-      <div key={entry.key} className="msg grid grid-cols-[var(--avatar)_minmax(0,1fr)] gap-3 p-2.5 opacity-50">
-        <Face person={props.me} />
-        <div className="body prose-message">{entry.text}</div>
-      </div>
+      // The shape the message will have once the board has it, dimmed: confirmed, it takes its place without a jump.
+      <MessageShape key={entry.key} align="end" aria-busy className="msg pending gap-2.5 rounded-lg px-2.5 py-2 opacity-50">
+        <MessageAvatar className="self-start bg-transparent">
+          <Face person={props.me} />
+        </MessageAvatar>
+        <MessageContent className="gap-1">
+          <MessageHeader className="items-baseline gap-x-1.5 px-1 group-data-[align=end]/message:flex-row-reverse" style={{ '--name': props.me.colour ?? undefined } as React.CSSProperties}>
+            <b className="text-sm font-semibold text-(--name,var(--foreground))">{props.me.name}</b>
+            <span>sending…</span>
+          </MessageHeader>
+          <Bubble align="end" variant="outline" className="max-w-[92%]">
+            <BubbleContent dir="auto" className="body prose-message">{entry.text}</BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </MessageShape>
     ),
   )
 }
@@ -57,7 +70,6 @@ export function ThreadDrawer(props: {
   canAnswer: boolean
   /** Words handed back to the composer: a refused answer, let go. */
   restore: { text: string; n: number } | null
-  working: Working[]
   pending: Pending[]
   /** The reply where "New" starts, as the page's unread marks have it. */
   divider: number | null
@@ -85,13 +97,12 @@ export function ThreadDrawer(props: {
   // A link to a reply scrolls there itself (components/Message.tsx): the first pass leaves it be.
   const first = useRef(true)
   const count = open.replies.length + props.pending.length
-  const written = props.working.reduce((sum, entry) => sum + entry.steps.length + entry.text.length, 0)
   useLayoutEffect(() => {
     const el = scroller.current
     const linked = first.current && location.hash.startsWith('#m')
     first.current = false
     if (el && stuck.current && !linked) el.scrollTop = el.scrollHeight
-  }, [count, written])
+  }, [count])
 
   useEffect(() => {
     const touch = matchMedia('(pointer: coarse)').matches
@@ -128,7 +139,7 @@ export function ThreadDrawer(props: {
             </UnreadDivider>
           </Fragment>
         ))}
-        {props.working.map((entry) => <WorkingCard key={entry.profile} working={entry} members={members} />)}
+        <WorkingNow thread={id} members={members} scroller={scroller} stuck={stuck} />
         <PendingList pending={props.pending} me={props.me} onRetry={props.onRetry} onReply={props.onReply} onDiscard={props.onDiscard} />
       </div>
       <Composer
@@ -142,6 +153,21 @@ export function ThreadDrawer(props: {
       />
     </aside>
   )
+}
+
+/**
+ * What agents are writing on the thread, as it comes. Its own component, holding the feed itself: a streamed token
+ * redraws these cards and nothing else, not the page or the thread's messages. Keeps a reader who was at the bottom
+ * there as the cards grow.
+ */
+function WorkingNow({ thread, members, scroller, stuck }: { thread: number; members: Member[]; scroller: React.RefObject<HTMLDivElement | null>; stuck: React.RefObject<boolean> }) {
+  const working = useWorking(thread)
+  const written = working.reduce((sum, entry) => sum + entry.steps.length + entry.text.length, 0)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && stuck.current && written > 0) el.scrollTop = el.scrollHeight
+  }, [written, scroller, stuck])
+  return working.map((entry) => <WorkingCard key={entry.profile} working={entry} members={members} />)
 }
 
 /**

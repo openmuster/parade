@@ -1,6 +1,10 @@
 'use client'
 
 import type { Notice } from '@/hooks/use-feed-notice'
+import { cn } from '@/lib/utils'
+
+/** Every word the badge says, in the one cell it is drawn in: it is as wide as the longest, so what sits beside it never moves. */
+const WORDS = ['live', 'connecting', 'Connecting…', 'Reconnecting…']
 
 /**
  * The words beside the feed's dot: "live" while it is up, quiet while it first connects or drops for a
@@ -13,11 +17,12 @@ import type { Notice } from '@/hooks/use-feed-notice'
  */
 export function Connection({ live, notice }: { live: boolean; notice: Notice }) {
   return (
-    <>
-      {!notice && <span className="max-md:sr-only">{live ? 'live' : 'connecting'}</span>}
-      <span role="status" className="empty:sr-only">
+    <span className={cn('inline-grid', !notice && 'max-md:sr-only')}>
+      {WORDS.map((word) => <span key={word} aria-hidden className="invisible [grid-area:1/1] max-md:hidden">{word}</span>)}
+      {!notice && <span className="[grid-area:1/1]">{live ? 'live' : 'connecting'}</span>}
+      <span role="status" className="[grid-area:1/1] empty:sr-only">
         {notice === 'reconnecting' ? 'Reconnecting…' : notice === 'connecting' ? 'Connecting…' : ''}
       </span>
-    </>
+    </span>
   )
 }

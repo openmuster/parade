@@ -10,7 +10,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, Sideba
 import { unreadLabel, UnreadBadge } from './Unread'
 
 /** A line in the rail: a channel, or a group's head. On a phone the rail lies along the top, so a line is a chip. */
-const line = 'text-muted-foreground data-active:text-foreground max-md:w-auto max-md:max-w-52 max-md:px-2.5'
+const line = 'text-muted-foreground data-active:text-foreground pointer-coarse:h-(--tap) max-md:w-auto max-md:max-w-52 max-md:px-2.5'
 
 const sum = (all: (ChannelUnread | undefined)[]): ChannelUnread | undefined => {
   const total = all.reduce<ChannelUnread>((at, one) => ({ threads: at.threads + (one?.threads ?? 0), replies: at.replies + (one?.replies ?? 0), mentions: at.mentions + (one?.mentions ?? 0) }), { threads: 0, replies: 0, mentions: 0 })
@@ -25,9 +25,9 @@ const news = (unread: ChannelUnread | undefined): boolean => !!unread && unread.
  */
 export function Channels(props: { paths: string[]; current: string | null; unread: (path: string) => ChannelUnread | undefined; onOpen: (path: string) => void }) {
   const tree = channelTree(props.paths)
-  const [folded, setFolded] = useState<Set<string>>(new Set())
-  // Read after the first paint, as the server drew it: what this browser kept isn't known there.
-  useEffect(() => setFolded(foldedOf(browserStore()?.getItem(FOLDED_KEY) ?? null)), [])
+  // Read before the first paint: the rail is only ever drawn in the browser (App draws a loading shell until the
+  // board is read), so a folded group never paints open and then folds.
+  const [folded, setFolded] = useState<Set<string>>(() => foldedOf(browserStore()?.getItem(FOLDED_KEY) ?? null))
   // The channel on screen is in sight in the rail: on a phone the rail scrolls sideways, and a long board scrolls.
   useEffect(() => {
     if (props.current) document.querySelector(`[data-channel="${CSS.escape(props.current)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })

@@ -528,6 +528,37 @@ describe('the page', () => {
     })
   })
 
+  it('keeps the composer in the drawer under a long question', async () => {
+    const asked = (await team.as('editor').taskCreate({ channel: 'asks-long', text: 'A long question' })).task
+    const held = await team.as('writer').taskClaim({ id: asked.id })
+    await team.as('writer').taskBlock({ id: asked.id, token: held.token, kind: 'needs_input', reason: 'Which of these should go first, and why? '.repeat(24) })
+    const page = await open(`/?c=asks-long&t=${asked.id}`, { width: 1280, height: 560 })
+    const note = page.getByRole('note', { name: 'Needs your answer' })
+    await note.waitFor()
+    const box = (await page.getByRole('combobox', { name: 'Answer writer…' }).boundingBox())!
+    const pane = (await drawer(page).boundingBox())!
+    expect(box.height).toBeGreaterThan(0)
+    expect(box.y + box.height).toBeLessThanOrEqual(pane.y + pane.height)
+    // The question scrolls in its own box.
+    expect(await note.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+    // With a file attached, Answer is off, and the composer says why where a touch screen can read it.
+    await drawer(page).locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
+    await drawer(page).locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
+    expect(await drawer(page).getByRole('button', { name: /Answer and unblock/ }).isDisabled()).toBe(true)
+    await expect.poll(() => drawer(page).locator('.composer [role=status]').textContent()).toBe('An answer carries no files: reply with them first, then answer.')
+    await page.close()
+    // On a phone too, where the buttons leave no room beside them: the reason has a line of its own, and all of it shows.
+    const phone = await open(`/?c=asks-long&t=${asked.id}`, { width: 390, height: 844 }, true)
+    await drawer(phone).locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
+    await drawer(phone).locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
+    const reason = drawer(phone).locator('.composer [role=status]')
+    await expect.poll(() => reason.textContent()).toBe('An answer carries no files: reply with them first, then answer.')
+    const shown = await reason.evaluate((el) => ({ width: el.clientWidth, clipped: el.scrollHeight > el.clientHeight }))
+    expect(shown.width).toBeGreaterThan(200)
+    expect(shown.clipped).toBe(false)
+    await phone.close()
+  })
+
   describe('an answer that is no longer asked', () => {
     const state = async (id: number) => (await team.readThread({ id })).task
     const ask = async (id: number, profile: string, reason: string) => {
@@ -658,6 +689,7 @@ describe('the page', () => {
       await page.getByRole('button', { name: 'New channel' }).click()
       const name = page.getByRole('textbox', { name: 'Name' })
       await name.fill('has space')
+      await name.blur()
       await page.getByText(/Lowercase letters, numbers/).waitFor()
       expect(await page.getByRole('button', { name: 'Create' }).isDisabled()).toBe(true)
       await name.fill('made/here')
@@ -666,6 +698,82 @@ describe('the page', () => {
       await page.getByRole('button', { name: '#made/here' }).waitFor()
       expect((await team.channels()).channels.some((entry) => entry.path === 'made/here')).toBe(true)
       await page.close()
+    })
+
+    it('judges a channel name when the field is left, not on the way to a good one, and makes it on Enter', async () => {
+      const page = await open('/?c=dev')
+      await page.getByRole('button', { name: 'New channel' }).click()
+      const name = page.getByRole('textbox', { name: 'Name' })
+      // A mouse open puts the caret in the field.
+      await expect.poll(() => name.evaluate((el) => el === document.activeElement)).toBe(true)
+      await name.pressSequentially('typed/')
+      expect(await page.getByText(/Lowercase letters, numbers/).count()).toBe(0)
+      expect(await name.getAttribute('aria-invalid')).toBe('false')
+      // Closed half-typed and opened again: still not judged until it is left.
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+      await page.getByRole('dialog').waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: 'New channel' }).click()
+      await expect.poll(() => name.evaluate((el) => el === document.activeElement)).toBe(true)
+      expect(await page.getByText(/Lowercase letters, numbers/).count()).toBe(0)
+      await name.press('End')
+      await name.pressSequentially('here')
+      await name.press('Enter')
+      await page.waitForURL(/c=typed%2Fhere/)
+      expect((await team.channels()).channels.some((entry) => entry.path === 'typed/here')).toBe(true)
+      await page.close()
+    })
+
+    it('judges a channel name left by Tab after the dialog was last closed with its close button', async () => {
+      const page = await open('/?c=dev')
+      await page.getByRole('button', { name: 'New channel' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+      await page.getByRole('dialog').waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: 'New channel' }).click()
+      const name = page.getByRole('textbox', { name: 'Name' })
+      await expect.poll(() => name.evaluate((el) => el === document.activeElement)).toBe(true)
+      await name.pressSequentially('Bad Name!')
+      await name.press('Tab')
+      await page.getByText(/Lowercase letters, numbers/).waitFor()
+      await page.close()
+    })
+
+    it('opens a dialog by touch without focusing its field, so no keyboard comes up', async () => {
+      const page = await open('/?c=dev', { width: 820, height: 1180 }, true)
+      await page.getByRole('button', { name: 'New channel' }).tap()
+      const name = page.getByRole('textbox', { name: 'Name' })
+      await name.waitFor()
+      // Focus is on the dialog, not in the field.
+      await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('dialog')
+      expect(await name.evaluate((el) => el === document.activeElement)).toBe(false)
+      expect(await name.getAttribute('autocapitalize')).toBe('none')
+      await page.close()
+    })
+
+    it('gives a finger 44px targets on a touch screen, a tablet\'s too, and a pointer the compact ones', async () => {
+      const sizes = async (page: Page) => {
+        const box = async (target: ReturnType<Page['locator']>) => { const at = (await target.boundingBox())!; return [Math.round(at.width), Math.round(at.height)] }
+        return {
+          attach: await box(page.getByRole('button', { name: 'Attach a file' }).first()),
+          send: await box(page.getByRole('button', { name: 'Send', exact: true }).first()),
+          channel: (await box(page.locator('[data-channel="dev"]').first()))[1],
+          tab: (await box(page.getByRole('tab', { name: 'Board' })))[1],
+        }
+      }
+      const touch = await open('/?c=dev', { width: 820, height: 1180 }, true)
+      expect(await sizes(touch)).toEqual({ attach: [44, 44], send: [44, 44], channel: 44, tab: 44 })
+      expect(await touch.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await touch.close()
+      // A phone, with the bigger targets: still nothing scrolls sideways, in the channel or in a thread.
+      const phone = await open('/?c=dev', { width: 390, height: 844 }, true)
+      const fits = () => phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+      expect(await fits()).toBe(true)
+      await phone.locator('.msg.row').first().click()
+      await phone.getByRole('combobox', { name: 'Reply…' }).waitFor()
+      expect(await fits()).toBe(true)
+      await phone.close()
+      const mouse = await open('/?c=dev')
+      expect(await sizes(mouse)).toEqual({ attach: [28, 28], send: [28, 28], channel: 32, tab: 32 })
+      await mouse.close()
     })
 
     it('lists channels by name under their first part, folds a group, says what is new in it, and keeps the open one shown', async () => {
@@ -801,6 +909,20 @@ describe('a message\'s own actions', () => {
     await more(page, 'the one linked').click()
     await page.getByRole('menuitem', { name: 'Copy link' }).click()
     await page.getByText(/Link copied|couldn't be copied/).waitFor()
+    await page.close()
+  })
+
+  it('marks the reply a link lands on for a reader who asked for less motion, and draws it in place', async () => {
+    const root = await team.post({ channel: 'dev', text: 'a calm thread' })
+    const target = await team.reply({ to: root.id, text: 'landed here calmly' })
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+    page.on('pageerror', (error) => problems.push(error.message))
+    await page.goto(`${url}/?c=dev&t=${root.id}#m${target.id}`)
+    const reply = page.locator(`#m${target.id}`)
+    // The mark is drawn, not left out: a ring and a raised ground while it is lit.
+    await expect.poll(() => reply.evaluate((el) => el.hasAttribute('data-lit') && getComputedStyle(el).boxShadow !== 'none' && getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)')).toBe(true)
+    // A message is drawn in place, even one that just arrived: opening a thread doesn't replay its replies rising in.
+    expect(await reply.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
     await page.close()
   })
 
@@ -1213,6 +1335,35 @@ describe('a thread in the drawer', () => {
     await page.close()
   })
 
+  it('keeps a composer problem until the next thing done there, and its drop mark while a file crosses its insides', async () => {
+    const root = await team.post({ channel: 'drawer-problem', text: 'a thread to drop on' })
+    const page = await open(`/?t=${root.id}`)
+    await page.clock.install()
+    const side = drawer(page)
+    const status = side.locator('.composer [role=status]')
+    await side.locator('input[type=file]').setInputFiles({ name: 'huge.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(26 * 1024 * 1024) })
+    await expect.poll(() => status.textContent()).toBe('huge.bin is over 25 MB.')
+    // Not on a timer: still there long after, until something is typed.
+    await page.clock.fastForward(10_000)
+    expect(await status.textContent()).toBe('huge.bin is over 25 MB.')
+    await side.getByRole('combobox').pressSequentially('ok')
+    await expect.poll(() => status.textContent()).toBe('')
+    // A file dragged from the box's edge onto its text box is still over the box: the mark stays until it leaves.
+    const marked = () => side.locator('.composer').evaluate((el) => el.classList.contains('ring-1'))
+    await side.locator('.composer').evaluate((el) => {
+      const files = new DataTransfer()
+      files.items.add(new File(['x'], 'x.txt', { type: 'text/plain' }))
+      el.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: files }))
+    })
+    await expect.poll(marked).toBe(true)
+    await side.locator('.composer').evaluate((el) => el.dispatchEvent(new DragEvent('dragleave', { bubbles: true, relatedTarget: el.querySelector('textarea') })))
+    await page.waitForTimeout(100)
+    expect(await marked()).toBe(true)
+    await side.locator('.composer').evaluate((el) => el.dispatchEvent(new DragEvent('dragleave', { bubbles: true, relatedTarget: document.body })))
+    await expect.poll(marked).toBe(false)
+    await page.close()
+  })
+
   it('gives the focus back to what had it before the palette opened it, and keeps the pane\'s tab', async () => {
     const root = await team.post({ channel: 'drawer-back', text: 'a thread found by the palette' })
     await team.as('claude').reply({ to: root.id, text: 'a quokka in the reply' })
@@ -1329,8 +1480,13 @@ describe('layout: the split, days, pictures and the feed', () => {
     expect(Math.round(box.x)).toBe(Math.round((await page.locator('.stream').boundingBox())!.x + (await width())))
     await page.mouse.move(box.x + box.width / 2, box.y + 200)
     await page.mouse.down()
+    const start = Math.round(await width())
     await page.mouse.move(box.x + box.width / 2 - 120, box.y + 200, { steps: 4 })
+    // Mid-drag the column follows the pointer, and nothing is kept until it is let go.
+    await expect.poll(async () => Math.round(await width())).toBe(start - 120)
+    expect(await page.evaluate(() => localStorage.getItem('parade.split'))).toBeNull()
     await page.mouse.up()
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('parade.split'))).not.toBeNull()
     const dragged = Math.round(await width())
     await expect.poll(async () => Number(await handle.getAttribute('aria-valuenow'))).toBe(dragged)
     expect(await handle.getAttribute('aria-valuemin')).toBe('320')
@@ -1349,8 +1505,70 @@ describe('layout: the split, days, pictures and the feed', () => {
     await handle.dblclick()
     await expect.poll(() => page.evaluate(() => localStorage.getItem('parade.split'))).toBeNull()
     expect(Math.round(await width())).toBeGreaterThan(320)
+    // A drag that comes back to where it began leaves the page's own proportions as they were.
+    const own = Math.round(await width())
+    const again = (await handle.boundingBox())!
+    await page.mouse.move(again.x + again.width / 2, again.y + 200)
+    await page.mouse.down()
+    await page.mouse.move(again.x + again.width / 2 - 80, again.y + 200, { steps: 4 })
+    await expect.poll(async () => Math.round(await width())).toBe(own - 80)
+    await page.mouse.move(again.x + again.width / 2, again.y + 200, { steps: 4 })
+    await page.mouse.up()
+    await expect.poll(async () => Math.round(await width())).toBe(own)
+    expect(await page.evaluate(() => localStorage.getItem('parade.split'))).toBeNull()
+    expect(await page.locator('main').evaluate((el) => el.style.getPropertyValue('--thread'))).toBe('')
     await page.setViewportSize({ width: 390, height: 844 })
     expect(await handle.isVisible()).toBe(false)
+    await page.close()
+  })
+
+  it('moves a canvas card with a plain main button only, keeps it on release, and batches a ctrl-wheel into a zoom about the pointer', async () => {
+    const file = await team.filePut({ name: 'notes.txt', type: 'text/plain', data: Buffer.from('notes').toString('base64') })
+    await team.post({ channel: 'canvas-play', text: 'a file to move', attachments: [file] })
+    const page = await open('/?c=canvas-play')
+    await page.getByRole('tab', { name: 'Canvas' }).first().click()
+    const card = page.locator('.card', { hasText: 'notes.txt' })
+    await card.waitFor()
+    const kept = () => page.evaluate(() => localStorage.getItem('parade.canvas.ccanvas-play'))
+    const at = async () => (await card.boundingBox())!
+    const start = await at()
+    const grip = { x: start.x + start.width / 2, y: start.y + 40 }
+    // A ctrl-click is a Mac's right click, for a menu: the card stays.
+    await page.mouse.move(grip.x, grip.y)
+    await page.keyboard.down('Control')
+    await page.mouse.down()
+    await page.mouse.move(grip.x + 80, grip.y + 40, { steps: 4 })
+    await page.mouse.up()
+    await page.keyboard.up('Control')
+    expect(Math.round((await at()).x)).toBe(Math.round(start.x))
+    // The main button carries it; nothing is kept until it is let go.
+    await page.mouse.move(grip.x, grip.y)
+    await page.mouse.down()
+    await page.mouse.move(grip.x + 80, grip.y + 40, { steps: 4 })
+    // By its middle: a held card is lifted a little larger.
+    const middle = (box: { x: number; width: number }) => box.x + box.width / 2
+    await expect.poll(async () => Math.round(middle(await at()) - middle(start))).toBe(80)
+    expect((await at()).width).toBeGreaterThan(start.width)
+    expect(await kept()).toBeNull()
+    await page.mouse.up()
+    await expect.poll(kept).not.toBeNull()
+    await expect.poll(async () => Math.round((await at()).width)).toBe(Math.round(start.width))
+    // A ctrl-wheel (a pinch on a trackpad) zooms the board about the pointer, and the page keeps its own size.
+    await page.evaluate(() => window.addEventListener('wheel', (event) => { (window as unknown as { zoomed: boolean }).zoomed = !event.defaultPrevented }))
+    const before = await at()
+    const pointer = { x: before.x + 20, y: before.y + 20 }
+    await page.mouse.move(pointer.x, pointer.y)
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -100)
+    await page.keyboard.up('Control')
+    await expect.poll(() => page.locator('[data-zoom] output').textContent()).not.toBe('100%')
+    const after = await at()
+    expect(after.width).toBeGreaterThan(before.width)
+    // Under the pointer is still the same spot on the card.
+    const factor = after.width / before.width
+    expect(Math.abs(after.x - (pointer.x - (pointer.x - before.x) * factor))).toBeLessThan(2)
+    expect(Math.abs(after.y - (pointer.y - (pointer.y - before.y) * factor))).toBeLessThan(2)
+    expect(await page.evaluate(() => (window as unknown as { zoomed: boolean }).zoomed)).toBe(false)
     await page.close()
   })
 
@@ -1405,6 +1623,42 @@ describe('layout: the split, days, pictures and the feed', () => {
     await expect.poll(() => page.locator('.stage .picture img').getAttribute('alt')).toBe('second.png')
     // Nothing in the viewer is loaded from anywhere but parade's own files.
     expect(await page.locator('.thumb img').evaluateAll((all) => all.every((img) => (img as HTMLImageElement).src.startsWith(`${location.origin}/api/files/`)))).toBe(true)
+    await page.close()
+  })
+
+  it('keeps the viewer one size from picture to picture, so its arrows stay under the pointer', async () => {
+    // A wide picture after a 1px one: the viewer used to be as wide as the picture.
+    const maker = await browser.newPage()
+    const wide = await maker.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 900; canvas.height = 200; canvas.getContext('2d')!.fillRect(0, 0, 900, 200); return canvas.toDataURL('image/png').split(',')[1]! })
+    await maker.close()
+    const one = await team.filePut({ name: 'tiny.png', type: 'image/png', data: PNG.toString('base64') })
+    const two = await team.filePut({ name: 'wide.png', type: 'image/png', data: wide })
+    await team.post({ channel: 'pictures-size', text: 'two sizes', attachments: [one, two] })
+    const page = await open('/?c=pictures-size')
+    await page.getByRole('button', { name: 'Open tiny.png', exact: true }).click()
+    await page.getByRole('dialog', { name: 'tiny.png' }).locator('img').waitFor()
+    // Measured once the viewer has finished opening: it grows in.
+    await page.getByRole('dialog').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)))
+    const next = page.getByRole('button', { name: 'Next picture' })
+    const before = (await next.boundingBox())!
+    await next.click()
+    await page.getByRole('dialog', { name: 'wide.png' }).locator('img').evaluate((img) => (img as HTMLImageElement).decode())
+    expect((await next.boundingBox())!).toEqual(before)
+    await page.close()
+  })
+
+  it('keeps the channel\'s tabs still while the feed badge beside them changes its words', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    page.on('pageerror', (error) => problems.push(error.message))
+    await page.route('**/api/feed', (route) => route.abort())
+    // On the board there is no pane: the badge is in the channel's own bar, after its tabs.
+    await page.goto(`${url}/?c=dev&v=board`)
+    await page.getByRole('status').filter({ hasText: 'Connecting…' }).first().waitFor()
+    const tabs = page.getByRole('tablist', { name: 'How to see the channel' })
+    const down = (await tabs.boundingBox())!.x
+    await page.unroute('**/api/feed')
+    await page.locator('.live.on:visible').first().waitFor({ timeout: 20_000 })
+    expect((await tabs.boundingBox())!.x).toBe(down)
     await page.close()
   })
 
@@ -1563,7 +1817,13 @@ describe('threads, activity and agents', () => {
     expect(await page.getByRole('button', { name: 'Threads' }).getAttribute('aria-current')).toBe('true')
 
     // A thread followed from its own header joins the list, the latest reply first.
+    // Before it is known whether you follow it, the button is there, not yet pressable: it doesn't pop in.
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    await page.route('**/api/threads?t=*', async (route) => { await held; await route.continue() })
     await page.goto(`${url}/?c=follow-b&t=${theirs.id}`)
+    await expect.poll(() => page.getByRole('button', { name: 'Follow', exact: true }).isDisabled()).toBe(true)
+    release()
     await page.getByRole('button', { name: 'Follow', exact: true }).click()
     await expect.poll(() => page.getByRole('button', { name: 'Following' }).getAttribute('aria-pressed')).toBe('true')
     await team.as('claude').reply({ to: theirs.id, text: 'and more' })
@@ -1786,6 +2046,23 @@ describe('threads, activity and agents', () => {
     await page.close()
   })
 
+  it('selects the prompt and says so when the clipboard refuses it', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    page.on('pageerror', (error) => problems.push(error.message))
+    await page.addInitScript(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('refused')) })
+    await page.goto(`${url}/?c=dev&v=agents`)
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Board URL').fill('https://board.example/api/board')
+    await dialog.getByLabel('Name').fill('clipless')
+    await dialog.getByRole('button', { name: 'Make the prompt' }).click()
+    await dialog.getByRole('button', { name: 'Copy' }).click()
+    await dialog.getByText(/couldn't be copied here/).waitFor()
+    expect(await dialog.locator('.connect-prompt').evaluate((el) => { const box = el as HTMLTextAreaElement; return box.selectionEnd - box.selectionStart === box.value.length && box.value.length > 0 })).toBe(true)
+    await dialog.getByRole('button', { name: 'Done' }).click()
+    await page.close()
+  })
+
   it('stops a token that was made after the dialog closed: nobody saw its prompt', async () => {
     const tokens = () => (JSON.parse(execFileSync(process.execPath, [join(ROOT, 'node_modules/@openmuster/muster/dist/cli.js'), 'token', 'list', '--json'], { env: { ...process.env, MUSTER_DIR: join(dir, 'board'), MUSTER_CONFIG: join(dir, 'config') } }).toString()) as { tokens: { id: string; revoked: boolean }[] }).tokens
     const page = await open('/?c=dev&v=agents')
@@ -1912,6 +2189,25 @@ describe('keys, touch and a way in', () => {
     await page.close()
   })
 
+  it('forgets a judged name when the connect dialog is closed by Escape, so the next open waits for the field to be left', async () => {
+    const page = await open('/?c=dev&v=agents')
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    const dialog = page.getByRole('dialog')
+    const name = dialog.getByLabel('Name')
+    // Left, a name the board would refuse is judged.
+    await name.fill('has space')
+    await name.press('Tab')
+    await page.getByText(/Lowercase letters, numbers/).waitFor()
+    // Closed from inside the field: the blur on the way out judges nothing for the next open.
+    await name.focus()
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    await name.fill('has space')
+    expect(await page.getByText(/Lowercase letters, numbers/).count()).toBe(0)
+    await page.close()
+  })
+
   it('on a phone, writes a new line with Enter, and the send button sends', async () => {
     const root = await team.post({ channel: 'touch-enter', text: 'a thread typed into on a phone' })
     const page = await open(`/?t=${root.id}`, { width: 390, height: 844 }, true)
@@ -1935,6 +2231,14 @@ describe('keys, touch and a way in', () => {
     await expect.poll(async () => (await team.readThread({ id: root.id })).replies.length).toBe(1)
     await page.getByRole('button', { name: 'Search or jump to' }).click()
     expect(await page.getByRole('combobox', { name: 'Search or jump to' }).evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
+    await page.close()
+  })
+
+  it('keeps a dialog\'s text box at 16px on a touch screen too, so iOS never zooms into one', async () => {
+    const page = await open('/?c=dev', { width: 820, height: 1180 }, true)
+    // A Keystone field, whose `text-base` is parade's 14px.
+    await page.getByRole('button', { name: 'New channel' }).click()
+    expect(await page.getByRole('textbox', { name: 'Name' }).evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
     await page.close()
   })
 })

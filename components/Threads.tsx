@@ -103,7 +103,7 @@ function FollowedRow({ row, members, onOpen }: { row: ThreadRow; members: Member
     <li key={row.thread}>
       <button
         type="button"
-        className="followed grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg p-2.5 text-left hover:bg-raise focus-visible:bg-raise focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50"
+        className="followed grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg p-2.5 text-left hover:bg-raise active:bg-raise active:delay-75 focus-visible:bg-raise focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50"
         data-unread={row.unread > 0 ? '' : undefined}
         onClick={() => onOpen(row.channel, row.thread)}
       >
@@ -141,8 +141,11 @@ export function FollowToggle({ thread, cursor }: { thread: number; cursor: numbe
       over = true
     }
   }, [thread, cursor])
-  if (!state || state.thread !== thread) return null
+  // Drawn before it is known, as "Follow" and not yet pressable: it doesn't pop in beside the thread's title.
+  const known = state !== null && state.thread === thread
+  const following = known && state.following
   const toggle = async () => {
+    if (!known) return
     const follow = !state.following
     turn.current++
     setState({ thread, following: follow })
@@ -154,8 +157,12 @@ export function FollowToggle({ thread, cursor }: { thread: number; cursor: numbe
     }
   }
   return (
-    <Button variant="outline" size="xs" className="text-muted-foreground aria-pressed:text-foreground" aria-pressed={state.following} title={state.following ? 'Leave this thread: it drops out of Threads' : 'Follow this thread: it shows in Threads'} onClick={() => void toggle()}>
-      {state.following ? 'Following' : 'Follow'}
+    <Button variant="outline" size="xs" className="text-muted-foreground aria-pressed:text-foreground" disabled={!known} aria-pressed={known ? following : undefined} title={following ? 'Leave this thread: it drops out of Threads' : 'Follow this thread: it shows in Threads'} onClick={() => void toggle()}>
+      {/* Both words in one cell, as wide as "Following", so the button keeps its width when it is pressed. */}
+      <span className="inline-grid">
+        <span className={cn('[grid-area:1/1]', following && 'invisible')}>Follow</span>
+        <span className={cn('[grid-area:1/1]', !following && 'invisible')}>Following</span>
+      </span>
     </Button>
   )
 }
