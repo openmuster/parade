@@ -1,5 +1,6 @@
 'use client'
 
+import { Marker } from '@keystoneui/react/marker'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Bell, BellOff } from 'lucide-react'
 import { read, write } from '@/lib/client'
@@ -7,8 +8,9 @@ import { channelMarks, firstUnread, hasNews, newer, notifying, titled, toMark, t
 import type { Snapshot } from '@/lib/snapshot'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { toast } from '@/components/ui/toast'
+import { Badge } from '@keystoneui/react/badge'
+import { Button } from '@keystoneui/react/button'
+import { toast } from '@/lib/toast'
 import { whoIsId } from './bits'
 
 /** Whether the person is looking: the tab is shown and has the focus. Nothing is marked read otherwise. */
@@ -212,7 +214,7 @@ function useBell() {
 export function UnreadBell({ on, toggle }: { on: boolean; toggle: () => void }) {
   const label = on ? 'Notifying you of mentions while this tab is hidden' : 'Notify me of mentions while this tab is hidden'
   return (
-    <Button variant="ghost" size="icon" className={cn('rounded-full text-muted-foreground', on && 'text-foreground')} aria-pressed={on} aria-label={label} title={label} onClick={toggle}>
+    <Button variant="ghost" size="icon-sm" className={cn('text-muted-foreground', on && 'text-foreground')} aria-pressed={on} aria-label={label} title={label} onClick={toggle}>
       {on ? <Bell /> : <BellOff />}
     </Button>
   )
@@ -235,8 +237,8 @@ export function UnreadBadge({ unread }: { unread: ChannelUnread | undefined }) {
   // At the end of the channel's line in the rail: how much is new, and a mark when some of it names you.
   return (
     <span className="pointer-events-none ml-auto flex flex-none items-center gap-1" aria-hidden>
-      {unread.mentions > 0 && <span className="unread-mentions min-w-4 rounded-full bg-primary px-1.5 text-center font-sans text-[11px] leading-4 font-semibold tracking-normal text-primary-foreground">@{unread.mentions > 1 ? many(unread.mentions) : ''}</span>}
-      {count > 0 && <span className="unread-count min-w-4 rounded-full bg-line-strong px-1.5 text-center font-sans text-[11px] leading-4 font-semibold tracking-normal text-foreground">{many(count)}</span>}
+      {unread.mentions > 0 && <Badge size="sm" className="unread-mentions tracking-normal">@{unread.mentions > 1 ? many(unread.mentions) : ''}</Badge>}
+      {count > 0 && <Badge variant="secondary" size="sm" className="unread-count tracking-normal text-foreground">{many(count)}</Badge>}
     </span>
   )
 }
@@ -262,10 +264,9 @@ export function UnreadDivider({ show, children }: { show: boolean; children: Rea
   return (
     <>
       {show && (
-        <div className="unread-new mx-2.5 my-1 flex items-center gap-2 text-xs font-medium text-primary" role="separator" aria-label="New">
-          <span className="h-px flex-1 bg-primary/50" />
+        <Marker variant="separator" className="unread-new w-auto px-2.5 py-1 text-xs font-medium text-info before:bg-info/40 after:bg-info/40" role="separator" aria-label="New">
           New
-        </div>
+        </Marker>
       )}
       {children}
     </>

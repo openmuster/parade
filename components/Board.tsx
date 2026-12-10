@@ -1,21 +1,23 @@
 'use client'
 
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { DndContext, DragOverlay, MouseSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core'
 import { ArrowRight, Hand, Link2, Plus, RotateCcw } from 'lucide-react'
 import type { TaskListing } from '@openmuster/muster'
-import type { TransferLists } from '@ui-sdk/core'
-import { canMove, type Column, COLUMN_NAMES, columnOf, COLUMNS, isColumn } from '@/lib/columns'
+import { Button } from '@keystoneui/react/button'
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@keystoneui/react/field'
+import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
+import { Textarea } from '@keystoneui/react/textarea'
+import { dropTo, movable, stepColumn } from '@/lib/board-move'
+import { canMove, type Column, COLUMN_NAMES, columnOf, COLUMNS } from '@/lib/columns'
 import type { Member } from '@/lib/roster'
 import { briefOf, titleOf } from '@/lib/brief'
 import { plain, settled } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Textarea } from '@/components/ui/textarea'
+import { useFlip } from '@/hooks/use-flip'
+import { Chip } from '@/components/parade/chip'
 import { ago, whoIsId } from './bits'
-import { TaskBoardCard, TaskBoardColumn, TaskBoardRoot } from './board/parts'
 import { withWhom } from './Message'
 import { NeedsAnswer } from './Question'
 
@@ -24,12 +26,26 @@ const holdWords = (kind: string): string => kind.replaceAll('_', ' ')
 
 const CAN_ADD: Partial<Record<Column, 'ready' | 'backlog'>> = { backlog: 'backlog', ready: 'ready' }
 
+/** Each column's mark, in Keystone's tones: parked work is quiet, work at hand is blue, stuck is amber, done green. */
+const DOTS: Record<Column, string> = { backlog: 'bg-faint', ready: 'bg-info', doing: 'bg-primary', blocked: 'bg-warning', done: 'bg-success', failed: 'bg-destructive' }
+
+/** The pointer's column when it is over one, else whichever the card overlaps most. */
+const collision: CollisionDetection = (args) => {
+  const hits = pointerWithin(args)
+  return hits.length ? hits : rectIntersection(args)
+}
+
 export type Moved = { id: number; to: Column }
+
+/** A card lifted with the keyboard (Space), and the column it is carried over (the arrows). */
+type Picked = { id: number; at: Column }
 
 /**
  * A channel's tasks as columns, one per state, drawn even with none: an empty column says so, and Backlog and
- * Ready each have their own add. A card moves only where the board lets the person move it;
- * while one moves, the columns it can't go to fade. Card order is the board's, the latest active first.
+ * Ready each have their own add. A card moves only where the board lets the person move it (lib/board-move.ts):
+ * by dragging it with a mouse, or with Space and the arrows. While one moves, the columns it can't go to fade.
+ * A finger scrolls the board and opens a card; it never drags one, so a swipe writes nothing by accident. Card
+ * order is the board's, the latest active first.
  */
 export function Board(props: {
   channel: string
@@ -47,25 +63,95 @@ export function Board(props: {
 }) {
   const { tasks, me, members, moving } = props
   const [adding, setAdding] = useState<'ready' | 'backlog' | null>(null)
-  const byKey = useMemo(() => new Map(tasks.map((task) => [String(task.id), task])), [tasks])
-  const lists = useMemo<TransferLists>(() => {
-    const out = Object.fromEntries(COLUMNS.map((column) => [column, [] as string[]])) as Record<Column, string[]>
+  const [dragging, setDragging] = useState<number | null>(null)
+  const [picked, setPicked] = useState<Picked | null>(null)
+  const [focused, setFocused] = useState<number | null>(null)
+  const board = useRef<HTMLDivElement>(null)
+  const dropFrom = useRef<{ id: string; left: number; top: number } | null>(null)
+  const byId = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks])
+
+  const lists = useMemo(() => {
+    const out = Object.fromEntries(COLUMNS.map((column) => [column, [] as TaskListing[]])) as Record<Column, TaskListing[]>
     for (const task of [...tasks].reverse()) {
-      const column = moving?.id === task.id ? moving.to : columnOf(task)
-      if (column) out[column].push(String(task.id))
+      const column = picked?.id === task.id ? picked.at : moving?.id === task.id ? moving.to : columnOf(task)
+      if (column) out[column].push(task)
     }
     return out
-  }, [tasks, moving])
+  }, [tasks, moving, picked])
+  const order = COLUMNS.flatMap((column) => lists[column].map((task) => task.id))
+  useFlip(board, COLUMNS.map((column) => `${column}:${lists[column].map((task) => task.id).join(',')}`).join('|'), dropFrom)
+
+  // A card carried to another column is drawn there anew: the focus goes with it.
+  useEffect(() => {
+    if (picked) document.querySelector<HTMLElement>(`[data-card="${picked.id}"]`)?.focus({ preventScroll: false })
+  }, [picked])
+
   const called = tasks.filter((task) => task.state === 'canceled').length
   const shown = tasks.length - called
-  const accepts = (key: string, list: string): boolean => {
-    const task = byKey.get(key)
-    return !!task && isColumn(list) && (columnOf(task) === list || canMove(task, list, me))
+  const lifted = dragging ?? picked?.id ?? null
+  const liftedTask = lifted === null ? null : (byId.get(lifted) ?? null)
+  const takes = (column: Column): boolean => !liftedTask || columnOf(liftedTask) === column || canMove(liftedTask, column, me)
+  const locked = (task: TaskListing): boolean => moving?.id === task.id || !movable(task, me)
+  const label = (task: TaskListing): string => `#${task.id} ${titleOf(plain(settled(task.text, task.mentions), (id) => whoIsId(id, members).name))}`
+
+  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 5 } }))
+  const onDragEnd = (event: DragEndEvent) => {
+    const id = Number(event.active.id)
+    setDragging(null)
+    const task = byId.get(id)
+    const to = task ? dropTo(task, event.over ? String(event.over.id) : null, me) : null
+    if (!task || !to) return
+    const rect = event.active.rect.current.translated
+    if (rect) dropFrom.current = { id: String(id), left: rect.left, top: rect.top }
+    props.onMove({ id, to })
   }
-  const locked = (key: string): boolean => {
-    const task = byKey.get(key)
-    return !task || moving?.id === task.id || !COLUMNS.some((to) => canMove(task, to, me))
+
+  /** The keys on a card: Enter opens it; Space lifts and drops it; the arrows carry it, or move the focus. */
+  const keys = (event: KeyboardEvent<HTMLElement>, task: TaskListing) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const at = picked?.id === task.id ? picked.at : columnOf(task)
+    if (!at) return
+    if (event.key === 'Enter' && !picked) {
+      event.preventDefault()
+      return props.onOpen(task.id)
+    }
+    if (event.key === ' ') {
+      event.preventDefault()
+      if (picked?.id === task.id) {
+        setPicked(null)
+        const to = dropTo(task, picked.at, me)
+        if (to) props.onMove({ id: task.id, to })
+      } else if (!locked(task)) setPicked({ id: task.id, at })
+      return
+    }
+    if (event.key === 'Escape' && picked) {
+      event.preventDefault()
+      event.stopPropagation()
+      return setPicked(null)
+    }
+    const across = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
+    const along = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+    if (!across && !along) return
+    event.preventDefault()
+    if (picked?.id === task.id) {
+      if (across) setPicked({ id: task.id, at: stepColumn(task, at, across, me) })
+      return
+    }
+    // Not lifted: the arrows move the focus, along a column or to the one beside it, at the same height.
+    const column = lists[at]
+    const index = column.findIndex((one) => one.id === task.id)
+    let next: TaskListing | undefined
+    if (along) next = column[index + along]
+    else
+      for (let step = COLUMNS.indexOf(at) + across; step >= 0 && step < COLUMNS.length && !next; step += across) {
+        const beside = lists[COLUMNS[step]!]
+        next = beside[Math.min(index, beside.length - 1)]
+      }
+    if (next) document.querySelector<HTMLElement>(`[data-card="${next.id}"]`)?.focus()
   }
+
+  // One card is in the page's tab order: the last one focused, else the first.
+  const tabStop = focused !== null && order.includes(focused) ? focused : (order[0] ?? null)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -76,91 +162,146 @@ export function Board(props: {
           {props.more && ' · the latest 200'}
         </span>
         <span className="flex-1" />
-        <Button size="sm" className="rounded-full" onClick={() => setAdding('ready')}><Plus data-icon="inline-start" /> New task</Button>
+        <Button size="sm" onClick={() => setAdding('ready')}><Plus data-icon="inline-start" /> New task</Button>
       </div>
-      <TaskBoardRoot
-        lists={lists}
-        order={[...COLUMNS]}
-        accepts={accepts}
-        disabled={locked}
-        label={(key) => { const task = byKey.get(key); return task ? `#${task.id} ${titleOf(plain(settled(task.text, task.mentions), (id) => whoIsId(id, members).name))}` : undefined }}
-        listLabel={(list) => (isColumn(list) ? COLUMN_NAMES[list] : list)}
-        onListsChange={(_, details) => {
-          const task = byKey.get(details.key)
-          // Order in a column is the board's, not anyone's to set: a move within one goes back.
-          if (!task || details.from === details.to || !isColumn(details.to)) return details.cancel()
-          props.onMove({ id: task.id, to: details.to })
-        }}
-        onOpen={(key) => props.onOpen(Number(key))}
-        role="group"
-        aria-label={`Tasks in #${props.channel}`}
-        className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto p-2.5"
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collision}
+        onDragStart={(event) => setDragging(Number(event.active.id))}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => setDragging(null)}
+        accessibility={{ screenReaderInstructions: { draggable: 'Press Space to lift a task, the arrow keys to carry it to another column, and Space again to drop it there. Enter opens it.' } }}
       >
-        {(state: { lists: TransferLists; moving: string | null }) =>
-          COLUMNS.map((column) => (
-            <ColumnView key={column} column={column} keys={state.lists[column] ?? []} byKey={byKey} members={members} questions={props.questions} moving={state.moving} accepts={accepts} onAdd={CAN_ADD[column] ? () => setAdding(CAN_ADD[column]!) : undefined} />
-          ))
-        }
-      </TaskBoardRoot>
+        <div ref={board} role="group" aria-label={`Tasks in #${props.channel}`} className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto p-2.5">
+          {COLUMNS.map((column) => (
+            <ColumnView key={column} column={column} count={lists[column].length} fades={lifted !== null && !takes(column)} lifting={lifted !== null} onAdd={CAN_ADD[column] ? () => setAdding(CAN_ADD[column]!) : undefined}>
+              {lists[column].map((task) => (
+                <DraggableCard
+                  key={task.id}
+                  task={task}
+                  label={label(task)}
+                  locked={locked(task)}
+                  asks={props.questions.includes(task.id)}
+                  lifted={picked?.id === task.id}
+                  dragging={dragging === task.id}
+                  tabbable={tabStop === task.id}
+                  onFocus={() => setFocused(task.id)}
+                  onKeyDown={(event) => keys(event, task)}
+                  onOpen={() => props.onOpen(task.id)}
+                >
+                  <CardBody task={task} members={members} asks={props.questions.includes(task.id)} />
+                </DraggableCard>
+              ))}
+            </ColumnView>
+          ))}
+        </div>
+        {typeof document !== 'undefined' &&
+          createPortal(
+            <DragOverlay dropAnimation={null} zIndex={200}>
+              {dragging !== null && byId.get(dragging) && (
+                <div className="task-card w-[244px] rotate-[-2deg] cursor-grabbing rounded-lg border border-line-strong bg-card p-2.5 shadow-xl" data-drag-preview="">
+                  <CardBody task={byId.get(dragging)!} members={members} asks={props.questions.includes(dragging)} />
+                </div>
+              )}
+            </DragOverlay>,
+            document.body,
+          )}
+      </DndContext>
       <NewTask open={adding !== null} backlog={adding === 'backlog'} channel={props.channel} onClose={() => setAdding(null)} onCreate={props.onCreate} />
     </div>
   )
 }
 
-function ColumnView(props: { column: Column; keys: string[]; byKey: Map<string, TaskListing>; members: Member[]; questions: number[]; moving: string | null; accepts: (key: string, list: string) => boolean; onAdd?: () => void }) {
+function ColumnView(props: { column: Column; count: number; fades: boolean; lifting: boolean; onAdd?: () => void; children: React.ReactNode }) {
   const id = useId()
-  const { column, moving } = props
-  const takes = moving !== null && props.accepts(moving, column)
+  const { column } = props
+  const { setNodeRef, isOver } = useDroppable({ id: column })
   return (
-    <section aria-labelledby={id} className={cn('flex min-w-0 flex-[1_0_212px] flex-col rounded-xl border bg-panel transition-opacity duration-150 max-md:flex-[0_0_272px]', moving !== null && !takes && 'opacity-40', takes && 'border-line-strong')} data-column={column}>
+    <section
+      ref={setNodeRef}
+      aria-labelledby={id}
+      className={cn(
+        'flex min-w-0 flex-[1_0_212px] flex-col rounded-xl bg-panel ring-1 ring-border transition-[opacity,box-shadow,background-color] duration-(--duration-base) ease-(--ease-ks-out) max-md:flex-[0_0_272px]',
+        props.fades && 'opacity-40',
+        isOver && !props.fades && 'bg-accent/60 ring-line-strong',
+      )}
+      data-column={column}
+    >
       <header className="flex h-10 flex-none items-center gap-2 pr-1.5 pl-3">
-        <h3 id={id} className="text-sm font-medium">{COLUMN_NAMES[column]}</h3>
-        <span className="font-mono text-xs text-muted-foreground">{props.keys.length}</span>
+        <span className={cn('size-1.5 flex-none rounded-full', DOTS[column])} aria-hidden />
+        <h3 id={id} className="truncate text-sm font-medium">{COLUMN_NAMES[column]}</h3>
+        <span className="text-xs text-muted-foreground tabular-nums">{props.count}</span>
         <span className="flex-1" />
-        {props.onAdd && <Button variant="ghost" size="icon-xs" className="rounded-full text-muted-foreground" aria-label={`New task in ${COLUMN_NAMES[column]}`} onClick={props.onAdd}><Plus /></Button>}
+        {props.onAdd && <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label={`New task in ${COLUMN_NAMES[column]}`} onClick={props.onAdd}><Plus /></Button>}
       </header>
-      <TaskBoardColumn
-        value={column}
-        aria-labelledby={id}
-        className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 empty:after:m-auto empty:after:py-6 empty:after:text-xs empty:after:text-faint empty:after:content-['Nothing_here']"
-      >
-        {props.keys.map((key) => {
-          const task = props.byKey.get(key)
-          return task ? <Card key={key} task={task} members={props.members} asks={props.questions.includes(task.id)} /> : null
-        })}
-      </TaskBoardColumn>
+      <div role="listbox" aria-labelledby={id} className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+        {props.children}
+        {props.count === 0 && (
+          <div className="flex min-h-16 items-center justify-center rounded-lg border border-dashed text-xs text-faint" aria-hidden>
+            {props.lifting && !props.fades ? 'Drop here' : 'Nothing here'}
+          </div>
+        )}
+      </div>
     </section>
   )
 }
 
-function Card({ task, members, asks }: { task: TaskListing; members: Member[]; asks: boolean }) {
+function DraggableCard(props: { task: TaskListing; label: string; locked: boolean; asks: boolean; lifted: boolean; dragging: boolean; tabbable: boolean; onFocus: () => void; onKeyDown: (event: KeyboardEvent<HTMLElement>) => void; onOpen: () => void; children: React.ReactNode }) {
+  const { setNodeRef, listeners } = useDraggable({ id: String(props.task.id), disabled: props.locked })
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      role="option"
+      aria-label={props.label}
+      aria-selected={props.lifted}
+      // A card that can't move still opens, so it isn't disabled: it says so, and drops the grab cursor.
+      aria-description={props.locked ? 'stays in this column' : undefined}
+      tabIndex={props.tabbable ? 0 : -1}
+      data-card={props.task.id}
+      data-flip-id={props.task.id}
+      data-dragging={props.dragging ? '' : undefined}
+      data-locked={props.locked ? '' : undefined}
+      data-question={props.asks ? '' : undefined}
+      className={cn(
+        'task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-lg border bg-card p-2.5 text-left outline-none select-none transition-[border-color,background-color,opacity] duration-(--duration-fast) ease-(--ease-ks-out) hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50 data-locked:cursor-pointer',
+        props.dragging && 'opacity-40',
+        props.asks && 'border-warning/50 hover:border-warning/80',
+        props.lifted && 'border-ring ring-2 ring-ring/40',
+      )}
+      onFocus={props.onFocus}
+      onKeyDown={(event) => props.onKeyDown(event)}
+      onClick={props.onOpen}
+    >
+      {props.children}
+    </div>
+  )
+}
+
+function CardBody({ task, members, asks }: { task: TaskListing; members: Member[]; asks: boolean }) {
   const brief = briefOf(plain(settled(task.text, task.mentions), (id) => whoIsId(id, members).name))
   const with_ = withWhom(task, members)
   const outcome = task.state === 'completed' ? task.result : task.state === 'failed' ? task.reason : task.state === 'blocked' ? task.hold?.reason : null
   return (
-    <TaskBoardCard
-      value={String(task.id)}
-      className={cn('task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-lg border bg-raise p-2.5 text-left outline-none transition-[border-color,background-color] duration-100 hover:border-line-strong focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 data-locked:cursor-pointer', asks && 'border-warn/50 hover:border-warn/80')}
-      data-question={asks ? '' : undefined}
-    >
-      <div className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
-        <span>#{task.id}</span>
+    <>
+      <div className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', asks && 'text-warning-text')}>
+        <span className="font-mono">#{task.id}</span>
         {task.labels.ref && <span className="text-foreground">{task.labels.ref}</span>}
         <span className="flex-1" />
         <time dateTime={task.at} title={new Date(task.at).toLocaleString()}>{ago(task.at)}</time>
       </div>
       {brief.title && <p className="task-title line-clamp-2 text-sm font-medium break-words">{brief.title}</p>}
       {brief.body.length > 0 && <p className="task-body line-clamp-3 text-xs break-words whitespace-pre-line text-muted-foreground">{brief.body.filter((line) => line !== '').join('\n')}</p>}
-      {(with_ || task.hold || task.needs.length > 0 || task.rounds > 0 || outcome) && (
+      {(with_ || task.hold || task.needs.length > 0 || task.rounds > 0 || outcome || asks) && (
         <div className="flex flex-wrap items-center gap-1">
-          {with_ && <Badge variant="chip"><Hand /> <span>{with_}</span></Badge>}
-          {asks ? <NeedsAnswer /> : task.hold && task.hold.kind !== 'backlog' && <Badge variant="chip" data-state="blocked"><span>{task.hold.kind === 'needs_input' ? 'on hold' : holdWords(task.hold.kind)}</span></Badge>}
-          {task.state === 'waiting' && task.needs.length > 0 && <Badge variant="chip"><Link2 /> <span>waits on {task.needs.map((need) => `#${need}`).join(' ')}</span></Badge>}
-          {task.rounds > 0 && <Badge variant="chip"><RotateCcw /> <span>round {task.rounds + 1}</span></Badge>}
+          {with_ && <Chip><Hand /> <span>{with_}</span></Chip>}
+          {asks ? <NeedsAnswer /> : task.hold && task.hold.kind !== 'backlog' && <Chip data-state="blocked"><span>{task.hold.kind === 'needs_input' ? 'on hold' : holdWords(task.hold.kind)}</span></Chip>}
+          {task.state === 'waiting' && task.needs.length > 0 && <Chip><Link2 /> <span>waits on {task.needs.map((need) => `#${need}`).join(' ')}</span></Chip>}
+          {task.rounds > 0 && <Chip><RotateCcw /> <span>round {task.rounds + 1}</span></Chip>}
           {outcome && <span className={cn('w-full truncate text-xs', asks ? 'text-foreground' : 'text-muted-foreground')} title={outcome}><ArrowRight className="mr-1 inline size-3" />{outcome}</span>}
         </div>
       )}
-    </TaskBoardCard>
+    </>
   )
 }
 
@@ -179,12 +320,12 @@ function NewTask(props: { open: boolean; backlog: boolean; channel: string; onCl
     }
   }
   return (
-    <Dialog open={props.open} onOpenChange={(open) => { if (!open) props.onClose() }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>New task in #{props.channel}</DialogTitle>
-          <DialogDescription>A thread with a state. Ready work is anyone's to claim; parked work waits in the backlog until you ready it.</DialogDescription>
-        </DialogHeader>
+    <Modal open={props.open} onOpenChange={(open) => { if (!open) props.onClose() }}>
+      <ModalContent className="sm:max-w-md" initialFocus={() => document.getElementById(id)}>
+        <ModalHeader>
+          <ModalTitle>New task in #{props.channel}</ModalTitle>
+          <ModalDescription>A thread with a state. Ready work is anyone&apos;s to claim; parked work waits in the backlog until you ready it.</ModalDescription>
+        </ModalHeader>
         <form onSubmit={(event) => { event.preventDefault(); void make(props.backlog) }}>
           <FieldGroup>
             <Field>
@@ -195,18 +336,17 @@ function NewTask(props: { open: boolean; backlog: boolean; channel: string; onCl
                 onChange={(event) => setText(event.target.value)}
                 onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void make(props.backlog) } }}
                 placeholder="Fix the login redirect"
-                className="min-h-24 text-field md:text-sm"
-                autoFocus
+                className="min-h-24"
               />
               <FieldDescription>Naming an agent with @ brings it in at once, as it does in a thread, even when the task is parked.</FieldDescription>
             </Field>
           </FieldGroup>
         </form>
-        <DialogFooter>
+        <ModalFooter>
           <Button variant={props.backlog ? 'default' : 'outline'} disabled={!text.trim() || busy} onClick={() => void make(true)}>Park in backlog</Button>
           <Button variant={props.backlog ? 'outline' : 'default'} disabled={!text.trim() || busy} onClick={() => void make(false)}>Add to Ready</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
   )
 }

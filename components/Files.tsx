@@ -8,8 +8,8 @@ import { looksLikePicture } from '@/lib/files'
 import type { Member } from '@/lib/roster'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { buttonVariants } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { buttonVariants } from '@keystoneui/react/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { ago, fileUrl, size, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
 import { ListState, useBoardRead } from './Threads'
@@ -30,7 +30,7 @@ export function Files({ channel, cursor, members, onOpen }: { channel: string; c
       ) : value.files.length === 0 ? (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle className="text-base font-semibold">No files here yet</EmptyTitle>
+            <EmptyTitle>No files here yet</EmptyTitle>
             <EmptyDescription>Files attached in #{channel}, in a thread or a reply, show up here.</EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -58,7 +58,7 @@ export function Files({ channel, cursor, members, onOpen }: { channel: string; c
                       {size(entry.file.size)} · <b className="font-medium text-foreground">{nameOf(entry.by)}</b> · <time dateTime={entry.at} title={new Date(entry.at).toLocaleString()}>{ago(entry.at)}</time> · in {topic ? `“${topic}”` : `thread ${entry.thread}`}
                     </span>
                   </button>
-                  <a className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'rounded-full text-muted-foreground')} href={url} download={entry.file.name} aria-label={`Download ${entry.file.name}`}><Download /></a>
+                  <a className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-muted-foreground')} href={url} download={entry.file.name} aria-label={`Download ${entry.file.name}`}><Download /></a>
                 </li>
               )
             })}

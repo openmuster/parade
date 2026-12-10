@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { feedNext, feedNotice, feedStart, noticeIn } from '@/lib/connection'
-import { cn } from '@/lib/utils'
 
 export type Notice = ReturnType<typeof feedNotice>
 
@@ -39,7 +38,7 @@ export function Connection({ live, notice }: { live: boolean; notice: Notice }) 
   return (
     <>
       {!notice && <span className="max-md:sr-only">{live ? 'live' : 'connecting'}</span>}
-      <span role="status" className={cn('empty:-ml-1.5', notice && 'rounded-full bg-warn/10 px-2 py-px font-medium text-warn')}>
+      <span role="status" className="empty:sr-only">
         {notice === 'reconnecting' ? 'Reconnecting…' : notice === 'connecting' ? 'Connecting…' : ''}
       </span>
     </>

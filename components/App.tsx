@@ -15,11 +15,12 @@ import { answering, asReply, initial, MAX_PAGES, pagesOf, reduce, sendKey, sendR
 import { toBoard } from '@/lib/text'
 import { channelTree, railOrder } from '@/lib/channel-tree'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Spinner } from '@/components/ui/spinner'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { toast, Toaster } from '@/components/ui/toast'
+import { Button } from '@keystoneui/react/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
+import { Spinner } from '@keystoneui/react/spinner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@keystoneui/react/tabs'
+import { toast, Toaster } from '@/lib/toast'
+import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarProvider } from '@/components/kit/sidebar'
 import { Face } from './bits'
 import { PendingList, ThreadDrawer } from './Drawer'
 import { Board, type Moved } from './Board'
@@ -38,6 +39,7 @@ import { Agents, prefillMention } from './Agents'
 import { ListBar, Threads } from './Threads'
 import { Files } from './Files'
 import { ViewLinks } from './ViewLinks'
+import { AgentsAtHand } from './AgentsAtHand'
 import { UnreadBell, UnreadCount, UnreadDivider, useUnread } from './Unread'
 import { Channels } from './Channels'
 import { useWorking } from './Working'
@@ -83,7 +85,7 @@ const tradeKey = (): Promise<void> =>
 /** Why a read is refused that trying again won't change: the key, the address, or where the request came from. */
 const UNFIXABLE = new Set(['key', 'host', 'origin'])
 
-const panel = 'panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[22px] border bg-card'
+const panel = 'panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel'
 
 /** Whether the page is a phone's: one pane at a time, the drawer over the channel. Tailwind's `md`, as in app/globals.css. */
 function useNarrow(): boolean {
@@ -487,7 +489,7 @@ export function App() {
         <Empty>
           {state.blocked ? (
             <EmptyHeader>
-              <EmptyTitle className="text-base font-semibold">{state.blocked.reason === 'key' ? 'This parade needs its key' : 'parade can\'t read the board'}</EmptyTitle>
+              <EmptyTitle>{state.blocked.reason === 'key' ? 'This parade needs its key' : 'parade can\'t read the board'}</EmptyTitle>
               <EmptyDescription>{state.blocked.message}{UNFIXABLE.has(state.blocked.reason) ? '' : ' Trying again…'}</EmptyDescription>
             </EmptyHeader>
           ) : (
@@ -526,35 +528,42 @@ export function App() {
 
   return (
     <main className={cn(shell, 'relative', columns)} style={splitStyle(split)} data-tab={wide ? 'chat' : tab}>
-      <nav className="flex min-h-0 flex-col gap-2 rounded-[22px] border bg-card p-2 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-1.5 max-md:rounded-[18px] max-md:px-2.5 max-md:py-1.5" aria-label="Channels and who is here">
-        <span className="flex h-9 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={24} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
-        <div className="max-md:order-2"><ViewLinks current={listing} counts={{ activity: forMe.value?.unread ?? 0 }} asking={forMe.value?.questions.length ?? 0} onGo={(list) => go({ channel, thread: null, board: false, list })} /></div>
-        <div className="flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto [scrollbar-width:none] max-md:order-3 max-md:w-full max-md:flex-none max-md:flex-row max-md:items-center max-md:overflow-x-auto max-md:overflow-y-hidden">
-          <div className="flex h-7 flex-none items-center justify-between pr-0.5 pl-2 max-md:hidden">
-            <span className="text-xs font-medium text-muted-foreground">Channels</span>
-            <NewChannel onCreate={createChannel} className="size-6 rounded-md" />
-          </div>
-          <Channels paths={railChannels} current={listing ? null : channel} unread={unread.channel} onOpen={(path) => go({ channel: path, thread: null, board, files: filing })} />
-          <NewChannel onCreate={createChannel} className="md:hidden" />
-        </div>
-        {!wide && (
-          <Tabs value={tab} onValueChange={(next) => next && showTab(next as Tab)} className="order-4 w-full md:hidden">
-            <TabsList variant="pill" className="w-full" aria-label="Pane">
-              {(['chat', 'preview', 'canvas'] as const).map((name) => (
-                <TabsTrigger key={name} value={name}>{name[0]!.toUpperCase() + name.slice(1)}</TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        )}
-        {/* On a phone the faces stay on one line and scroll sideways, as the channels do: however many agents, the page keeps its width. */}
-        <div className="flex flex-none flex-wrap items-center gap-2 border-t px-1 pt-2 max-md:order-2 max-md:min-w-0 max-md:flex-initial max-md:flex-nowrap max-md:overflow-x-auto max-md:border-t-0 max-md:p-[3px] max-md:[scrollbar-width:none]">
-          <UnreadBell {...unread.bell} />
-          {snapshot.members.filter((member) => member.kind !== 'person').map((member) => (
-            <Face key={member.id} person={member} busy={busy(member.id)} title={`${member.name}${busy(member.id) ? ' is working' : ''}`} />
-          ))}
-          <Face person={snapshot.me} title={`You: ${snapshot.me.name}`} />
-        </div>
-      </nav>
+      {/* The rail: Keystone's sidebar, in its column of the page. On a phone it lies along the top, one row that wraps. */}
+      <SidebarProvider className="contents">
+        <nav className="flex min-h-0 min-w-0" aria-label="Channels and who is here">
+          <Sidebar collapsible="none" className="w-full rounded-xl border max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-1.5 max-md:px-2.5 max-md:py-1.5">
+            <SidebarHeader className="max-md:contents">
+              <span className="flex h-8 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={22} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
+              {/* Who you can call on, first: the agents, each with whether it is at work, and a way to all of them. */}
+              <AgentsAtHand agents={snapshot.members.filter((member) => member.kind !== 'person')} busy={busy} current={listing === 'agents'} onOpen={() => go({ channel, thread: null, board: false, list: 'agents' })} />
+            </SidebarHeader>
+            <SidebarContent className="max-md:contents">
+              <SidebarGroup className="py-0 max-md:order-2 max-md:contents">
+                <ViewLinks current={listing} counts={{ activity: forMe.value?.unread ?? 0 }} asking={forMe.value?.questions.length ?? 0} onGo={(list) => go({ channel, thread: null, board: false, list })} />
+              </SidebarGroup>
+              <SidebarGroup className="[scrollbar-width:none] max-md:order-3 max-md:flex max-md:w-full max-md:flex-row max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:p-0">
+                <SidebarGroupLabel className="max-md:hidden">Channels</SidebarGroupLabel>
+                <NewChannel onCreate={createChannel} className="absolute top-3.5 right-3 size-5 rounded-md max-md:hidden" />
+                <Channels paths={railChannels} current={listing ? null : channel} unread={unread.channel} onOpen={(path) => go({ channel: path, thread: null, board, files: filing })} />
+                <NewChannel onCreate={createChannel} className="md:hidden" />
+              </SidebarGroup>
+            </SidebarContent>
+            {!wide && (
+              <Tabs value={tab} onValueChange={(next) => next && showTab(next as Tab)} className="order-4 w-full md:hidden">
+                <TabsList className="w-full" aria-label="Pane">
+                  {(['chat', 'preview', 'canvas'] as const).map((name) => (
+                    <TabsTrigger key={name} value={name}>{name[0]!.toUpperCase() + name.slice(1)}</TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            )}
+            <SidebarFooter className="flex-row flex-wrap items-center gap-2 border-t max-md:order-2 max-md:flex-nowrap max-md:border-t-0 max-md:p-0">
+              <UnreadBell {...unread.bell} />
+              <Face person={snapshot.me} title={`You: ${snapshot.me.name}`} />
+            </SidebarFooter>
+          </Sidebar>
+        </nav>
+      </SidebarProvider>
 
       {listing && (
         <section className={cn(panel, 'stream')} aria-label={LIST_NAMES[listing]}>
@@ -582,13 +591,13 @@ export function App() {
       <section className={cn(panel, 'stream', listing && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>
         <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
           <div className="min-w-0 flex-1">
-            <span className="inline-flex max-w-full items-center rounded-full border bg-raise px-3.5 py-1.5 text-sm font-medium whitespace-nowrap">
+            <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">
               <span className="mr-1 font-normal text-muted-foreground">#</span>
               <span className="truncate">{where}</span>
             </span>
           </div>
           <Tabs value={view && showsBoard(view) ? 'board' : filing ? 'files' : 'threads'} onValueChange={(next) => go({ channel, thread: null, board: next === 'board', files: next === 'files' })}>
-            <TabsList variant="pill" aria-label="How to see the channel">
+            <TabsList aria-label="How to see the channel">
               <TabsTrigger value="threads">Threads</TabsTrigger>
               <TabsTrigger value="board">Board</TabsTrigger>
               <TabsTrigger value="files">Files</TabsTrigger>
@@ -617,7 +626,7 @@ export function App() {
               {snapshot.threads.length === 0 ? (
                 <Empty>
                   <EmptyHeader>
-                    <EmptyTitle className="text-base font-semibold">Nothing here yet</EmptyTitle>
+                    <EmptyTitle>Nothing here yet</EmptyTitle>
                     <EmptyDescription>Say something below.{firstAgent ? ` Type @ to bring ${firstAgent.name} in.` : ''}</EmptyDescription>
                   </EmptyHeader>
                 </Empty>
@@ -677,8 +686,8 @@ export function App() {
         <section className={cn(panel, 'pane')} aria-label="Preview and canvas">
           <Tabs value={paneTab} onValueChange={(next) => next && setTab(next as Tab)} className="min-h-0 flex-1 gap-0">
             <PaneBar tab={paneTab} live={state.live} notice={notice} shown={showing} onReload={() => setReload((count) => count + 1)}>
-              {open && <Button variant="outline" size="xs" className="rounded-full text-muted-foreground max-md:hidden" onClick={() => showTab('chat')}><MessageSquare data-icon="inline-start" /> Back to the thread</Button>}
-              <Button variant="outline" size="xs" className="rounded-full text-muted-foreground" onClick={() => void share()}><Share2 data-icon="inline-start" /> Share</Button>
+              {open && <Button variant="outline" size="xs" className="text-muted-foreground max-md:hidden" onClick={() => showTab('chat')}><MessageSquare data-icon="inline-start" /> Back to the thread</Button>}
+              <Button variant="outline" size="xs" className="text-muted-foreground" onClick={() => void share()}><Share2 data-icon="inline-start" /> Share</Button>
             </PaneBar>
             <TabsContent value="preview" className="flex min-h-0 flex-col">
               <Preview

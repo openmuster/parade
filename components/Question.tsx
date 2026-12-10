@@ -4,15 +4,15 @@ import { MessageCircleQuestionMark } from 'lucide-react'
 import type { Task } from '@openmuster/muster'
 import type { Member } from '@/lib/roster'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
 import { Face, whoIsId } from './bits'
+import { Chip } from '@/components/parade/chip'
 
 /** Says a task asks you something, wherever it shows: on a card, under a message, in a list. */
 export function NeedsAnswer({ className }: { className?: string }) {
   return (
-    <Badge variant="chip" className={cn('needs-answer border-warn/50 bg-warn/10 font-medium text-warn', className)}>
+    <Chip variant="warning" className={cn('needs-answer font-medium', className)}>
       <MessageCircleQuestionMark /> <span>Needs your answer</span>
-    </Badge>
+    </Chip>
   )
 }
 

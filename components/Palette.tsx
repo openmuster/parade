@@ -10,9 +10,9 @@ import type { Member } from '@/lib/roster'
 import { jumps, keepRecent, latestOnly, narrowed, parseSearch, readRecent, recentKey, snippet, type Found, type Jump } from '@/lib/search'
 import { plain, settled } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { Spinner } from '@/components/ui/spinner'
-import { toast } from '@/components/ui/toast'
+import { Modal, ModalContent, ModalDescription, ModalTitle } from '@keystoneui/react/modal'
+import { Spinner } from '@keystoneui/react/spinner'
+import { toast } from '@/lib/toast'
 import { Face, whoIs, whoIsId } from './bits'
 
 /** Where a choice leads: a channel, or a thread, at one of its replies when `reply` is set. */
@@ -94,9 +94,13 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
     if (open) document.getElementById(`${list}-${active}`)?.scrollIntoView({ block: 'nearest' })
   }, [open, list, active])
 
+  // A choice that opens a box of its own (the date) waits until the palette has closed and given the focus back,
+  // then opens: two dialogs at once fight over the focus, and the one leaving would win.
+  const after = useRef<(() => void) | null>(null)
   const choose = async (choice: Choice | undefined) => {
     if (!choice) return
     props.onOpenChange(false)
+    if (choice.jump?.kind === 'view' && choice.jump.list === 'date') return void (after.current = () => props.onList('date'))
     if (choice.message) return props.onGo(toMessage(choice.message))
     if (choice.jump?.kind === 'channel') return props.onGo({ channel: choice.jump.path, thread: null, reply: null })
     if (choice.jump?.kind === 'view') return props.onList(choice.jump.list as List | 'files' | 'date')
@@ -115,9 +119,9 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
   const nameOf = (id: string) => whoIsId(id, members).name
   const empty = typed.trim() !== '' && !searching && choices.length === 0
   return (
-    <Dialog open={open} onOpenChange={props.onOpenChange}>
-      <DialogContent showCloseButton={false} className="palette top-[12%] max-h-[70dvh] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-xl">
-        <DialogTitle className="sr-only">Search or jump to</DialogTitle>
+    <Modal open={open} onOpenChange={props.onOpenChange} onOpenChangeComplete={(now) => { if (!now) { after.current?.(); after.current = null } }}>
+      <ModalContent showCloseButton={false} className="palette top-[12%] max-h-[70dvh] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-xl">
+        <ModalTitle className="sr-only">Search or jump to</ModalTitle>
         <label className="flex items-center gap-2.5 border-b px-3.5 py-3">
           {searching ? <Spinner className="size-4 text-muted-foreground" /> : <Search className="size-4 text-muted-foreground" aria-hidden />}
           <input
@@ -195,7 +199,7 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
             </li>
           ))}
         </ul>
-        <DialogDescription className="border-t px-3.5 py-2 text-xs">
+        <ModalDescription className="border-t px-3.5 py-2 text-xs">
           {empty
             ? query.words.length === 0
               ? 'Add a word to search for: operators narrow a search, they don\'t make one.'
@@ -203,8 +207,8 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
             : found?.ignored.length
               ? `Not used: ${found.ignored.join(' ')}. Narrow with from: in: has:file is:thread.`
               : <>Narrow with <code>from:</code> <code>in:</code> <code>has:file</code> <code>is:thread</code>. ↑↓ to move, Enter to open, Esc to close.</>}
-        </DialogDescription>
-      </DialogContent>
-    </Dialog>
+        </ModalDescription>
+      </ModalContent>
+    </Modal>
   )
 }

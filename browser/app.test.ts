@@ -106,7 +106,9 @@ describe('the page', () => {
     const root = await team.as('claude').post({ channel: 'dev', text: 'landed live <img src=x onerror="document.title=\'pwned\'"> <b>bold</b>\n```html\n<img src=x onerror="document.title=\'pwned\'">\n```\n' })
     await page.getByText('landed live').waitFor()
     // Fenced code is coloured once its language loads: wait for that, then look again.
-    await page.locator('.msg [data-slot=code-block-code] span[style]').first().waitFor()
+    await page.locator('.msg [data-slot=code-block-content] span[style]').first().waitFor()
+    // The block's own code isn't drawn as inline code: no box of its own inside the block.
+    expect(await page.locator('.msg [data-slot=code-block-content] > code').first().evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px')
     expect(await page.locator('.body img, .body b').count()).toBe(0)
     expect(await page.title()).toMatch(/^(\(\d+\) |\* )?parade$/)
     // Copying the code doesn't open the thread its row stands for.
@@ -200,6 +202,8 @@ describe('the page', () => {
     // The roster's agent: parade runs it.
     expect(await list.getByRole('listitem', { name: 'Claude', exact: true }).locator('.face-from').textContent()).toBe('Claude: parade runs it')
     await picked.getByRole('button', { name: "Set picked's maker" }).click()
+    // Keystone's menu opens in a portal a frame after the click: wait for it before reading what it lists.
+    await page.getByRole('menuitem').first().waitFor()
     expect(await page.getByRole('menuitem').allTextContents()).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'None'])
     await page.getByRole('menuitem', { name: 'Gemini' }).click()
     await expect.poll(async () => (await makers()).get('picked')).toMatchObject({ value: 'gemini', confirmedBy: me })

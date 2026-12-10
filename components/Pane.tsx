@@ -6,10 +6,11 @@ import type { Message } from '@openmuster/muster'
 import { looksLikePicture } from '@/lib/files'
 import { previewFor, type Page, type Shown } from '@/lib/preview'
 import { cn } from '@/lib/utils'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Input } from '@/components/ui/input'
-import { TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Badge, BadgeDot } from '@keystoneui/react/badge'
+import { Button, buttonVariants } from '@keystoneui/react/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@keystoneui/react/empty'
+import { Input } from '@keystoneui/react/input'
+import { TabsList, TabsTrigger } from '@keystoneui/react/tabs'
 import { fileUrl } from './bits'
 import { Connection, type Notice } from './Connection'
 
@@ -37,7 +38,7 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
           <Empty>
             <EmptyHeader>
               <EmptyMedia className="text-muted-foreground"><AppWindow size={28} strokeWidth={1.5} /></EmptyMedia>
-              <EmptyTitle className="text-base font-semibold">Nothing to show yet</EmptyTitle>
+              <EmptyTitle>Nothing to show yet</EmptyTitle>
               <EmptyDescription>The latest picture in a thread shows here, or whatever its preview points at.</EmptyDescription>
             </EmptyHeader>
             <div className="max-w-[34ch] rounded-lg border border-dashed border-line-strong p-3 text-left text-sm leading-[1.7] text-muted-foreground">
@@ -58,7 +59,7 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            className="h-[34px] rounded-full bg-raise px-3 font-mono text-field placeholder:font-sans placeholder:text-faint md:text-sm"
+            className="font-mono placeholder:font-sans"
           />
         </form>
       )}
@@ -200,16 +201,16 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
         {items.length === 0 && (
           <Empty className="absolute inset-0">
             <EmptyHeader>
-              <EmptyTitle className="text-base font-semibold">An empty board</EmptyTitle>
+              <EmptyTitle>An empty board</EmptyTitle>
               <EmptyDescription>Pictures, files and previews from the thread land here. Drag them where they make sense.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         )}
         <div data-zoom className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-full border bg-raise p-[3px]">
-          <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom out" onClick={() => zoomBy(0.85)}><Minus /></Button>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Zoom out" onClick={() => zoomBy(0.85)}><Minus /></Button>
           <output className="min-w-11 text-center font-mono text-xs text-muted-foreground">{Math.round(view.zoom * 100)}%</output>
-          <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Zoom in" onClick={() => zoomBy(1.18)}><Plus /></Button>
-          <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Put everything back" onClick={() => { setPlaces({}); save(storage, {}); setView({ x: 24, y: 24, zoom: 1 }) }}><Scan /></Button>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Zoom in" onClick={() => zoomBy(1.18)}><Plus /></Button>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Put everything back" onClick={() => { setPlaces({}); save(storage, {}); setView({ x: 24, y: 24, zoom: 1 }) }}><Scan /></Button>
         </div>
       </div>
     </div>
@@ -218,11 +219,12 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
 
 /** Whether the board is reached: a dot and a word, green when the feed is open. The words, and saying it is down, are Connection's. */
 export function Live({ live, notice, className }: { live: boolean; notice: Notice; className?: string }) {
+  // One badge, its dot inside: green while the feed is up, amber once it has been down a while, quiet between.
   return (
-    <span className={cn('live inline-flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground', live && 'on text-foreground', className)}>
-      <span className={cn('size-[7px] rounded-full bg-warn', live && 'bg-live shadow-[0_0_0_3px_rgb(74_222_128/0.15)]')} />
+    <Badge variant={notice ? 'warning' : live ? 'success' : 'outline'} className={cn('live', live && 'on', className)}>
+      <BadgeDot />
       <Connection live={live} notice={notice} />
-    </span>
+    </Badge>
   )
 }
 
@@ -232,14 +234,14 @@ export function PaneBar(props: { tab: 'preview' | 'canvas'; live: boolean; notic
   const href = props.shown.kind === 'url' ? props.shown.url : props.shown.kind === 'picture' ? fileUrl(props.shown.message, props.shown.file.id) : null
   return (
     <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
-      <TabsList variant="pill" className="max-md:hidden" aria-label="Beside the thread">
+      <TabsList className="max-md:hidden" aria-label="Beside the thread">
         <TabsTrigger value="preview">Preview</TabsTrigger>
         <TabsTrigger value="canvas">Canvas</TabsTrigger>
       </TabsList>
       <Live live={props.live} notice={props.notice} />
       <span className="flex-1" />
-      {props.tab === 'preview' && props.shown.kind === 'url' && <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
-      {props.tab === 'preview' && href && <a className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'rounded-full text-muted-foreground')} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
+      {props.tab === 'preview' && props.shown.kind === 'url' && <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
+      {props.tab === 'preview' && href && <a className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-muted-foreground')} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
       {props.children}
     </div>
   )

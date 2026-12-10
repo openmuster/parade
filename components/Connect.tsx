@@ -4,11 +4,12 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Copy, Plug } from 'lucide-react'
 import type { Connected, ConnectSetup } from '@/lib/connect'
 import { read, Refused, write } from '@/lib/client'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@keystoneui/react/button'
+import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@keystoneui/react/field'
+import { Input } from '@keystoneui/react/input'
+import { NativeSelect, NativeSelectOption } from '@keystoneui/react/native-select'
+import { Textarea } from '@keystoneui/react/textarea'
 
 const PROFILE = /^[a-z0-9][a-z0-9_.-]{0,63}$/
 
@@ -107,19 +108,19 @@ export function Connect(props: { channels: string[]; here: string | null }) {
 
   return (
     <>
-      <Button variant="outline" size="xs" className="connect-agent rounded-full text-muted-foreground" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="xs" className="connect-agent text-muted-foreground" onClick={() => setOpen(true)}>
         <Plug data-icon="inline-start" /> Connect an agent
       </Button>
-      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{made ? `Paste this into ${made.profile}` : 'Connect an agent'}</DialogTitle>
-            <DialogDescription>
+      <Modal open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+        <ModalContent className="sm:max-w-lg" initialFocus={() => document.getElementById(ids.name) ?? document.getElementById(ids.prompt)}>
+          <ModalHeader>
+            <ModalTitle>{made ? `Paste this into ${made.profile}` : 'Connect an agent'}</ModalTitle>
+            <ModalDescription>
               {made
                 ? `It checks in, says hello in #${made.channel}, and answers when it's mentioned or replied to.`
                 : 'For an agent session parade doesn\'t start: one in another repository, a teammate\'s, or one in the cloud.'}
-            </DialogDescription>
-          </DialogHeader>
+            </ModalDescription>
+          </ModalHeader>
 
           {made ? (
             <FieldGroup>
@@ -139,11 +140,11 @@ export function Connect(props: { channels: string[]; here: string | null }) {
               <FieldGroup>
                 <Field>
                   <FieldLabel htmlFor={ids.channel}>Channel</FieldLabel>
-                  <select id={ids.channel} value={where} onChange={(event) => setChannel(event.target.value)} className="h-9 rounded-md border bg-transparent px-2.5 text-sm">
-                    {props.channels.map((path) => <option key={path} value={path}>#{path}</option>)}
-                  </select>
+                  <NativeSelect id={ids.channel} value={where} onChange={(event) => setChannel(event.target.value)} className="w-full">
+                    {props.channels.map((path) => <NativeSelectOption key={path} value={path}>#{path}</NativeSelectOption>)}
+                  </NativeSelect>
                 </Field>
-                <Field data-invalid={badName || taken}>
+                <Field>
                   <FieldLabel htmlFor={ids.name}>Name</FieldLabel>
                   <Input id={ids.name} value={name} onChange={(event) => setName(event.target.value)} placeholder="helper" autoComplete="off" spellCheck={false} aria-invalid={badName || taken} autoFocus />
                   {badName ? <FieldError>Lowercase letters, numbers, &quot;.&quot;, &quot;_&quot; and &quot;-&quot;, starting with a letter or number.</FieldError>
@@ -165,7 +166,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
             </form>
           )}
 
-          <DialogFooter>
+          <ModalFooter>
             {made ? (
               <>
                 {!revoked && <Button variant="outline" disabled={busy} onClick={() => void revoke()}>Revoke</Button>}
@@ -175,9 +176,9 @@ export function Connect(props: { channels: string[]; here: string | null }) {
             ) : (
               <Button disabled={!ready} onClick={() => void make()}>Make the prompt</Button>
             )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </>
   )
 }

@@ -12,20 +12,20 @@ import type { Member } from '@/lib/roster'
 import { fromBoard, toBoard } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { picturesOf } from '@/lib/viewer'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { Attachment, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@/components/ui/attachment'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Message as MessageShape, MessageAvatar, MessageContent, MessageHeader } from '@/components/ui/message'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Textarea } from '@/components/ui/textarea'
-import { toast } from '@/components/ui/toast'
-import { Toggle } from '@/components/ui/toggle'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@keystoneui/react/alert-dialog'
+import { Attachment, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@keystoneui/react/attachment'
+import { Button } from '@keystoneui/react/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@keystoneui/react/dropdown-menu'
+import { Message as MessageShape, MessageAvatar, MessageContent, MessageHeader } from '@keystoneui/react/message'
+import { Bubble, BubbleContent, BubbleReactions } from '@keystoneui/react/bubble'
+import { Popover, PopoverContent, PopoverTrigger } from '@keystoneui/react/popover'
+import { Textarea } from '@keystoneui/react/textarea'
+import { toast } from '@/lib/toast'
 import { ago, Face, fileUrl, OFFERED, REACTIONS, size, whoIs, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
 import { NeedsAnswer } from './Question'
 import { Text } from './Text'
+import { Chip, AgentTag, ChipToggle } from '@/components/parade/chip'
 
 export type Show = (message: number, file: Message['attachments'][number]) => void
 
@@ -45,7 +45,7 @@ export function withWhom(task: Pick<Task, 'claim' | 'for'>, members: Member[]): 
 
 function State({ task, members }: { task: Task; members: Member[] }) {
   const with_ = withWhom(task, members)
-  return <Badge variant="chip" className="chip state" data-state={task.state}>{task.state}{with_ ? ` · ${with_}` : ''}</Badge>
+  return <Chip className="chip state" data-state={task.state}>{task.state}{with_ ? ` · ${with_}` : ''}</Chip>
 }
 
 function Reactions({ message, me, members, react }: { message: Message; me: string; members: Member[]; react?: (emoji: string, remove: boolean) => void }) {
@@ -56,9 +56,9 @@ function Reactions({ message, me, members, react }: { message: Message; me: stri
       const label = `${REACTIONS[name] ?? `:${name}:`} ${ids.length}`
       const who = ids.map((id) => whoIsId(id, members).name).join(', ')
       return react ? (
-        <Toggle key={name} size="chip" variant="chip" pressed={mine} onPressedChange={() => react(name, mine)} title={who} className="chip">{label}</Toggle>
+        <ChipToggle key={name} pressed={mine} onPressedChange={() => react(name, mine)} title={who} className="chip h-6 border-0 px-1.5">{label}</ChipToggle>
       ) : (
-        <Badge key={name} variant="chip" className="chip" title={who}>{label}</Badge>
+        <span key={name} className="chip px-1 text-xs" title={who}>{label}</span>
       )
     })
 }
@@ -68,12 +68,12 @@ function ReactPicker({ message, me, react }: { message: Message; me: string; rea
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label="React" className={cn('-my-1.5 ml-auto self-center rounded-full', hover)} />}>
+      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label="React" className={cn('-my-1.5 self-center', hover)} />}>
         <SmilePlus />
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-auto flex-row gap-0.5 rounded-full p-0.5" aria-label="React">
         {OFFERED.map((name) => (
-          <Button key={name} variant="ghost" size="icon-sm" className="rounded-full text-[15px]" aria-label={name} onClick={() => { setOpen(false); react(name, (message.reactions[name] ?? []).includes(me)) }}>{REACTIONS[name]}</Button>
+          <Button key={name} variant="ghost" size="icon-sm" className="text-[15px]" aria-label={name} onClick={() => { setOpen(false); react(name, (message.reactions[name] ?? []).includes(me)) }}>{REACTIONS[name]}</Button>
         ))}
       </PopoverContent>
     </Popover>
@@ -99,15 +99,15 @@ function MessageMenu({ message, mine, onEdit, onDelete, onUnread }: { message: M
   const [after, setAfter] = useState<'trigger' | 'none'>('trigger')
   return (
     <DropdownMenu onOpenChange={(open: boolean) => { if (open) setAfter('trigger') }}>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Message actions" className={cn('-my-1.5 self-center rounded-full', hover)} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Message actions" className={cn('-my-1.5 self-center', hover)} />}>
         <Ellipsis />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48" finalFocus={after}>
+      <DropdownMenuContent align="end" className="w-48" finalFocus={after === 'trigger'}>
         <DropdownMenuGroup>
-          {onUnread && <DropdownMenuItem value="unread" onSelect={onUnread}><EyeOff /> Mark unread<DropdownMenuShortcut>{onMac() ? '⌥-click' : 'Alt-click'}</DropdownMenuShortcut></DropdownMenuItem>}
-          <DropdownMenuItem value="link" onSelect={() => void copyLink(message)}><Link /> Copy link</DropdownMenuItem>
-          {mine && <DropdownMenuItem value="edit" onSelect={() => { setAfter('none'); onEdit() }}><Pencil /> Edit</DropdownMenuItem>}
-          {mine && <DropdownMenuItem value="delete" variant="destructive" onSelect={onDelete}><Trash2 /> Delete…</DropdownMenuItem>}
+          {onUnread && <DropdownMenuItem onClick={onUnread}><EyeOff /> Mark unread<DropdownMenuShortcut>{onMac() ? '⌥-click' : 'Alt-click'}</DropdownMenuShortcut></DropdownMenuItem>}
+          <DropdownMenuItem onClick={() => void copyLink(message)}><Link /> Copy link</DropdownMenuItem>
+          {mine && <DropdownMenuItem onClick={() => { setAfter('none'); onEdit() }}><Pencil /> Edit</DropdownMenuItem>}
+          {mine && <DropdownMenuItem variant="destructive" onClick={onDelete}><Trash2 /> Delete…</DropdownMenuItem>}
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -223,15 +223,17 @@ export function MessageView(props: {
   const reacted = Object.values(message.reactions).some((ids) => ids.length > 0)
   const cards = drawsCards(message.by, me, members.flatMap((member) => (member.kind === 'agent' && member.profile ? [member.profile] : [])))
   const brief = splitTitle(message.text)
+  // Your own words sit on the right, as in any chat; everyone else's, people and agents, on the left.
+  const align = byPerson(message.by, me) ? 'end' : 'start'
   const body = (
     <>
       <MessageAvatar className="self-start bg-transparent">
         <Face person={person} />
       </MessageAvatar>
       <MessageContent className="gap-1">
-        <MessageHeader className="by flex-wrap items-baseline gap-x-1.5 px-0" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>
-          <b className="text-base font-semibold text-(--name,var(--foreground))">{person.name}</b>
-          {person.kind === 'agent' && <Badge variant="agent" className="agent-badge self-center">Agent</Badge>}
+        <MessageHeader className="by items-baseline gap-x-1.5 px-1 group-data-[align=end]/message:flex-row-reverse" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>
+          <b className="text-sm font-semibold text-(--name,var(--foreground))">{person.name}</b>
+          {person.kind === 'agent' && <AgentTag className="agent-badge self-center" />}
           {person.via && <span>via {person.via}</span>}
           <time dateTime={message.at} title={new Date(message.at).toLocaleString()}>{ago(message.at)}</time>
           {message.editedAt && <span>edited</span>}
@@ -240,18 +242,31 @@ export function MessageView(props: {
         </MessageHeader>
         {mine && editing ? (
           <Editing message={message} members={members} change={change!} done={() => setEditing(false)} />
-        ) : task && message.re === null && !message.deleted ? (
-          // A task's first message: its title as the title, and the body's lines under it, as written.
-          <div className="body prose-message text-base">
-            {brief.title && <span className={cn('task-title block font-semibold text-foreground', row && 'line-clamp-2 break-words')}><Text text={brief.title} mentions={message.mentions} members={members} /></span>}
-            {brief.rest && <span className={cn('task-body block', brief.title && 'mt-1', row ? 'line-clamp-4 text-muted-foreground' : 'text-foreground')}><Text text={brief.rest} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} /></span>}
-          </div>
         ) : (
-          <div className={cn('body prose-message text-base', row && 'line-clamp-5')}>{message.deleted ? <span className="text-faint italic">deleted</span> : <Text text={message.text} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} />}</div>
+          <Bubble align={align} variant={align === 'end' ? 'outline' : 'muted'} className={cn(row ? 'max-w-[88%]' : 'max-w-[92%]', message.deleted && 'opacity-70')}>
+            <BubbleContent className={cn('body prose-message', row && !task && 'line-clamp-5')}>
+              {message.deleted ? (
+                <span className="italic opacity-70">deleted</span>
+              ) : task && message.re === null ? (
+                // A task's first message: its title as the title, and the body's lines under it, as written.
+                <>
+                  {brief.title && <span className={cn('task-title block font-semibold', row && 'line-clamp-2 break-words')}><Text text={brief.title} mentions={message.mentions} members={members} /></span>}
+                  {brief.rest && <span className={cn('task-body block', brief.title && 'mt-1', row && 'line-clamp-4 opacity-80')}><Text text={brief.rest} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} /></span>}
+                </>
+              ) : (
+                <Text text={message.text} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} />
+              )}
+            </BubbleContent>
+            {reacted && (
+              <BubbleReactions align={align === 'end' ? 'start' : 'end'} className="ring-panel">
+                <Reactions message={message} me={me} members={members} react={props.react} />
+              </BubbleReactions>
+            )}
+          </Bubble>
         )}
         {mine && <Deleting message={message} task={task} open={deleting} setOpen={setDeleting} change={change!} />}
         {message.attachments.length > 0 && (
-          <AttachmentGroup className="mt-1 flex-wrap items-start overflow-visible">
+          <AttachmentGroup className={cn('mt-1 flex-wrap items-start overflow-visible', reacted && 'mt-3', align === 'end' && 'justify-end')}>
             {message.attachments.map((file) =>
               looksLikePicture(file.type) ? (
                 <Attachment key={file.id} orientation="vertical" className="thumb w-[132px] max-md:w-[108px]" title={file.name}>
@@ -274,24 +289,23 @@ export function MessageView(props: {
             )}
           </AttachmentGroup>
         )}
-        {(task || message.labels.ref || message.labels.project || message.labels.preview || (row && row.replies > 0) || reacted) && (
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            {message.labels.ref && <Badge variant="chip" className="chip state">{message.labels.ref}{message.labels.state ? ` · ${message.labels.state}` : ''}</Badge>}
-            {message.labels.project && <Badge variant="chip" className="chip"><span>{message.labels.project}</span></Badge>}
+        {(task || message.labels.ref || message.labels.project || message.labels.preview || (row && row.replies > 0)) && (
+          <div className={cn('flex flex-wrap items-center gap-1.5', reacted ? 'mt-3' : 'mt-0.5', align === 'end' && 'justify-end')}>
+            {message.labels.ref && <Chip className="chip state">{message.labels.ref}{message.labels.state ? ` · ${message.labels.state}` : ''}</Chip>}
+            {message.labels.project && <Chip className="chip"><span>{message.labels.project}</span></Chip>}
             {task && (row?.asks ?? props.asks) ? <NeedsAnswer /> : task && <State task={task} members={members} />}
-            {message.labels.preview && <Badge variant="chip" className="chip"><AppWindow /> <span>preview</span></Badge>}
+            {message.labels.preview && <Chip className="chip"><AppWindow /> <span>preview</span></Chip>}
             {row && row.replies > 0 && (
-              <Badge variant="chip" className="chip"><MessageSquare /> <span>{row.replies} {row.replies === 1 ? 'reply' : 'replies'}{row.last ? ` · ${whoIs(row.last.by, members).name} ${ago(row.last.at)}` : ''}</span></Badge>
+              <Chip className="chip"><MessageSquare /> <span>{row.replies} {row.replies === 1 ? 'reply' : 'replies'}{row.last ? ` · ${whoIs(row.last.by, members).name} ${ago(row.last.at)}` : ''}</span></Chip>
             )}
-            <Reactions message={message} me={me} members={members} react={props.react} />
           </div>
         )}
       </MessageContent>
     </>
   )
-  const shape = 'msg gap-3 rounded-lg p-2.5 animate-rise'
+  const shape = 'msg gap-2.5 rounded-lg px-2.5 py-2 animate-rise'
   // A message jumped to is marked for a moment. The mark is motion, so it is left out for a reader who asked for less.
-  const litMark = 'motion-safe:data-lit:bg-raise motion-safe:data-lit:ring-1 motion-safe:data-lit:ring-line-strong'
+  const litMark = 'motion-safe:data-lit:bg-raise motion-safe:data-lit:ring-1 motion-safe:data-lit:ring-inset motion-safe:data-lit:ring-line-strong'
   // ⌥-click (Alt elsewhere) marks it unread from here, as in Slack; not on a link, a button or a box, which are their own.
   const altUnread = (event: React.MouseEvent): boolean => {
     if (!event.altKey || !props.unread || message.deleted || (event.target as Element).closest('a, button, input, textarea, [role=button]:not(.row)')) return false
@@ -304,7 +318,7 @@ export function MessageView(props: {
   if (row)
     return (
       <>
-        <MessageShape role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-raise', 'aria-[current=true]:bg-raise aria-[current=true]:ring-1 aria-[current=true]:ring-primary/50', litMark, 'motion-safe:data-lit:duration-700')} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) row.open() }}>
+        <MessageShape align={align} role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-muted/40', 'aria-[current=true]:bg-muted/50 aria-[current=true]:ring-1 aria-[current=true]:ring-inset aria-[current=true]:ring-primary/40', litMark, 'motion-safe:data-lit:duration-700')} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) row.open() }}>
           {body}
         </MessageShape>
         {viewer}
@@ -314,6 +328,7 @@ export function MessageView(props: {
     <>
       <MessageShape
         ref={self}
+        align={align}
         id={message.re === null ? undefined : `m${message.id}`}
         role="article"
         data-lit={lit ? '' : undefined}

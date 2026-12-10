@@ -7,10 +7,10 @@ import type { Member } from '@/lib/roster'
 import { titleOf } from '@/lib/brief'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { ago, Face, whoIsId } from './bits'
 import { ListState, useBoardRead } from './Threads'
+import { AgentTag } from '@/components/parade/chip'
 
 export type ForMe = { cursor: number; items: ActivityItem[]; unread: number; questions: Question[] }
 
@@ -37,7 +37,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
         ) : value.items.length === 0 && (value.questions ?? []).length === 0 ? (
           <Empty>
             <EmptyHeader>
-              <EmptyTitle className="text-base font-semibold">Nothing for you yet</EmptyTitle>
+              <EmptyTitle>Nothing for you yet</EmptyTitle>
               <EmptyDescription>When someone names you, or answers in a thread you follow, it shows here, whatever the channel.</EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -100,7 +100,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                         </span>
                       )}
                     </span>
-                    <span className="flex items-center gap-1.5 text-sm"><b className={cn('font-semibold', !item.unread && 'font-medium')}>{who.name}</b>{who.kind === 'agent' && <Badge variant="agent">Agent</Badge>}</span>
+                    <span className="flex items-center gap-1.5 text-sm"><b className={cn('font-semibold', !item.unread && 'font-medium')}>{who.name}</b>{who.kind === 'agent' && <AgentTag />}</span>
                     {/* The board's words, drawn as text: nothing a message says is markup. */}
                     <span className={cn('line-clamp-2 text-base', item.unread ? 'text-foreground' : 'text-muted-foreground')}>{plain(item.text, nameOf)}</span>
                   </button>

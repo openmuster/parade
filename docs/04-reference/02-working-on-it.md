@@ -56,24 +56,31 @@ lib/brief.ts       a task's title and the rest          lib/tint.ts   an actor's
 lib/maker.ts       an agent's maker, and so its face    lib/glyphs.ts  each maker's glyph (public/glyphs/) and colours
 lib/channel-tree.ts  channels grouped by their names    components/Channels.tsx  the rail's channels
 app/, components/  the page                         scripts/      dev, seed
-components/ui/     shadcn components on ui-sdk      components/board/  the board's columns and cards, as a ui-sdk primitive
+components/parade/  parade's own looks on Keystone   components/kit/  parts copied from Keystone's docs (sidebar, mentions)
+lib/board-move.ts  where a card may be dropped      hooks/use-flip.ts  a moved card glides into place
 docs/              these pages                      apps/docs/    the site that renders them
 ```
 
 ## The page
 
-The page is [shadcn/ui](https://ui.shadcn.com) on the [ui-sdk](https://github.com/vercel-labs/ui) base
-(`components.json`), in Tailwind CSS 4. Add a component with `pnpm dlx shadcn@latest add <name>`. Colours
-are named once, in `app/globals.css`: shadcn's tokens hold parade's dark palette, and parade's own surfaces
-are Tailwind colours beside them (`bg-raise`, `text-warn`). parade's own looks are variants in the
-components they belong to (`Badge` and `Toggle` `chip`, `TabsList` `pill`), not classes laid over them.
-Messages and the agent at work are `Message`, files `Attachment`, faces `Avatar`, an agent's steps `Trace`,
-and fenced code `CodeBlock`, coloured by shiki. ui-sdk is in beta, and `createTransfer`, which moves the
-board's cards, is marked experimental.
+The page is [Keystone UI](https://keystoneui.io) (`@keystoneui/react`, from npm, one import path per
+component: `@keystoneui/react/button`), on Base UI, in Tailwind CSS 4. Tailwind reads Keystone's classes from
+its source (`@source` in `app/globals.css`). Colours are Keystone's default dark tokens, named once in
+`app/globals.css`, with parade's own surfaces mapped onto them (`bg-panel`, `bg-raise`, `text-warn`), and the
+page uses Keystone's compact density (`--ks-control-*`) and 14px text. parade's own looks are small parts in
+`components/parade/` (`Chip`, `AgentTag`, `ChipToggle`) over Keystone's `Badge` and `Toggle`.
 
-Still drawn by hand: the `@` list in the composer (a listbox under the text box, which keeps the box's own
-focus), the thread's scroller (registry's `message-scroller` would bring another package for one behaviour
-the page already has), and the canvas, whose pan and zoom are its own pointer code.
+The rail is the shadcn sidebar as Keystone ships it (`components/kit/sidebar.tsx`, from its admin-01 block),
+with the agents first. Messages are Keystone's `Message` with their text in a `Bubble` (yours on the right),
+day and "New" lines its separator `Marker`, files `Attachment`, faces `Avatar`, an agent at work a `Trace` as
+the subagent-01 block draws a run, and fenced code `CodeBlock`, coloured by shiki's JavaScript engine. The
+composer's `@` list is Keystone's `Combobox`, opened at the `@` as its "Mentions" example does
+(`components/kit/mention.tsx`). The board is dnd-kit (`@dnd-kit/core`): a card drags with a mouse, moves with
+Space and the arrows, and a finger only scrolls; where it may go is `lib/board-move.ts`.
+
+Still drawn by hand: the thread's scroller (Keystone's `MessageScroller` would replace behaviour the page
+already has and tests: jumping to a message, keeping the place while older messages load), and the canvas,
+whose pan and zoom are its own pointer code.
 
 ## These docs
 

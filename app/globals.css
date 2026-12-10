@@ -1,64 +1,94 @@
-@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "@keystoneui/react/base.css";
+
+/* Keystone UI comes from npm, as source: Tailwind reads its classes from there. */
+@source "../node_modules/@keystoneui/react/src/**/*.{ts,tsx}";
 
 @custom-variant dark (&:is(.dark *));
 
-/* parade: dark only, on muster's inspector colours. Every colour is named once, here, as a shadcn token or
-   one of parade's own surfaces, and the components read them as Tailwind colours (bg-raise, text-warn).
-   Geist Sans for the interface and what people wrote; Geist Mono only where text is technical. */
+/* parade: dark only, on Keystone UI's default theme. Every colour is named once, here: Keystone's tokens, and
+   parade's own surfaces laid on them (bg-raise, text-warn), so the components read both as Tailwind colours. */
 :root {
   color-scheme: dark;
 
-  --background: #000;
-  --foreground: #ededed;
-  --card: #0b0b0c;
-  --card-foreground: #ededed;
-  --popover: #131314;
-  --popover-foreground: #ededed;
-  --primary: #3b82f6;
-  --primary-foreground: #fff;
-  --secondary: #131314;
-  --secondary-foreground: #ededed;
-  --muted: #131314;
-  --muted-foreground: #8f8f94;
-  --accent: #1a1a1c;
-  --accent-foreground: #ededed;
+  --background: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.21 0.006 285.885);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.21 0.006 285.885);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.92 0.004 286.32);
+  --primary-foreground: oklch(0.21 0.006 285.885);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-hover: color-mix(in oklch, var(--secondary) 97%, white);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.274 0.006 286.033);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --accent: oklch(0.274 0.006 286.033);
+  --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: #232326;
-  --input: #323236;
-  --ring: #8f8f94;
-  --radius: 0.75rem;
+  --destructive-foreground: oklch(0.258 0.092 26.042);
+  --border: oklch(1 0 0 / 10%);
+  --border-muted: oklch(1 0 0 / 5%);
+  --popup-ring: oklch(1 0 0 / 3%);
+  --input: oklch(1 0 0 / 10%);
+  --input-bg: oklch(1 0 0 / 3%);
+  --ring: oklch(0.92 0.004 286.32);
+  --skeleton-shimmer: oklch(1 0 0 / 0.1);
+  --radius: 0.625rem;
+  --success: oklch(0.723 0.19 149.579);
+  --success-foreground: oklch(0.266 0.065 152.934);
+  --warning: oklch(0.828 0.189 84.429);
+  --warning-foreground: oklch(0.279 0.077 45.635);
+  --info: oklch(0.707 0.165 254.624);
+  --info-foreground: oklch(0.282 0.091 267.935);
+  --success-text: oklch(0.723 0.19 149.579);
+  --warning-text: oklch(0.828 0.189 84.429);
+  --sidebar: var(--panel);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --chart-1: oklch(0.65 0.16 258);
+  --chart-2: oklch(0.74 0.14 150);
+  --chart-3: oklch(0.66 0.18 25);
+  --chart-4: oklch(0.75 0.16 338);
+  --chart-5: oklch(0.83 0.15 100);
 
-  --panel: #0b0b0c;
-  --raise: #131314;
-  --hover: #1a1a1c;
-  --line-strong: #323236;
-  --faint: #5c5c61;
-  --warn: #e5a13a;
-  --live: #4ade80;
-  --person: #f4f4f5;
-  --link: #8ab4ff;
+  /* parade's surfaces, on Keystone's: a panel sits on the page, a raised thing on a panel. */
+  --panel: color-mix(in oklch, var(--background) 96%, white);
+  --raise: var(--muted);
+  --hover: var(--accent);
+  --line-strong: oklch(1 0 0 / 16%);
+  --faint: oklch(0.552 0.016 285.938);
+  --warn: var(--warning-text);
+  --live: var(--success-text);
+  --person: oklch(0.967 0.001 286.375);
+  --link: var(--info);
+
+  /* Keystone's compact density: every control a step down the ladder (xs 24, sm 28, default 32, lg 40). */
+  --ks-control-xs: calc(var(--spacing) * 6);
+  --ks-control-sm: calc(var(--spacing) * 7);
+  --ks-control-md: calc(var(--spacing) * 8);
+  --ks-control-lg: calc(var(--spacing) * 10);
 
   --rail: 232px;
   --tap: 40px;
   --avatar: 30px;
-  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease: var(--ease-ks-out);
 }
 
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-heading: var(--font-sans);
-
-  /* parade's scale, smaller than Tailwind's: 14px reads as body text here. A phone input stays at 16px. */
-  --text-xs: 12px;
-  --text-xs--line-height: 1.4;
-  --text-sm: 13px;
-  --text-sm--line-height: 1.45;
-  --text-base: 14px;
+  /* parade reads at 14px: what people wrote, and the page around it. */
+  --text-base: 0.875rem;
   --text-base--line-height: 1.5;
+  /* A phone's text box stays at 16px, or iOS zooms the page into it. */
   --text-field: 16px;
 
   --color-background: var(--background);
@@ -70,15 +100,41 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
+  --color-border-muted: var(--border-muted);
+  --color-popup-ring: var(--popup-ring);
   --color-input: var(--input);
+  --color-input-bg: var(--input-bg);
   --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-success-text: var(--success-text);
+  --color-warning-text: var(--warning-text);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 
   --color-panel: var(--panel);
   --color-raise: var(--raise);
@@ -90,15 +146,6 @@
   --color-person: var(--person);
   --color-link: var(--link);
 
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
-
-  --ease-out-quint: var(--ease);
   --animate-rise: rise 220ms var(--ease);
   --animate-pulse-ring: pulse-ring 1.6s var(--ease) infinite;
   --animate-blink: blink 1s steps(2) infinite;
@@ -118,17 +165,19 @@
 @layer base {
   * { @apply border-border outline-ring/50; }
   html, body { height: 100%; }
-  body { @apply overflow-hidden bg-background font-sans text-base text-foreground antialiased; }
-  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  ::selection { background: rgb(59 130 246 / 0.35); }
-  * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  body { @apply overflow-hidden bg-background font-sans text-sm text-foreground antialiased; }
+  /* A text box on a touch screen stays at 16px, or iOS zooms the page into it when it takes the focus. */
+  @media (pointer: coarse) {
+    input, textarea, select { font-size: var(--text-field); }
+  }
+  ::selection { background: color-mix(in oklch, var(--info) 35%, transparent); }
 }
 
 @layer components {
   /* What a message says is text, laid out as written. Its code, links and mentions are drawn by Text.tsx. */
   .prose-message { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .prose-message code:not([data-slot]) { font: 13px/1.4 var(--font-mono); background: var(--raise); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; }
-  .prose-message a { color: var(--link); text-decoration: underline; text-decoration-color: rgb(138 180 255 / 0.35); text-underline-offset: 3px; }
+  .prose-message :not(pre) > code:not([data-slot]) { font: 13px/1.4 var(--font-mono); background: var(--raise); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; }
+  .prose-message a { color: var(--link); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--link) 35%, transparent); text-underline-offset: 3px; }
 
   /* The canvas's dotted ground. */
   .dots { background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 22px 22px; }
@@ -136,11 +185,6 @@
   /* An agent's draft, with a caret that blinks while it is being written. */
   .typing::after { content: ''; display: inline-block; width: 7px; height: 1em; margin-left: 2px; vertical-align: -2px; background: var(--muted-foreground); animation: var(--animate-blink); }
 
-  /* A card that is being moved: where it would land, while a copy follows the pointer. */
-  [data-slot='task-board-card'][data-dragging] { opacity: 0.35; outline: 1.5px dashed var(--line-strong); outline-offset: -1.5px; }
-  [data-slot='task-board-card'][data-drag-preview] { box-shadow: 0 16px 40px rgb(0 0 0 / 0.6); border-color: var(--line-strong); rotate: 1.5deg; }
-  /* Picked up with the keyboard: Space lifts it, and it shows lifted until it drops. */
-  [data-slot='task-board-card'][aria-selected='true']:not([data-dragging]) { outline: 2px solid var(--primary); outline-offset: -2px; }
 }
 
 /* A narrow desktop or a tablet: the channels' names still fit, in a narrower rail. */
@@ -159,6 +203,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
   .typing::after, [data-busy]::after { animation: none !important; }
 }

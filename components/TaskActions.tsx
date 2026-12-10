@@ -4,9 +4,9 @@ import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { Task } from '@openmuster/muster'
 import { canMove, type Column, COLUMN_NAMES, columnOf, COLUMNS } from '@/lib/columns'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@keystoneui/react/alert-dialog'
+import { Button } from '@keystoneui/react/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@keystoneui/react/dropdown-menu'
 
 const OPEN = new Set<Task['state']>(['waiting', 'ready', 'claimed', 'blocked'])
 
@@ -23,7 +23,7 @@ export function TaskActions({ task, me, onMove, onCancel }: { task: Task; me: st
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="rounded-full" />}>
+        <DropdownMenuTrigger render={<Button variant="outline" size="xs" />}>
           {column ? COLUMN_NAMES[column] : 'Called off'} <ChevronDown data-icon="inline-end" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
@@ -31,14 +31,14 @@ export function TaskActions({ task, me, onMove, onCancel }: { task: Task; me: st
             <DropdownMenuGroup>
               <DropdownMenuLabel>Move to</DropdownMenuLabel>
               {moves.map((to) => (
-                <DropdownMenuItem key={to} value={to} onSelect={() => onMove(to)}>{COLUMN_NAMES[to]}</DropdownMenuItem>
+                <DropdownMenuItem key={to} onClick={() => onMove(to)}>{COLUMN_NAMES[to]}</DropdownMenuItem>
               ))}
             </DropdownMenuGroup>
           )}
           {moves.length > 0 && cancelable && <DropdownMenuSeparator />}
           {cancelable && (
             <DropdownMenuGroup>
-              <DropdownMenuItem value="cancel" variant="destructive" onSelect={() => setAsking(true)}>Call off…</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onClick={() => setAsking(true)}>Call off…</DropdownMenuItem>
             </DropdownMenuGroup>
           )}
         </DropdownMenuContent>

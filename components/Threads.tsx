@@ -6,10 +6,10 @@ import type { ThreadRow } from '@/lib/follow'
 import type { Member } from '@/lib/roster'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Spinner } from '@/components/ui/spinner'
-import { toast } from '@/components/ui/toast'
+import { Button } from '@keystoneui/react/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
+import { Spinner } from '@keystoneui/react/spinner'
+import { toast } from '@/lib/toast'
 import { ago, Face, whoIsId } from './bits'
 import type { Notice } from './Connection'
 import { Live } from './Pane'
@@ -45,7 +45,7 @@ export function ListBar({ title, live, notice }: { title: string; live: boolean;
   return (
     <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
       <span className="min-w-0 flex-1">
-        <span className="inline-flex max-w-full items-center rounded-full border bg-raise px-3.5 py-1.5 text-sm font-medium whitespace-nowrap">{title}</span>
+        <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">{title}</span>
       </span>
       <Live live={live} notice={notice} />
     </div>
@@ -57,7 +57,7 @@ export function ListState({ problem }: { problem: string | null }) {
   return (
     <Empty>
       <EmptyHeader>
-        {problem ? <EmptyTitle className="text-base font-semibold">This list can't be read</EmptyTitle> : <Spinner className="text-muted-foreground" />}
+        {problem ? <EmptyTitle>This list can't be read</EmptyTitle> : <Spinner className="text-muted-foreground" />}
         <EmptyDescription>{problem ?? 'reading the board…'}</EmptyDescription>
       </EmptyHeader>
     </Empty>
@@ -78,7 +78,7 @@ export function Threads({ cursor, members, onOpen }: { cursor: number; members: 
         ) : value.threads.length === 0 ? (
           <Empty>
             <EmptyHeader>
-              <EmptyTitle className="text-base font-semibold">No threads to follow yet</EmptyTitle>
+              <EmptyTitle>No threads to follow yet</EmptyTitle>
               <EmptyDescription>Threads you start, reply in, are named in, or follow gather here once someone answers.</EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -148,7 +148,7 @@ export function FollowToggle({ thread, cursor }: { thread: number; cursor: numbe
     }
   }
   return (
-    <Button variant="outline" size="xs" className="rounded-full text-muted-foreground aria-pressed:text-foreground" aria-pressed={state.following} title={state.following ? 'Leave this thread: it drops out of Threads' : 'Follow this thread: it shows in Threads'} onClick={() => void toggle()}>
+    <Button variant="outline" size="xs" className="text-muted-foreground aria-pressed:text-foreground" aria-pressed={state.following} title={state.following ? 'Leave this thread: it drops out of Threads' : 'Follow this thread: it shows in Threads'} onClick={() => void toggle()}>
       {state.following ? 'Following' : 'Follow'}
     </Button>
   )
