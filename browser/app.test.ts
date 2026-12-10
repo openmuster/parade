@@ -1482,6 +1482,37 @@ describe('threads, activity and agents', () => {
     await page.close()
   })
 
+  it('narrows a channel to the threads of the agents picked in the rail, keeps the pick, and shows every thread again', async () => {
+    await team.post({ channel: 'picked', text: 'a person alone here' })
+    await team.as('claude').post({ channel: 'picked', text: 'claude started this' })
+    const asked = await team.post({ channel: 'picked', text: 'asked out loud' })
+    await team.as('claude').reply({ to: asked.id, text: 'and claude answered' })
+    const page = await open('/?c=picked')
+    const rows = () => page.locator('.msg.row').allTextContents()
+    await expect.poll(rows).toHaveLength(3)
+
+    // A face picks its agent: only threads it started or last answered stay.
+    const face = page.getByRole('list', { name: 'Agents' }).getByRole('button', { name: /^Filter by Claude/ })
+    await face.click()
+    expect(await face.getAttribute('aria-pressed')).toBe('true')
+    await expect.poll(rows).toEqual([expect.stringContaining('claude started this'), expect.stringContaining('asked out loud')])
+
+    // The pick is kept in this browser, and the card says who is picked.
+    await page.reload()
+    await page.locator('.live.on:visible').first().waitFor()
+    await expect.poll(rows).toHaveLength(2)
+    const card = page.getByRole('button', { name: /pick agents to filter by/ })
+    expect(await card.getAttribute('aria-label')).toMatch(/^Claude/)
+
+    // From the card's menu, every thread again.
+    await card.click()
+    await page.getByRole('menuitem', { name: 'Clear filter' }).click()
+    await expect.poll(rows).toHaveLength(3)
+    expect(await face.getAttribute('aria-pressed')).toBe('false')
+    expect(await page.evaluate(() => localStorage.getItem('parade.agents'))).toBe('[]')
+    await page.close()
+  })
+
   it('lists an agent parade doesn\'t start as an agent, and names it by its whole ID from the @ list', async () => {
     // What an agent joined with `mu connect` writes as: a profile of the owner's that the roster doesn't have.
     const job = await team.taskCreate({ channel: 'connected-here', text: 'Look at the logs' })

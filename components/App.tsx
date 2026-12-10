@@ -39,6 +39,8 @@ import { ListBar, Threads } from '@/components/Threads'
 import { Files } from '@/components/Files'
 import { ViewLinks } from '@/components/ViewLinks'
 import { AgentsAtHand } from '@/components/AgentsAtHand'
+import { usePickedAgents } from '@/hooks/use-picked-agents'
+import { pickedLabel, withAgents } from '@/lib/agent-filter'
 import { UnreadBell, UnreadCount } from '@/components/Unread'
 import { Channels } from '@/components/Channels'
 import { KeySheet } from '@/components/Keys'
@@ -233,6 +235,8 @@ export function App() {
   const working = useWorking(open?.message.id ?? null)
   const channel = snapshot?.channel ?? view?.channel ?? null
   const members = snapshot?.members ?? []
+  const agents = useMemo(() => members.filter((member) => member.kind !== 'person'), [members])
+  const pick = usePickedAgents(agents)
   const me = snapshot?.me.id ?? ''
   // What is drawn follows the snapshot on screen, not the address: until the next view's read lands, the
   // last one stays as it was, rather than drawing a board's read as a thread list or the other way round.
@@ -497,7 +501,8 @@ export function App() {
   }
 
   // What is listed, in the order it is drawn, and where its days begin: a channel's threads, oldest first.
-  const rows = [...snapshot.threads].sort((a, b) => a.message.id - b.message.id)
+  // Narrowed to the agents picked in the rail, if any.
+  const rows = [...snapshot.threads].filter((thread) => withAgents(thread, pick.asFilter)).sort((a, b) => a.message.id - b.message.id)
   const days = dayStarts(rows.map((thread) => thread.message))
   const last = open ? [open.message, ...open.replies].filter((message) => !message.deleted).at(-1) : undefined
   const paneTab = tab === 'canvas' ? 'canvas' : 'preview'
@@ -527,7 +532,7 @@ export function App() {
             <SidebarHeader className="max-md:contents">
               <span className="flex h-8 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={22} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
               {/* Who you can call on, first: the agents, each with whether it is at work, and a way to all of them. */}
-              <AgentsAtHand agents={snapshot.members.filter((member) => member.kind !== 'person')} busy={busy} current={listing === 'agents'} onOpen={() => go({ channel, thread: null, board: false, list: 'agents' })} />
+              <AgentsAtHand agents={agents} picked={pick.picked} busy={busy} onToggle={pick.toggle} onClear={pick.clear} onOpenList={() => go({ channel, thread: null, board: false, list: 'agents' })} />
             </SidebarHeader>
             <SidebarContent className="max-md:contents">
               <SidebarGroup className="py-0 max-md:order-2 max-md:contents">
@@ -617,6 +622,14 @@ export function App() {
                     <EmptyTitle>Nothing here yet</EmptyTitle>
                     <EmptyDescription>Say something below.{firstAgent ? ` Type @ to bring ${firstAgent.name} in.` : ''}</EmptyDescription>
                   </EmptyHeader>
+                </Empty>
+              ) : rows.length === 0 ? (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>No threads with {pickedLabel(pick.picked, agents.length)} here</EmptyTitle>
+                    <EmptyDescription>Older ones may be further back, or pick other agents in the rail.</EmptyDescription>
+                  </EmptyHeader>
+                  <Button variant="outline" size="sm" onClick={pick.clear}>Show every thread</Button>
                 </Empty>
               ) : (
                 <>
