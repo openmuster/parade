@@ -260,8 +260,8 @@ export function PaneBar(props: { tab: 'preview' | 'canvas'; live: boolean; notic
   return (
     <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
       <TabsList className="max-md:hidden" aria-label="Beside the thread">
-        <TabsTrigger value="preview">Preview</TabsTrigger>
-        <TabsTrigger value="canvas">Canvas</TabsTrigger>
+        <TabsTrigger value="preview" className="pointer-coarse:h-(--tap)">Preview</TabsTrigger>
+        <TabsTrigger value="canvas" className="pointer-coarse:h-(--tap)">Canvas</TabsTrigger>
       </TabsList>
       <Live live={props.live} notice={props.notice} />
       <span className="flex-1" />

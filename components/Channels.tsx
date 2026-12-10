@@ -10,7 +10,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, Sideba
 import { unreadLabel, UnreadBadge } from './Unread'
 
 /** A line in the rail: a channel, or a group's head. On a phone the rail lies along the top, so a line is a chip. */
-const line = 'text-muted-foreground data-active:text-foreground max-md:w-auto max-md:max-w-52 max-md:px-2.5'
+const line = 'text-muted-foreground data-active:text-foreground pointer-coarse:h-(--tap) max-md:w-auto max-md:max-w-52 max-md:px-2.5'
 
 const sum = (all: (ChannelUnread | undefined)[]): ChannelUnread | undefined => {
   const total = all.reduce<ChannelUnread>((at, one) => ({ threads: at.threads + (one?.threads ?? 0), replies: at.replies + (one?.replies ?? 0), mentions: at.mentions + (one?.mentions ?? 0) }), { threads: 0, replies: 0, mentions: 0 })

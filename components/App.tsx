@@ -479,7 +479,7 @@ export function App() {
     setSide('pane')
   }
 
-  const shell = 'app grid h-dvh gap-2.5 p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_minmax(0,1fr)] max-md:gap-2 max-md:p-2 max-md:pt-[max(8px,env(safe-area-inset-top))] max-md:pb-[max(8px,env(safe-area-inset-bottom))]'
+  const shell = 'app grid h-dvh gap-2.5 p-2.5 pr-[max(10px,env(safe-area-inset-right))] pb-[max(10px,env(safe-area-inset-bottom))] pl-[max(10px,env(safe-area-inset-left))] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_minmax(0,1fr)] max-md:gap-2 max-md:p-2 max-md:pt-[max(8px,env(safe-area-inset-top))] max-md:pr-[max(8px,env(safe-area-inset-right))] max-md:pb-[max(8px,env(safe-area-inset-bottom))] max-md:pl-[max(8px,env(safe-area-inset-left))]'
 
   if (!snapshot) {
     return (
@@ -549,7 +549,7 @@ export function App() {
               </SidebarGroup>
               <SidebarGroup className="[scrollbar-width:none] max-md:order-3 max-md:flex max-md:w-full max-md:flex-row max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:p-0">
                 <SidebarGroupLabel className="max-md:hidden">Channels</SidebarGroupLabel>
-                <NewChannel onCreate={createChannel} className="absolute top-3.5 right-3 size-5 rounded-md max-md:hidden" />
+                <NewChannel onCreate={createChannel} className="absolute top-2.5 right-2 size-7 rounded-md max-md:hidden" />
                 <Channels paths={railChannels} current={listing ? null : channel} unread={unread.channel} onOpen={(path) => go({ channel: path, thread: null, board, files: filing })} />
                 <NewChannel onCreate={createChannel} className="md:hidden" />
               </SidebarGroup>
@@ -558,7 +558,7 @@ export function App() {
               <Tabs value={tab} onValueChange={(next) => next && showTab(next as Tab)} className="order-4 w-full md:hidden">
                 <TabsList className="w-full" aria-label="Pane">
                   {(['chat', 'preview', 'canvas'] as const).map((name) => (
-                    <TabsTrigger key={name} value={name}>{name[0]!.toUpperCase() + name.slice(1)}</TabsTrigger>
+                    <TabsTrigger key={name} value={name} className="pointer-coarse:h-(--tap)">{name[0]!.toUpperCase() + name.slice(1)}</TabsTrigger>
                   ))}
                 </TabsList>
               </Tabs>
@@ -604,9 +604,9 @@ export function App() {
           </div>
           <Tabs value={view && showsBoard(view) ? 'board' : filing ? 'files' : 'threads'} onValueChange={(next) => go({ channel, thread: null, board: next === 'board', files: next === 'files' })}>
             <TabsList aria-label="How to see the channel">
-              <TabsTrigger value="threads">Threads</TabsTrigger>
-              <TabsTrigger value="board">Board</TabsTrigger>
-              <TabsTrigger value="files">Files</TabsTrigger>
+              <TabsTrigger value="threads" className="pointer-coarse:h-(--tap)">Threads</TabsTrigger>
+              <TabsTrigger value="board" className="pointer-coarse:h-(--tap)">Board</TabsTrigger>
+              <TabsTrigger value="files" className="pointer-coarse:h-(--tap)">Files</TabsTrigger>
             </TabsList>
           </Tabs>
           <Live live={state.live} notice={notice} className={cn(pane && 'md:hidden')} />

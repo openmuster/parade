@@ -668,6 +668,33 @@ describe('the page', () => {
       await page.close()
     })
 
+    it('gives a finger 44px targets on a touch screen, a tablet\'s too, and a pointer the compact ones', async () => {
+      const sizes = async (page: Page) => {
+        const box = async (target: ReturnType<Page['locator']>) => { const at = (await target.boundingBox())!; return [Math.round(at.width), Math.round(at.height)] }
+        return {
+          attach: await box(page.getByRole('button', { name: 'Attach a file' }).first()),
+          send: await box(page.getByRole('button', { name: 'Send', exact: true }).first()),
+          channel: (await box(page.locator('[data-channel="dev"]').first()))[1],
+          tab: (await box(page.getByRole('tab', { name: 'Board' })))[1],
+        }
+      }
+      const touch = await open('/?c=dev', { width: 820, height: 1180 }, true)
+      expect(await sizes(touch)).toEqual({ attach: [44, 44], send: [44, 44], channel: 44, tab: 44 })
+      expect(await touch.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await touch.close()
+      // A phone, with the bigger targets: still nothing scrolls sideways, in the channel or in a thread.
+      const phone = await open('/?c=dev', { width: 390, height: 844 }, true)
+      const fits = () => phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+      expect(await fits()).toBe(true)
+      await phone.locator('.msg.row').first().click()
+      await phone.getByRole('combobox', { name: 'Reply…' }).waitFor()
+      expect(await fits()).toBe(true)
+      await phone.close()
+      const mouse = await open('/?c=dev')
+      expect(await sizes(mouse)).toEqual({ attach: [28, 28], send: [28, 28], channel: 32, tab: 32 })
+      await mouse.close()
+    })
+
     it('lists channels by name under their first part, folds a group, says what is new in it, and keeps the open one shown', async () => {
       await team.post({ channel: 'docs/guides', text: 'one' })
       await team.post({ channel: 'docs/reference', text: 'two' })
