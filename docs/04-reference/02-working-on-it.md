@@ -37,7 +37,8 @@ lib/split.ts, lib/days.ts, lib/viewer.ts, lib/connection.ts  the layout, its day
 lib/jump.ts        jumping to a date in a channel
 lib/drawer.ts      a thread in the drawer, over its channel   components/Drawer.tsx  the drawer
 lib/questions.ts   the questions agents ask you, read from the log   components/Question.tsx  its banner
-lib/brief.ts       a task's title and the rest          lib/tint.ts   an actor's colour and picture
+lib/brief.ts       a task's title and the rest          lib/tint.ts   an actor's colour
+lib/maker.ts       an agent's maker, and so its face    lib/glyphs.ts  each maker's glyph (public/glyphs/) and colours
 lib/channel-tree.ts  channels grouped by their names    components/Channels.tsx  the rail's channels
 app/, components/  the page                         scripts/      dev, seed
 components/ui/     shadcn components on ui-sdk      components/board/  the board's columns and cards, as a ui-sdk primitive
