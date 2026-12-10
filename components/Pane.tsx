@@ -58,6 +58,7 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
             placeholder="Paste an address to preview: http://localhost:3001"
             aria-label="Preview address"
             inputMode="url"
+            enterKeyHint="go"
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}

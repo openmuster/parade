@@ -541,7 +541,22 @@ describe('the page', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(pane.y + pane.height)
     // The question scrolls in its own box.
     expect(await note.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+    // With a file attached, Answer is off, and the composer says why where a touch screen can read it.
+    await drawer(page).locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
+    await drawer(page).locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
+    expect(await drawer(page).getByRole('button', { name: /Answer and unblock/ }).isDisabled()).toBe(true)
+    await expect.poll(() => drawer(page).locator('.composer [role=status]').textContent()).toBe('An answer carries no files: reply with them first, then answer.')
     await page.close()
+    // On a phone too, where the buttons leave no room beside them: the reason has a line of its own, and all of it shows.
+    const phone = await open(`/?c=asks-long&t=${asked.id}`, { width: 390, height: 844 }, true)
+    await drawer(phone).locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
+    await drawer(phone).locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
+    const reason = drawer(phone).locator('.composer [role=status]')
+    await expect.poll(() => reason.textContent()).toBe('An answer carries no files: reply with them first, then answer.')
+    const shown = await reason.evaluate((el) => ({ width: el.clientWidth, clipped: el.scrollHeight > el.clientHeight }))
+    expect(shown.width).toBeGreaterThan(200)
+    expect(shown.clipped).toBe(false)
+    await phone.close()
   })
 
   describe('an answer that is no longer asked', () => {
@@ -1303,6 +1318,35 @@ describe('a thread in the drawer', () => {
     await side.getByText('some words to click on').click()
     await page.keyboard.press('Escape')
     await side.waitFor({ state: 'detached' })
+    await page.close()
+  })
+
+  it('keeps a composer problem until the next thing done there, and its drop mark while a file crosses its insides', async () => {
+    const root = await team.post({ channel: 'drawer-problem', text: 'a thread to drop on' })
+    const page = await open(`/?t=${root.id}`)
+    await page.clock.install()
+    const side = drawer(page)
+    const status = side.locator('.composer [role=status]')
+    await side.locator('input[type=file]').setInputFiles({ name: 'huge.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(26 * 1024 * 1024) })
+    await expect.poll(() => status.textContent()).toBe('huge.bin is over 25 MB.')
+    // Not on a timer: still there long after, until something is typed.
+    await page.clock.fastForward(10_000)
+    expect(await status.textContent()).toBe('huge.bin is over 25 MB.')
+    await side.getByRole('combobox').pressSequentially('ok')
+    await expect.poll(() => status.textContent()).toBe('')
+    // A file dragged from the box's edge onto its text box is still over the box: the mark stays until it leaves.
+    const marked = () => side.locator('.composer').evaluate((el) => el.classList.contains('ring-1'))
+    await side.locator('.composer').evaluate((el) => {
+      const files = new DataTransfer()
+      files.items.add(new File(['x'], 'x.txt', { type: 'text/plain' }))
+      el.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: files }))
+    })
+    await expect.poll(marked).toBe(true)
+    await side.locator('.composer').evaluate((el) => el.dispatchEvent(new DragEvent('dragleave', { bubbles: true, relatedTarget: el.querySelector('textarea') })))
+    await page.waitForTimeout(100)
+    expect(await marked()).toBe(true)
+    await side.locator('.composer').evaluate((el) => el.dispatchEvent(new DragEvent('dragleave', { bubbles: true, relatedTarget: document.body })))
+    await expect.poll(marked).toBe(false)
     await page.close()
   })
 
