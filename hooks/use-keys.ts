@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { commandFor, isTyping, onMac, step, stillOpen, withNews, type Command } from '@/lib/keys'
+import { commandFor, composing, isTyping, onMac, step, stillOpen, withNews, type Command } from '@/lib/keys'
 
 // By role, as ui-sdk's popups carry one; a native dialog, or anything modal, too.
 const POPUP = '[role=dialog], [role=alertdialog], [role=menu], dialog[open], [aria-modal=true]'
@@ -116,7 +116,7 @@ export function useKeys(actions: KeyActions) {
   useEffect(() => {
     const mac = onMac()
     const listen = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return
+      if (event.defaultPrevented || composing(event)) return
       const command = commandFor(
         { key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },
         { mac, typing: isTyping(event.target), covered: covered(event.target), inThread: now.current.thread && !!document.activeElement?.closest('aside.drawer') },

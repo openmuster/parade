@@ -5,6 +5,7 @@ import { AppWindow, ExternalLink, FileText, Minus, Plus, RotateCw, Scan } from '
 import type { Message } from '@openmuster/muster'
 import { looksLikePicture } from '@/lib/files'
 import { previewFor, type Page, type Shown } from '@/lib/preview'
+import { wheelFactor, zoomAt, type View } from '@/lib/canvas'
 import { cn } from '@/lib/utils'
 import { Badge, BadgeDot } from '@keystoneui/react/badge'
 import { Button, buttonVariants } from '@keystoneui/react/button'
@@ -108,7 +109,7 @@ const save = (key: string, places: Record<string, Place>): void => {
 export function Canvas({ items, name }: { items: Item[]; name: string }) {
   const storage = `parade.canvas.${name}`
   const [places, setPlaces] = useState<Record<string, Place>>({})
-  const [view, setView] = useState({ x: 24, y: 24, zoom: 1 })
+  const [view, setView] = useState<View>({ x: 24, y: 24, zoom: 1 })
   const [held, setHeld] = useState<string | null>(null)
   const [panning, setPanning] = useState(false)
   const drag = useRef<{ key: string | null; x: number; y: number; moved: boolean } | null>(null)
@@ -137,7 +138,33 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
     return out
   }, [items, places, columns])
 
-  const zoomBy = (factor: number) => setView((now) => ({ ...now, zoom: Math.min(2.5, Math.max(0.3, Math.round(now.zoom * factor * 100) / 100)) }))
+  // The buttons zoom about the middle of the pane; the wheel and a pinch about the pointer.
+  const zoomBy = (factor: number, at?: { x: number; y: number }) => {
+    const el = board.current
+    setView((now) => zoomAt(now, factor, at ?? { x: (el?.clientWidth ?? 0) / 2, y: (el?.clientHeight ?? 0) / 2 }))
+  }
+  // React listens to the wheel passively, so it can't keep a trackpad pinch (a wheel with Ctrl) from zooming the
+  // whole page too: the board listens itself, and takes the wheel.
+  useEffect(() => {
+    const el = board.current
+    if (!el) return
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault()
+      if (event.ctrlKey || event.metaKey) {
+        const box = el.getBoundingClientRect()
+        zoomBy(wheelFactor(event.deltaY), { x: event.clientX - box.left, y: event.clientY - box.top })
+      } else setView((was) => ({ ...was, x: was.x - event.deltaX, y: was.y - event.deltaY }))
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [])
+  // A drag ends however the pointer goes: let go, taken by the system (a touch turned into a scroll), or lost.
+  const letGo = () => {
+    if (drag.current?.key && drag.current.moved) setPlaces((all) => (save(storage, all), all))
+    drag.current = null
+    setHeld(null)
+    setPanning(false)
+  }
 
   return (
     <div className="stage relative flex min-h-0 flex-1 bg-background">
@@ -145,6 +172,8 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
         ref={board}
         className={cn('dots relative min-w-0 flex-1 touch-none overflow-hidden', panning ? 'cursor-grabbing' : 'cursor-grab')}
         onPointerDown={(event) => {
+          // One pointer, its main button: a right click, a second finger or a pen's side button starts nothing.
+          if (!event.isPrimary || event.button !== 0 || drag.current) return
           const card = (event.target as HTMLElement).closest<HTMLElement>('[data-key]')
           if ((event.target as HTMLElement).closest('[data-zoom], a')) return
           drag.current = { key: card?.dataset.key ?? null, x: event.clientX, y: event.clientY, moved: false }
@@ -155,6 +184,8 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
         onPointerMove={(event) => {
           const now = drag.current
           if (!now) return
+          // The button came up somewhere the board never heard of it.
+          if (event.buttons === 0) return letGo()
           const dx = event.clientX - now.x
           const dy = event.clientY - now.y
           if (dx === 0 && dy === 0) return
@@ -164,16 +195,9 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
             setPlaces((all) => ({ ...all, [key]: { x: (all[key] ?? laid[key]!).x + dx / view.zoom, y: (all[key] ?? laid[key]!).y + dy / view.zoom } }))
           } else setView((was) => ({ ...was, x: was.x + dx, y: was.y + dy }))
         }}
-        onPointerUp={() => {
-          if (drag.current?.key && drag.current.moved) setPlaces((all) => (save(storage, all), all))
-          drag.current = null
-          setHeld(null)
-          setPanning(false)
-        }}
-        onWheel={(event) => {
-          if (event.ctrlKey || event.metaKey) zoomBy(event.deltaY < 0 ? 1.08 : 0.92)
-          else setView((was) => ({ ...was, x: was.x - event.deltaX, y: was.y - event.deltaY }))
-        }}
+        onPointerUp={letGo}
+        onPointerCancel={letGo}
+        onLostPointerCapture={letGo}
       >
         <div className="absolute top-0 left-0 origin-top-left" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
           {items.map((item) => (

@@ -25,7 +25,10 @@ export function WorkingCard({ working, members }: { working: Working; members: M
   const earlier = working.steps.length - steps.length
   const elapsed = useElapsed(working.since)
   return (
-    <Message className="msg working mt-2 gap-2.5 px-2.5 py-2 animate-rise" role="status" aria-live="polite" aria-label={`${person.name} is working`}>
+    // The steps stream in token by token: a live region around them would read every one out. Only that the
+    // agent is at work is announced; the steps are there to read when you go to them.
+    <Message className="msg working mt-2 gap-2.5 px-2.5 py-2 animate-rise" role="group" aria-label={`${person.name} is working`}>
+      <span role="status" className="sr-only">{person.name} is working</span>
       <MessageAvatar className="self-start">
         <Face person={person} busy />
       </MessageAvatar>

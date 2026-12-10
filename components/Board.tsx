@@ -109,6 +109,8 @@ export function Board(props: {
   /** The keys on a card: Enter opens it; Space lifts and drops it; the arrows carry it, or move the focus. */
   const keys = (event: KeyboardEvent<HTMLElement>, task: TaskListing) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return
+    // A held key repeats: Space would lift the card and drop it again, Enter open it over and over.
+    if (event.repeat && (event.key === ' ' || event.key === 'Enter')) return event.preventDefault()
     const at = picked?.id === task.id ? picked.at : columnOf(task)
     if (!at) return
     if (event.key === 'Enter' && !picked) {

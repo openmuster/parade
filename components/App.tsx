@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { MessageSquare, Share2 } from 'lucide-react'
+import { MessageSquare, Search, Share2 } from 'lucide-react'
 import type { Attachment, Message } from '@openmuster/muster'
 import { read, Refused, write } from '@/lib/client'
 import { COLUMN_NAMES, type Column } from '@/lib/columns'
@@ -460,13 +460,15 @@ export function App() {
   }
 
   const share = async () => {
+    let url: string | null = null
     try {
-      const { url } = await read<{ url: string | null }>('/api/share')
+      url = (await read<{ url: string | null }>('/api/share')).url
       if (!url) return void toast('To open parade from another device, start it with PARADE_LAN=1 pnpm dev')
       await navigator.clipboard.writeText(url)
       toast('Link copied', { description: 'Anyone on your network with it can write here.' })
     } catch {
-      toast('The link couldn\'t be copied.', { type: 'error' })
+      // With the address in hand, it goes in the toast to copy by hand.
+      toast('The link couldn\'t be copied.', { type: 'error', description: url ?? undefined })
     }
   }
 
@@ -477,7 +479,7 @@ export function App() {
     setSide('pane')
   }
 
-  const shell = 'app grid h-dvh gap-2.5 p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_minmax(0,1fr)] max-md:gap-2 max-md:p-2 max-md:pt-[max(8px,env(safe-area-inset-top))]'
+  const shell = 'app grid h-dvh gap-2.5 p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_minmax(0,1fr)] max-md:gap-2 max-md:p-2 max-md:pt-[max(8px,env(safe-area-inset-top))] max-md:pb-[max(8px,env(safe-area-inset-bottom))]'
 
   if (!snapshot) {
     return (
@@ -533,7 +535,11 @@ export function App() {
         <nav className="flex min-h-0 min-w-0" aria-label="Channels and who is here">
           <Sidebar collapsible="none" className="w-full rounded-xl border max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-1.5 max-md:px-2.5 max-md:py-1.5">
             <SidebarHeader className="max-md:contents">
-              <span className="flex h-8 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={22} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
+              <div className="flex items-center justify-between max-md:contents">
+                <span className="flex h-8 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={22} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
+                {/* Search has keys (⌘K, /), and a finger has none: this is its way in. */}
+                <Button variant="ghost" size="icon-sm" className="text-muted-foreground pointer-coarse:size-(--tap)" aria-label="Search or jump to" title="Search or jump to" onClick={() => keys.setPalette(true)}><Search /></Button>
+              </div>
               {/* Who you can call on, first: the agents, each with whether it is at work, and a way to all of them. */}
               <AgentsAtHand agents={agents} picked={pick.picked} busy={busy} onToggle={pick.toggle} onClear={pick.clear} onOpenList={() => go({ channel, thread: null, board: false, list: 'agents' })} />
             </SidebarHeader>

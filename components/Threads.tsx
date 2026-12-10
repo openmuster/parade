@@ -103,7 +103,7 @@ function FollowedRow({ row, members, onOpen }: { row: ThreadRow; members: Member
     <li key={row.thread}>
       <button
         type="button"
-        className="followed grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg p-2.5 text-left hover:bg-raise focus-visible:bg-raise focus-visible:outline-none"
+        className="followed grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg p-2.5 text-left hover:bg-raise focus-visible:bg-raise focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50"
         data-unread={row.unread > 0 ? '' : undefined}
         onClick={() => onOpen(row.channel, row.thread)}
       >

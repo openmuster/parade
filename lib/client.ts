@@ -14,9 +14,22 @@ async function answer<T>(response: Response): Promise<T> {
   return body.ok as T
 }
 
-export const read = async <T,>(path: string): Promise<T> => answer<T>(await fetch(path, { cache: 'no-store' }))
+/**
+ * A request that never reached parade (it stopped, or the network dropped) is said in parade's words, not the
+ * browser's ("Failed to fetch", "Load failed"). One the page cancelled itself stays an AbortError.
+ */
+async function reach(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, init)
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new Refused('unreachable', 'parade isn\'t answering. Is it still running?')
+  }
+}
 
-export const write = async <T,>(path: string, body: unknown): Promise<T> => answer<T>(await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }))
+export const read = async <T,>(path: string): Promise<T> => answer<T>(await reach(path, { cache: 'no-store' }))
+
+export const write = async <T,>(path: string, body: unknown): Promise<T> => answer<T>(await reach(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }))
 
 export const store = async <T,>(file: File): Promise<T> =>
-  answer<T>(await fetch('/api/files', { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(file.name) }, body: file }))
+  answer<T>(await reach('/api/files', { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(file.name) }, body: file }))
