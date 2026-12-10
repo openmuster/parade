@@ -33,7 +33,7 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
         {shown.kind === 'picture' && (
           <div className="picture grid min-w-0 flex-1 place-items-center p-5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={fileUrl(shown.message, shown.file.id)} alt={shown.file.name} className="max-h-full max-w-full rounded-sm object-contain" />
+            <img src={fileUrl(shown.message, shown.file.id)} alt={shown.file.name} className="image-edge max-h-full max-w-full rounded-sm object-contain" />
           </div>
         )}
         {shown.kind === 'none' && (

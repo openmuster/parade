@@ -202,7 +202,7 @@ export function Board(props: {
           createPortal(
             <DragOverlay dropAnimation={null} zIndex={200}>
               {dragging !== null && byId.get(dragging) && (
-                <div className="task-card w-[244px] rotate-[-2deg] cursor-grabbing rounded-lg border border-line-strong bg-card p-2.5 ring-1 ring-line-strong" data-drag-preview="">
+                <div className="task-card w-[244px] rotate-[-2deg] cursor-grabbing rounded-sm border border-line-strong bg-card p-2.5 ring-1 ring-line-strong" data-drag-preview="">
                   <CardBody task={byId.get(dragging)!} members={members} asks={props.questions.includes(dragging)} />
                 </div>
               )}
@@ -237,10 +237,11 @@ function ColumnView(props: { column: Column; count: number; fades: boolean; lift
         <span className="flex-1" />
         {props.onAdd && <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label={`New task in ${COLUMN_NAMES[column]}`} onClick={props.onAdd}><Plus /></Button>}
       </header>
+      {/* A card's corners (rounded-sm) are the column's less this 8px padding, so the curves at its foot share a centre. */}
       <div role="listbox" aria-labelledby={id} className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
         {props.children}
         {props.count === 0 && (
-          <div className="flex min-h-16 items-center justify-center rounded-lg border border-dashed text-xs text-muted-foreground" aria-hidden>
+          <div className="flex min-h-16 items-center justify-center rounded-sm border border-dashed text-xs text-muted-foreground" aria-hidden>
             {props.lifting && !props.fades ? 'Drop here' : 'Nothing here'}
           </div>
         )}
@@ -267,7 +268,7 @@ function DraggableCard(props: { task: TaskListing; label: string; locked: boolea
       data-locked={props.locked ? '' : undefined}
       data-question={props.asks ? '' : undefined}
       className={cn(
-        'task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-lg border bg-card p-2.5 text-left outline-none select-none transition-[opacity,background-color] duration-(--duration-fast) ease-(--ease-ks-out) hover:border-line-strong active:bg-raise active:duration-0 active:delay-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50 data-locked:cursor-pointer',
+        'task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-sm border bg-card p-2.5 text-left outline-none select-none transition-[opacity,background-color] duration-(--duration-fast) ease-(--ease-ks-out) hover:border-line-strong active:bg-raise active:duration-0 active:delay-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50 data-locked:cursor-pointer',
         props.dragging && 'opacity-40',
         props.asks && 'border-warning/50 hover:border-warning/80',
         props.lifted && 'border-ring ring-2 ring-ring/40',

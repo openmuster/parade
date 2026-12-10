@@ -190,6 +190,10 @@
    not part of .prose-message, so it wins over Keystone's BubbleContent max-w-full. */
 @utility max-w-prose-message { max-width: min(100%, 38em); }
 
+/* A picture's edge: a faint inset line, so a dark or a light picture still ends where its frame does. Inset, so it
+   never grows the picture or meets a focus ring. */
+@utility image-edge { outline: 1px solid var(--border); outline-offset: -1px; }
+
 @layer components {
   /* What a message says is text, laid out as written. Its code, links and mentions are drawn by Text.tsx. */
   /* Its lines run to about 75 letters at most, however wide the column (max-w-prose-message, on each). */

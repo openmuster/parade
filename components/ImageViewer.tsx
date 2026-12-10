@@ -39,7 +39,7 @@ export function ImageViewer(props: { message: number; pictures: Attachment[]; at
             {/* A stage of one size whatever the picture, so stepping through them never moves the arrows under the pointer. */}
             <div className="flex h-[calc(100dvh-7rem)] min-h-0 items-center justify-center pt-8 max-md:h-[calc(100dvh-9rem)]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img key={url} src={url} alt={file.name} className="block max-h-full max-w-full rounded-md object-contain" />
+              <img key={url} src={url} alt={file.name} className="image-edge block max-h-full max-w-full rounded-md object-contain" />
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <ModalTitle className="min-w-40 flex-1 truncate text-sm" title={file.name}>{file.name}</ModalTitle>

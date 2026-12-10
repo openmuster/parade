@@ -2390,6 +2390,33 @@ describe('type, surfaces and edges', () => {
     await page.close()
   })
 
+  it('edges a picture with a faint inset line, and rounds a task card to its column less the gap', async () => {
+    const file = await team.filePut({ name: 'edged.png', type: 'image/png', data: PNG.toString('base64') })
+    await team.post({ channel: 'edges', text: 'a picture with an edge', attachments: [file] })
+    await team.taskCreate({ channel: 'edges', text: 'a card in its column' })
+    const page = await open('/?c=edges')
+    const edge = (el: Element) => { const style = getComputedStyle(el); return [style.outlineStyle, style.outlineWidth, style.outlineOffset] }
+    const thumb = page.locator('.msg .thumb img').first()
+    await thumb.waitFor()
+    expect(await thumb.evaluate(edge)).toEqual(['solid', '1px', '-1px'])
+    // In the channel's files, the line is on the picture, not a border on its button.
+    await page.getByRole('tab', { name: 'Files' }).click()
+    const open_ = page.getByRole('button', { name: 'Open edged.png' })
+    await open_.waitFor()
+    expect(await open_.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px')
+    expect(await open_.locator('img').evaluate(edge)).toEqual(['solid', '1px', '-1px'])
+    await page.getByRole('tab', { name: 'Board' }).click()
+    const card = page.getByRole('option', { name: /a card in its column/ })
+    await card.waitFor()
+    const radii = await card.evaluate((el) => {
+      const list = el.closest('[role=listbox]')!
+      const column = el.closest('[data-column]')!
+      return { card: parseFloat(getComputedStyle(el).borderTopLeftRadius), column: parseFloat(getComputedStyle(column).borderTopLeftRadius), gap: parseFloat(getComputedStyle(list).paddingLeft) }
+    })
+    expect(radii.card).toBeCloseTo(radii.column - radii.gap, 0)
+    await page.close()
+  })
+
   it('had no script errors', () => {
     expect(problems.slice(before)).toEqual([])
   })
