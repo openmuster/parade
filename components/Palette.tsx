@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { CalendarDays, Hash, List as ListIcon, MessageSquare, Search } from 'lucide-react'
 import type { Message } from '@openmuster/muster'
 import { read } from '@/lib/client'
+import { composing } from '@/lib/keys'
 import { LIST_NAMES, LISTS, type List } from '@/lib/follow'
 import { browserStore } from '@/lib/drafts'
 import type { Member } from '@/lib/roster'
@@ -131,7 +132,7 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
             aria-controls={list}
             aria-activedescendant={choices.length ? `${list}-${active}` : undefined}
             aria-autocomplete="list"
-            className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-faint"
+            className="min-w-0 flex-1 bg-transparent text-field outline-none placeholder:text-faint pointer-fine:text-base"
             placeholder="Channels, people and agents, or words in a message"
             autoComplete="off"
             spellCheck={false}
@@ -141,7 +142,7 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault()
                 if (choices.length) setAt((active + (event.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length)
-              } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              } else if (event.key === 'Enter' && !composing(event.nativeEvent)) {
                 event.preventDefault()
                 void choose(choices[active])
               }

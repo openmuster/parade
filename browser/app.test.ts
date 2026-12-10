@@ -296,8 +296,10 @@ describe('the page', () => {
     const record = recorder(activityFile(join(dir, 'state', 'activity'), root.id, 'claude'))
     record({ kind: 'start', resumed: true })
     record({ kind: 'tool', name: 'Bash', what: `mu read ${root.id}` })
-    const card = page.getByRole('status', { name: 'Claude is working' })
+    const card = page.getByRole('group', { name: 'Claude is working' })
     await card.getByText(`mu read ${root.id}`).waitFor()
+    // What is announced is that it is at work, not each step as it streams in.
+    expect(await card.getByRole('status').textContent()).toBe('Claude is working')
     expect(await card.textContent()).toContain('picking up where it left off')
     expect(await card.locator('.step').getAttribute('data-state')).toBe('running')
     record({ kind: 'tool-done', ok: true })
@@ -311,7 +313,7 @@ describe('the page', () => {
     // Another thread's activity is not this one's.
     recorder(activityFile(join(dir, 'state', 'activity'), root.id + 1000, 'claude'))({ kind: 'start', resumed: false })
     record({ kind: 'done', ok: true })
-    await expect.poll(() => page.getByRole('status', { name: /is working/ }).count()).toBe(0)
+    await expect.poll(() => page.getByRole('group', { name: /is working/ }).count()).toBe(0)
     await page.close()
   })
 
@@ -374,6 +376,19 @@ describe('the page', () => {
       await page.keyboard.press('ArrowRight')
       await page.keyboard.press('Space')
       expect((await state(held.id))?.state).toBe('claimed')
+      await page.close()
+    })
+
+    it('keeps a card lifted while Space is held: the key\'s repeats don\'t drop it', async () => {
+      const task = (await team.taskCreate({ channel: 'work', text: 'hold the key on me' })).task
+      const page = await open('/?c=work&v=board')
+      await card(page, task.id).focus()
+      // The second down is a repeat, as a held key sends.
+      await page.keyboard.down('Space')
+      await page.keyboard.down('Space')
+      await page.keyboard.up('Space')
+      expect(await card(page, task.id).getAttribute('aria-selected')).toBe('true')
+      await page.keyboard.press('Escape')
       await page.close()
     })
 
@@ -1863,6 +1878,63 @@ describe('a channel\'s files', () => {
     await page.getByRole('button', { name: 'Close the thread' }).click()
     await page.waitForURL((at) => at.searchParams.get('v') === 'files' && !at.searchParams.has('t'))
     await list.waitFor()
+    await page.close()
+  })
+})
+
+describe('keys, touch and a way in', () => {
+  it('opens a thread from its row with Space, as with Enter', async () => {
+    const root = await team.post({ channel: 'keys-row', text: 'a row to open with space' })
+    const page = await open('/?c=keys-row')
+    await page.locator('.msg.row', { hasText: 'a row to open with space' }).focus()
+    await page.keyboard.press('Space')
+    await page.waitForURL(new RegExp(`t=${root.id}`))
+    await page.close()
+  })
+
+  it('opens search from a button, for a finger that has no ⌘K', async () => {
+    const page = await open('/?c=dev', { width: 390, height: 844 }, true)
+    await page.getByRole('button', { name: 'Search or jump to' }).click()
+    await page.getByRole('combobox', { name: 'Search or jump to' }).waitFor()
+    await page.close()
+  })
+
+  it('makes the connect prompt with Enter in its fields', async () => {
+    const page = await open('/?c=dev&v=agents')
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name').fill('Entered')
+    await dialog.getByLabel('Board URL').fill('https://board.example/api/board')
+    await dialog.getByLabel('Board URL').press('Enter')
+    await dialog.getByRole('heading', { name: 'Paste this into entered' }).waitFor()
+    await dialog.getByRole('button', { name: 'Revoke' }).click()
+    await dialog.getByText(/Revoked/).waitFor()
+    await page.close()
+  })
+
+  it('on a phone, writes a new line with Enter, and the send button sends', async () => {
+    const root = await team.post({ channel: 'touch-enter', text: 'a thread typed into on a phone' })
+    const page = await open(`/?t=${root.id}`, { width: 390, height: 844 }, true)
+    const box = drawer(page).getByRole('combobox')
+    await box.pressSequentially('one')
+    await box.press('Enter')
+    await box.pressSequentially('two')
+    expect(await box.inputValue()).toBe('one\ntwo')
+    expect((await team.readThread({ id: root.id })).replies.length).toBe(0)
+    await page.close()
+  })
+
+  it('on a tablet, sends with Enter as a desktop does, and keeps text boxes at 16px', async () => {
+    const root = await team.post({ channel: 'touch-enter', text: 'a thread typed into on a tablet' })
+    // As wide as a desktop, and a finger: iOS would zoom into anything under 16px.
+    const page = await open(`/?t=${root.id}`, { width: 1024, height: 768 }, true)
+    const box = drawer(page).getByRole('combobox')
+    expect(await box.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
+    await box.pressSequentially('sent from a tablet')
+    await box.press('Enter')
+    await expect.poll(async () => (await team.readThread({ id: root.id })).replies.length).toBe(1)
+    await page.getByRole('button', { name: 'Search or jump to' }).click()
+    expect(await page.getByRole('combobox', { name: 'Search or jump to' }).evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
     await page.close()
   })
 })

@@ -60,6 +60,20 @@ export function commandFor(press: Press, where: Where): Command | null {
   return null
 }
 
+/**
+ * Whether this is a phone: a finger, on a phone's width (the page's own phone layout, under 48rem). Its keyboard
+ * has no Shift for a new line, so Enter writes one and the send button sends, as in ChatGPT's and Claude's
+ * apps. A tablet sends with Enter, as a desktop does: it is often typed on with a keyboard.
+ */
+export const phone = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (width < 48rem)').matches
+
+/**
+ * Whether a key belongs to an input method that is still composing a word (Japanese, Chinese, Korean): then
+ * Enter picks the word and Escape drops it, and neither is the page's. Safari sends the key that ends the word
+ * with `isComposing` already false, but with keyCode 229, so both are read.
+ */
+export const composing = (event: { isComposing: boolean; keyCode: number }): boolean => event.isComposing || event.keyCode === 229
+
 /** The one `by` places from `at` in a list that goes round: the channel before or after the one you are in. */
 export function step<T>(list: T[], at: T | null, by: 1 | -1): T | null {
   if (list.length === 0) return null

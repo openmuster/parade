@@ -37,7 +37,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
   const [made, setMade] = useState<Connected | null>(null)
   const [revoked, setRevoked] = useState(false)
   const [copied, setCopied] = useState(false)
-  const ids = { channel: useId(), name: useId(), url: useId(), prompt: useId() }
+  const ids = { channel: useId(), name: useId(), url: useId(), prompt: useId(), form: useId() }
   // Which opening of the dialog a request belongs to: one that answers after the dialog closed is not shown.
   const opening = useRef(0)
 
@@ -101,9 +101,15 @@ export function Connect(props: { channels: string[]; here: string | null }) {
   const copy = async () => {
     if (!made) return
     // Over plain http to another machine there is no clipboard here: the prompt stays selectable.
-    if (!navigator.clipboard) return (document.getElementById(ids.prompt) as HTMLTextAreaElement | null)?.select()
-    await navigator.clipboard.writeText(made.prompt)
-    setCopied(true)
+    // A refused write (no permission, or the page lost the focus) leaves it selected the same way.
+    const select = () => (document.getElementById(ids.prompt) as HTMLTextAreaElement | null)?.select()
+    if (!navigator.clipboard) return select()
+    try {
+      await navigator.clipboard.writeText(made.prompt)
+      setCopied(true)
+    } catch {
+      select()
+    }
   }
 
   return (
@@ -136,7 +142,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
               {problem && <FieldError>{problem.message}</FieldError>}
             </FieldGroup>
           ) : (
-            <form onSubmit={(event) => { event.preventDefault(); void make() }}>
+            <form id={ids.form} onSubmit={(event) => { event.preventDefault(); void make() }}>
               <FieldGroup>
                 <Field>
                   <FieldLabel htmlFor={ids.channel}>Channel</FieldLabel>
@@ -174,7 +180,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
                 <Button onClick={close}>Done</Button>
               </>
             ) : (
-              <Button disabled={!ready} onClick={() => void make()}>Make the prompt</Button>
+              <Button type="submit" form={ids.form} disabled={!ready}>{busy ? 'Making…' : 'Make the prompt'}</Button>
             )}
           </ModalFooter>
         </ModalContent>

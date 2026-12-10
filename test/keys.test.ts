@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { board } from '@openmuster/muster'
-import { commandFor, isTyping, pressOf, SHORTCUTS, step, stillOpen, strokeLabel, withNews, WRITING, type Press, type Where } from '../lib/keys.ts'
+import { commandFor, composing, isTyping, pressOf, SHORTCUTS, step, stillOpen, strokeLabel, withNews, WRITING, type Press, type Where } from '../lib/keys.ts'
 import { channelMarks, type Reads } from '../lib/reads.ts'
 import { handle } from '../lib/reads-store.ts'
 
@@ -163,5 +163,14 @@ describe('the sheet', () => {
   it('names keys the way each computer does', () => {
     expect(strokeLabel({ key: 'k', label: 'K', mod: true }, true)).toBe('⌘K')
     expect(strokeLabel({ key: 'ArrowUp', label: '↑', alt: true, shift: true }, false)).toBe('Alt+Shift+↑')
+  })
+})
+
+describe('a key from an input method', () => {
+  it('is the writer\'s while a word is being composed, Safari\'s closing key too', () => {
+    expect(composing({ isComposing: true, keyCode: 13 })).toBe(true)
+    // Safari ends a Japanese or Chinese word with an Enter whose isComposing is already false: keyCode 229 tells.
+    expect(composing({ isComposing: false, keyCode: 229 })).toBe(true)
+    expect(composing({ isComposing: false, keyCode: 13 })).toBe(false)
   })
 })

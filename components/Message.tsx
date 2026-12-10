@@ -5,7 +5,7 @@ import { AppWindow, Ellipsis, EyeOff, Link, MessageSquare, Paperclip, Pencil, Sm
 import type { Message, Task } from '@openmuster/muster'
 import type { Act } from '@/lib/act'
 import { looksLikePicture } from '@/lib/files'
-import { onMac } from '@/lib/keys'
+import { composing, onMac, phone } from '@/lib/keys'
 import { splitTitle } from '@/lib/brief'
 import { byPerson, drawsCards, linkedReply, linkTo } from '@/lib/message'
 import type { Member } from '@/lib/roster'
@@ -89,7 +89,8 @@ async function copyLink(message: Message): Promise<void> {
     await navigator.clipboard.writeText(linkTo(location.origin + location.pathname, message))
     toast('Link copied', { description: message.re === null ? 'It opens this thread.' : 'It opens this thread at this reply.' })
   } catch {
-    toast('The link couldn\'t be copied.', { type: 'error' })
+    // Nothing to paste: the address goes in the toast, to copy by hand.
+    toast('The link couldn\'t be copied.', { type: 'error', description: linkTo(location.origin + location.pathname, message) })
   }
 }
 
@@ -141,10 +142,12 @@ function Editing({ message, members, change, done }: { message: Message; members
         onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
+          // Enter and Escape that end or drop a word in an input method are that method's.
+          if (composing(event.nativeEvent)) return
           if (event.key === 'Escape') {
             event.preventDefault()
             done()
-          } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+          } else if (event.key === 'Enter' && !event.shiftKey && !phone()) {
             event.preventDefault()
             void save()
           }
@@ -153,7 +156,7 @@ function Editing({ message, members, change, done }: { message: Message; members
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Button size="xs" className="rounded-full" disabled={saving || draft.trim() === ''} onClick={() => void save()}>Save</Button>
         <Button size="xs" variant="ghost" className="rounded-full" onClick={done}>Cancel</Button>
-        <span>Enter to save, Escape to cancel</span>
+        <span className="max-md:pointer-coarse:hidden">Enter to save, Escape to cancel</span>
       </div>
     </div>
   )
@@ -330,7 +333,7 @@ export function MessageView(props: {
   if (row)
     return (
       <>
-        <MessageShape align={align} role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-muted/40', 'aria-[current=true]:bg-muted/50 aria-[current=true]:ring-1 aria-[current=true]:ring-inset aria-[current=true]:ring-primary/40', litMark, 'motion-safe:data-lit:duration-700')} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) row.open() }}>
+        <MessageShape align={align} role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-muted/40', 'aria-[current=true]:bg-muted/50 aria-[current=true]:ring-1 aria-[current=true]:ring-inset aria-[current=true]:ring-primary/40', litMark, 'motion-safe:data-lit:duration-700')} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); row.open() } }}>
           {body}
         </MessageShape>
         {viewer}

@@ -7,7 +7,7 @@ import { Refused, store } from '@/lib/client'
 import { browserStore, keepDraft, readDraft } from '@/lib/drafts'
 import { FILE_MAX, FILES_PER_MESSAGE } from '@/lib/files'
 import type { Member } from '@/lib/roster'
-import { onMac } from '@/lib/keys'
+import { composing, onMac, phone } from '@/lib/keys'
 import { handle } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Button } from '@keystoneui/react/button'
@@ -153,7 +153,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           {files.map((file) => (
             <Chip key={file.id} className="chip pr-1">
               <Paperclip /> <span>{file.name}</span> · {size(file.size)}
-              <Button variant="ghost" size="icon-xs" className="size-4" aria-label={`Remove ${file.name}`} onClick={() => setFiles((held) => held.filter((entry) => entry.id !== file.id))}><X /></Button>
+              <Button variant="ghost" size="icon-xs" className="relative size-4 after:absolute after:-inset-2.5 after:content-['']" aria-label={`Remove ${file.name}`} onClick={() => setFiles((held) => held.filter((entry) => entry.id !== file.id))}><X /></Button>
             </Chip>
           ))}
         </div>
@@ -185,7 +185,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           aria-expanded={open}
           aria-label={props.placeholder}
           placeholder={props.placeholder}
-          render={<InputGroupTextarea ref={area} rows={1} className="max-h-[40dvh] min-h-9 px-3 pt-2.5 pb-1 text-field leading-[1.45] placeholder:text-faint md:pt-2.5 md:text-sm" />}
+          render={<InputGroupTextarea ref={area} rows={1} className="max-h-[40dvh] min-h-9 px-3 pt-2.5 pb-1 text-field leading-[1.45] placeholder:text-faint md:pt-2.5 pointer-fine:text-sm" />}
           onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
           onPaste={(event) => {
             const pasted = [...event.clipboardData.files]
@@ -195,6 +195,8 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
             }
           }}
           onKeyDown={(event) => {
+            // A key that ends or drops a word in an input method is that method's: not a pick, a close or a send.
+            if (composing(event.nativeEvent)) return
             if (open) {
               // The list has the keys: Enter picks (Combobox), Tab picks too, as in chat apps, and Escape closes it
               // and keeps the text, without closing the thread around it.
@@ -209,7 +211,8 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
               }
               return
             }
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            // On a phone there is no Shift for a new line: Enter writes one, and the send button sends.
+            if (event.key === 'Enter' && !event.shiftKey && (event.metaKey || event.ctrlKey || !phone())) {
               event.preventDefault()
               if (event.metaKey || event.ctrlKey) {
                 if (props.answer) answer()

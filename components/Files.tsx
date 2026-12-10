@@ -53,7 +53,7 @@ export function Files({ channel, cursor, members, onOpen }: { channel: string; c
                   ) : (
                     <span className="grid size-10 place-items-center rounded-md border bg-raise text-muted-foreground" aria-hidden><Paperclip className="size-4" /></span>
                   )}
-                  <button type="button" className="min-w-0 text-left focus-visible:outline-none focus-visible:underline" onClick={() => onOpen(entry.thread, entry.message)}>
+                  <button type="button" className="min-w-0 rounded-sm text-left focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50" onClick={() => onOpen(entry.thread, entry.message)}>
                     <span className="block truncate text-base font-medium text-foreground">{entry.file.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {size(entry.file.size)} · <b className="font-medium text-foreground">{nameOf(entry.by)}</b> · <time dateTime={entry.at} title={new Date(entry.at).toLocaleString()}>{ago(entry.at)}</time> · in {topic ? `“${topic}”` : `thread ${entry.thread}`}
