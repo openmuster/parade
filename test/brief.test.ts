@@ -35,6 +35,15 @@ describe('a task\'s brief', () => {
   })
 })
 
+describe('a task that opens with a fenced block', () => {
+  it('has no title in its brief, the whole block its body, and its first line of code for a title elsewhere', () => {
+    const text = '```sh\nnpm run build\n```\n\nWhy: it fails'
+    expect(briefOf(text)).toEqual({ title: '', body: ['```sh', 'npm run build', '```', '', 'Why: it fails'] })
+    expect(titleOf(text)).toBe('npm run build')
+    expect(titleOf('```\n```')).toBe('')
+  })
+})
+
 describe('a task\'s first message, split at its title', () => {
   it('keeps everything after the title as written, less the blank lines before it', () => {
     expect(splitTitle('Title\n\nWhy: x\n\n```\ncode\n\n\nmore\n```')).toEqual({ title: 'Title', rest: 'Why: x\n\n```\ncode\n\n\nmore\n```' })
@@ -43,6 +52,16 @@ describe('a task\'s first message, split at its title', () => {
   it('has no rest for one line, and nothing for nothing', () => {
     expect(splitTitle('  just a title  ')).toEqual({ title: 'just a title', rest: '' })
     expect(splitTitle('\n\n')).toEqual({ title: '', rest: '' })
+  })
+
+  it('never cuts a fenced block from its first line: a text that opens with one has no title', () => {
+    expect(splitTitle('```ts\nconst a = 1\n```\nafter')).toEqual({ title: '', rest: '```ts\nconst a = 1\n```\nafter' })
+    expect(splitTitle('\n  ~~~\nraw\n~~~\n')).toEqual({ title: '', rest: '  ~~~\nraw\n~~~' })
+  })
+
+  it('keeps one long line whole as the title, for the row to clamp', () => {
+    const long = 'word '.repeat(400).trim()
+    expect(splitTitle(long)).toEqual({ title: long, rest: '' })
   })
 
   it('keeps a mention in the title whole, for the page to draw', () => {

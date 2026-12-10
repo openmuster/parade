@@ -243,8 +243,8 @@ export function MessageView(props: {
         ) : task && message.re === null && !message.deleted ? (
           // A task's first message: its title as the title, and the body's lines under it, as written.
           <div className="body prose-message text-base">
-            <span className="task-title block font-semibold text-foreground"><Text text={brief.title} mentions={message.mentions} members={members} /></span>
-            {brief.rest && <span className={cn('task-body mt-1 block', row ? 'line-clamp-4 text-muted-foreground' : 'text-foreground')}><Text text={brief.rest} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} /></span>}
+            {brief.title && <span className={cn('task-title block font-semibold text-foreground', row && 'line-clamp-2 break-words')}><Text text={brief.title} mentions={message.mentions} members={members} /></span>}
+            {brief.rest && <span className={cn('task-body block', brief.title && 'mt-1', row ? 'line-clamp-4 text-muted-foreground' : 'text-foreground')}><Text text={brief.rest} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} /></span>}
           </div>
         ) : (
           <div className={cn('body prose-message text-base', row && 'line-clamp-5')}>{message.deleted ? <span className="text-faint italic">deleted</span> : <Text text={message.text} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} />}</div>

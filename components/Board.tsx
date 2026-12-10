@@ -149,7 +149,7 @@ function Card({ task, members, asks }: { task: TaskListing; members: Member[]; a
         <span className="flex-1" />
         <time dateTime={task.at} title={new Date(task.at).toLocaleString()}>{ago(task.at)}</time>
       </div>
-      <p className="task-title line-clamp-2 text-sm font-medium break-words">{brief.title}</p>
+      {brief.title && <p className="task-title line-clamp-2 text-sm font-medium break-words">{brief.title}</p>}
       {brief.body.length > 0 && <p className="task-body line-clamp-3 text-xs break-words whitespace-pre-line text-muted-foreground">{brief.body.filter((line) => line !== '').join('\n')}</p>}
       {(with_ || task.hold || task.needs.length > 0 || task.rounds > 0 || outcome) && (
         <div className="flex flex-wrap items-center gap-1">
