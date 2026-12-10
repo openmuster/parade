@@ -1951,6 +1951,14 @@ describe('keys, touch and a way in', () => {
     expect(await page.getByRole('combobox', { name: 'Search or jump to' }).evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
     await page.close()
   })
+
+  it('keeps a dialog\'s text box at 16px on a touch screen too, so iOS never zooms into one', async () => {
+    const page = await open('/?c=dev', { width: 820, height: 1180 }, true)
+    // A Keystone field, whose `text-base` is parade's 14px.
+    await page.getByRole('button', { name: 'New channel' }).click()
+    expect(await page.getByRole('textbox', { name: 'Name' }).evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
+    await page.close()
+  })
 })
 
 describe('when things go wrong', () => {

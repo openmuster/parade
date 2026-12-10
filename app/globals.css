@@ -178,10 +178,6 @@
      its thread, but what it holds is a message, and its words are there to be selected and copied. */
   button, [role='button']:not(.row), [role='tab'], [role='option'], [role='menuitem'] { -webkit-user-select: none; user-select: none; }
   body { @apply overflow-hidden bg-background font-sans text-sm text-foreground antialiased; }
-  /* A text box on a touch screen stays at 16px, or iOS zooms the page into it when it takes the focus. */
-  @media (pointer: coarse) {
-    input, textarea, select { font-size: var(--text-field); }
-  }
   ::selection { background: color-mix(in oklch, var(--info) 35%, transparent); }
 }
 
@@ -212,6 +208,13 @@
    width is Tailwind's `md`, where the `max-md:` utilities switch too. */
 @media (width < 48rem) {
   .app[data-tab='chat'] .pane, .app:not([data-tab='chat']) .stream { display: none; }
+}
+
+/* A text box on a touch screen stays at 16px, or iOS zooms the page into it when it takes the focus. Gated on the
+   pointer, not the width, so an iPad's are 16px too. Outside every layer, so it beats the `text-base` (14px here) and
+   `text-sm` that Keystone's fields carry; inside @layer base any text utility would win over it. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: var(--text-field); }
 }
 
 @media (prefers-reduced-motion: reduce) {
