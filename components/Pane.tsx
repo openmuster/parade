@@ -43,7 +43,7 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
               <EmptyTitle>Nothing to show yet</EmptyTitle>
               <EmptyDescription>The latest picture in a thread shows here, or whatever its preview points at.</EmptyDescription>
             </EmptyHeader>
-            <div className="max-w-[34ch] rounded-lg border border-dashed border-line-strong p-3 text-left text-sm leading-[1.7] text-muted-foreground">
+            <div className="max-w-[34ch] rounded-lg border border-dashed border-line-strong p-3 text-left text-sm text-muted-foreground">
               An agent shows something running by labelling a message:
               <code className="mt-1.5 block rounded-md border bg-raise px-2 py-1.5 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">mu label &lt;message&gt; preview={props.hint ?? 'http://localhost:3001'}</code>
             </div>
