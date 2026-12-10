@@ -68,7 +68,7 @@ export function Agents(props: {
   const now = Date.now()
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-3 *:mx-auto *:w-full *:max-w-3xl max-md:px-1 max-md:py-2">
         {props.channels.length > 0 && <div className="mx-2.5 mb-3"><Connect channels={props.channels} here={props.here} /></div>}
         {!value ? (
           <ListState problem={problem} />
@@ -111,7 +111,7 @@ export function Agents(props: {
                         )}
                         {row.working && (
                           <Button variant="outline" size="xs" className="working-now text-success-text" title="Open the thread it is working on" onClick={() => props.onThread(null, row.working!.thread)}>
-                            <span className="size-1.5 animate-pulse rounded-full bg-success" aria-hidden /> working now
+                            <span className="size-1.5 rounded-full bg-success motion-safe:animate-pulse" aria-hidden /> working now
                           </Button>
                         )}
                       </ItemTitle>
@@ -128,13 +128,13 @@ export function Agents(props: {
                       {(row.last || (name && where)) && (
                         <span className="flex flex-wrap gap-1.5 pt-1">
                           {row.last && (
-                            <Button variant="outline" size="xs" className="text-muted-foreground" onClick={() => props.onChannel(row.last!.channel)}>
-                              <Hash data-icon="inline-start" /> Open #{row.last.channel}
+                            <Button variant="outline" size="xs" className="max-w-full min-w-0 text-muted-foreground" title={`Open #${row.last.channel}`} onClick={() => props.onChannel(row.last!.channel)}>
+                              <Hash data-icon="inline-start" /> <span className="min-w-0 truncate">Open #{row.last.channel}</span>
                             </Button>
                           )}
                           {name && where && (
-                            <Button variant="outline" size="xs" className="text-muted-foreground" onClick={() => props.onMention(where, name)}>
-                              <AtSign data-icon="inline-start" /> Mention in #{where}
+                            <Button variant="outline" size="xs" className="max-w-full min-w-0 text-muted-foreground" title={`Mention in #${where}`} onClick={() => props.onMention(where, name)}>
+                              <AtSign data-icon="inline-start" /> <span className="min-w-0 truncate">Mention in #{where}</span>
                             </Button>
                           )}
                         </span>

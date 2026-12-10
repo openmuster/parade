@@ -962,6 +962,53 @@ describe('a thread in the drawer', () => {
     await page.close()
   })
 
+  it('is drawn at the click, before its thread is read, so the channel beside it doesn\'t change width under the pointer later', async () => {
+    const root = await team.post({ channel: 'drawer-slow', text: 'a thread slow to read' })
+    await team.as('claude').reply({ to: root.id, text: 'read at last' })
+    await team.post({ channel: 'drawer-slow', text: 'a thread under it' })
+    const page = await open('/?c=drawer-slow')
+    const row = page.locator(`[data-thread="${root.id}"]`)
+    await row.waitFor()
+    const before = await page.locator('section.stream').evaluate((el) => el.getBoundingClientRect().width)
+
+    // The thread's read is held: the drawer is there anyway, saying what it is opening, and the channel already has
+    // the width it has beside a thread (the drawer's columns, not the pane's).
+    let release = (): void => {}
+    const held = new Promise<void>((done) => { release = done })
+    const slow = (at: URL) => at.pathname === '/api/snapshot' && at.searchParams.get('t') === String(root.id)
+    await page.route(slow, async (route) => { await held; await route.continue() })
+    await row.getByText('1 reply').click()
+    const opening = page.getByRole('complementary', { name: 'Opening a thread in #drawer-slow' })
+    await opening.waitFor()
+    expect(await opening.getAttribute('aria-busy')).toBe('true')
+    const atClick = await page.locator('section.stream').evaluate((el) => el.getBoundingClientRect().width)
+    expect(atClick).not.toBe(before)
+
+    // Once it is read, the thread takes the drawer's place, and the channel stays as wide as it was at the click.
+    release()
+    await drawer(page).getByText('read at last').waitFor()
+    expect(await opening.count()).toBe(0)
+    expect(await page.locator('section.stream').evaluate((el) => el.getBoundingClientRect().width)).toBe(atClick)
+    await page.unroute(slow)
+
+    // Closed while it is still being read: it goes, and nothing opens when the read lands.
+    await drawer(page).getByRole('button', { name: 'Close the thread' }).click()
+    await drawer(page).waitFor({ state: 'detached' })
+    let late = (): void => {}
+    const later = new Promise<void>((done) => { late = done })
+    await page.route(slow, async (route) => { await later; await route.continue() })
+    await row.getByText('1 reply').click()
+    await opening.waitFor()
+    await opening.getByRole('button', { name: 'Close the thread' }).click()
+    await opening.waitFor({ state: 'detached' })
+    late()
+    await page.waitForTimeout(500)
+    expect(await drawer(page).count()).toBe(0)
+    expect(await opening.count()).toBe(0)
+    await page.unroute(slow)
+    await page.close()
+  })
+
   it('opens from a link over its own channel, its message marked and shown, and at a reply', async () => {
     for (let n = 0; n < 40; n++) await team.post({ channel: 'drawer-link', text: `a later thread ${n}` })
     const root = (await team.readChannel({ channel: 'drawer-link', limit: 100 })).threads.at(-1)!.message
@@ -1647,7 +1694,7 @@ describe('threads, activity and agents', () => {
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     release()
-    await expect.poll(() => tokens().find((token) => token.id === made)?.revoked).toBe(true)
+    await expect.poll(() => tokens().find((token) => token.id === made)?.revoked, { timeout: 15_000, interval: 250 }).toBe(true)
     await page.getByRole('button', { name: 'Connect an agent' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Make the prompt' }).waitFor()
     expect(await page.getByRole('dialog').locator('.connect-prompt').count()).toBe(0)

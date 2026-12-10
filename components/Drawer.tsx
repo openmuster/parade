@@ -11,6 +11,7 @@ import type { Pending } from '@/lib/store'
 import type { Working } from '@/lib/working'
 import { cn } from '@/lib/utils'
 import { Button } from '@keystoneui/react/button'
+import { Spinner } from '@keystoneui/react/spinner'
 import { Face, whoIsId } from './bits'
 import { Composer } from './Composer'
 import { DayDivider, dayStarts } from './DayDivider'
@@ -104,7 +105,7 @@ export function ThreadDrawer(props: {
   return (
     // Focusable itself (not in the tab order), so a click on a message's text keeps the focus in it, and Escape closes it.
     <aside ref={self} tabIndex={-1} className={cn('panel drawer flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel outline-none', 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:[grid-area:2/1/3/2]')} aria-label={`Thread in #${channel}`} data-thread-open={id}>
-      <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
+      <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
         <Button variant="ghost" size="icon-sm" className={cn(iconButton, 'md:hidden')} aria-label={`Back to #${channel}`} onClick={props.onClose}><ChevronLeft /></Button>
         <h2 tabIndex={-1} className="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-sm outline-none">
           <span className="font-semibold">Thread</span>
@@ -139,6 +140,26 @@ export function ThreadDrawer(props: {
         restore={props.restore}
         answer={props.asked && props.canAnswer ? { onAnswer: (text) => { stuck.current = true; props.onAnswer(text) } } : undefined}
       />
+    </aside>
+  )
+}
+
+/**
+ * The drawer while its thread is read: there the moment a thread is asked for, so the channel beside it takes its
+ * narrower width at the click, not a moment later when the thread lands (and moves the rows under the pointer).
+ */
+export function ThreadDrawerOpening({ channel, onClose }: { channel: string; onClose: () => void }) {
+  return (
+    <aside className={cn('panel drawer flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel', 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:[grid-area:2/1/3/2]')} aria-label={`Opening a thread in #${channel}`} aria-busy="true">
+      <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
+        <Button variant="ghost" size="icon-sm" className={cn(iconButton, 'md:hidden')} aria-label={`Back to #${channel}`} onClick={onClose}><ChevronLeft /></Button>
+        <h2 className="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-sm">
+          <span className="font-semibold">Thread</span>
+          <span className="truncate font-mono text-muted-foreground">#{channel}</span>
+        </h2>
+        <Button variant="ghost" size="icon-sm" className={cn(iconButton, 'max-md:hidden')} aria-label="Close the thread" title="Close (Esc)" onClick={onClose}><X /></Button>
+      </div>
+      <div className="flex flex-1 items-center justify-center"><Spinner className="text-muted-foreground" /></div>
     </aside>
   )
 }

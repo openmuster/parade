@@ -181,6 +181,9 @@ function Deleting({ message, task, open, setOpen, change }: { message: Message; 
   )
 }
 
+/** How recent a message is, when it is first drawn, for it to rise in as having just arrived. */
+const ARRIVED = 8_000
+
 export function MessageView(props: {
   message: Message
   members: Member[]
@@ -202,6 +205,9 @@ export function MessageView(props: {
   unread?: (message: Message) => void
 }) {
   const { message, members, me, row, change } = props
+  // Whether it arrived just now, as the page was open, rather than being drawn with a list that was opened: fixed
+  // when it is first drawn, so it rises in once.
+  const [fresh] = useState(() => Date.now() - Date.parse(message.at) < ARRIVED)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const pictures = picturesOf(message.attachments)
@@ -244,7 +250,7 @@ export function MessageView(props: {
           <Editing message={message} members={members} change={change!} done={() => setEditing(false)} />
         ) : (
           <Bubble align={align} variant={align === 'end' ? 'outline' : 'muted'} className={cn(row ? 'max-w-[88%]' : 'max-w-[92%]', message.deleted && 'opacity-70')}>
-            <BubbleContent className={cn('body prose-message', row && !task && 'line-clamp-5')}>
+            <BubbleContent dir="auto" className={cn('body prose-message', row && !task && 'line-clamp-5')}>
               {message.deleted ? (
                 <span className="italic opacity-70">deleted</span>
               ) : task && message.re === null ? (
@@ -303,7 +309,7 @@ export function MessageView(props: {
       </MessageContent>
     </>
   )
-  const shape = 'msg gap-2.5 rounded-lg px-2.5 py-2 animate-rise'
+  const shape = cn('msg gap-2.5 rounded-lg px-2.5 py-2', fresh && 'animate-rise')
   // A message jumped to is marked for a moment. The mark is motion, so it is left out for a reader who asked for less.
   const litMark = 'motion-safe:data-lit:bg-raise motion-safe:data-lit:ring-1 motion-safe:data-lit:ring-inset motion-safe:data-lit:ring-line-strong'
   // ⌥-click (Alt elsewhere) marks it unread from here, as in Slack; not on a link, a button or a box, which are their own.

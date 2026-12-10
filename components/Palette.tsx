@@ -119,7 +119,7 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
   const empty = typed.trim() !== '' && !searching && choices.length === 0
   return (
     <Modal open={open} onOpenChange={props.onOpenChange} onOpenChangeComplete={(now) => { if (!now) { after.current?.(); after.current = null } }}>
-      <ModalContent showCloseButton={false} className="palette top-[12%] max-h-[70dvh] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-xl">
+      <ModalContent showCloseButton={false} overlayClassName="palette-overlay" className="palette top-[12%] max-h-[70dvh] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-xl">
         <ModalTitle className="sr-only">Search or jump to</ModalTitle>
         <label className="flex items-center gap-2.5 border-b px-3.5 py-3">
           {searching ? <Spinner className="size-4 text-muted-foreground" /> : <Search className="size-4 text-muted-foreground" aria-hidden />}

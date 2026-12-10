@@ -11,7 +11,7 @@ import { LIST_NAMES, listOf } from '@/lib/follow'
 import { shown as whatToShow, type Page, type Shown } from '@/lib/preview'
 import type { Snapshot } from '@/lib/snapshot'
 import { landing, presetDay, sayLanding, type Preset } from '@/lib/jump'
-import { answering, asReply, initial, MAX_PAGES, pagesOf, reduce, sendKey, sendRequest, THREAD_PAGE, viewKey, type Pending } from '@/lib/store'
+import { answering, asReply, initial, keyOf, MAX_PAGES, pagesOf, reduce, sendKey, sendRequest, THREAD_PAGE, viewKey, type Pending } from '@/lib/store'
 import { toBoard } from '@/lib/text'
 import { channelTree, railOrder } from '@/lib/channel-tree'
 import { cn } from '@/lib/utils'
@@ -22,7 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@keystoneui/react/tabs
 import { toast, Toaster } from '@/lib/toast'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarProvider } from '@/components/kit/sidebar'
 import { Face } from '@/components/bits'
-import { PendingList, ThreadDrawer } from '@/components/Drawer'
+import { PendingList, ThreadDrawer, ThreadDrawerOpening } from '@/components/Drawer'
 import { Board, type Moved } from '@/components/Board'
 import { DayDivider, dayStarts, zone, type DayJump } from '@/components/DayDivider'
 import { JumpToDate } from '@/components/JumpToDate'
@@ -512,9 +512,12 @@ export function App() {
   const asks = (id: number): boolean => snapshot.questions.some((question) => question.id === id)
   const where = channel ?? 'lobby'
   // The right column: the open thread, or the preview and canvas it stands in for until it is closed.
-  const drawer = open !== null && side === 'thread'
+  // A thread asked for whose read hasn't landed: its drawer is drawn at once, empty, so the channel takes its width
+  // at the click. A thread the board doesn't have lands as no thread, and the drawer goes.
+  const reading = open === null && !!view?.thread && side === 'thread' && state.view !== keyOf(snapshot)
+  const drawer = (open !== null || reading) && side === 'thread'
   // Only the channel, or what covers it: nothing beside, unless a thread is open over it.
-  const wide = (board || !!listing || filing) && !open
+  const wide = (board || !!listing || filing) && !open && !reading
   const pane = !wide && !drawer
   // The drawer is never narrower than either side's minimum (lib/split.ts): on a small window it takes from the channel.
   const columns = wide ? 'grid-cols-[var(--rail)_minmax(0,1fr)]' : drawer ? 'grid-cols-[var(--rail)_minmax(0,var(--thread,1.5fr))_minmax(320px,1fr)]' : 'grid-cols-[var(--rail)_minmax(0,var(--thread,1fr))_minmax(0,1.15fr)]'
@@ -582,7 +585,7 @@ export function App() {
       )}
       {/* On a phone the drawer lies over the channel: the channel stays as it was under it, out of reach until it closes. */}
       <section className={cn(panel, 'stream', listing && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>
-        <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
+        <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
           <div className="min-w-0 flex-1">
             <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">
               <span className="mr-1 font-normal text-muted-foreground">#</span>
@@ -653,6 +656,7 @@ export function App() {
 
       {/* One element after the handle, which measures its neighbours: the drawer, or the pane. */}
       {!wide && <Resizer key={drawer ? 'thread' : 'pane'} label={drawer ? 'Resize the channel and the thread' : 'Resize the channel and the preview'} onChange={setSplit} />}
+      {drawer && !open && <ThreadDrawerOpening channel={where} onClose={closeThread} />}
       {drawer && open && (
         <ThreadDrawer
           key={open.message.id}

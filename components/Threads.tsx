@@ -20,7 +20,7 @@ import { type Notice } from '@/hooks/use-feed-notice'
 /** A list's bar: its name where a channel's is, and whether the page is following the board (App's notice). */
 export function ListBar({ title, live, notice }: { title: string; live: boolean; notice: Notice }) {
   return (
-    <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
+    <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
       <span className="min-w-0 flex-1">
         <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">{title}</span>
       </span>
@@ -50,7 +50,7 @@ export function Threads({ cursor, members, onOpen }: { cursor: number; members: 
   const isAgent = (id: string) => whoIsId(id, members).kind !== 'person'
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-3 *:mx-auto *:w-full *:max-w-3xl max-md:px-1 max-md:py-2">
         {!value ? (
           <ListState problem={problem} />
         ) : value.threads.length === 0 ? (
