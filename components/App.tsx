@@ -468,7 +468,7 @@ export function App() {
       toast('Link copied', { description: 'Anyone on your network with it can write here.' })
     } catch {
       // With the address in hand, it goes in the toast to copy by hand.
-      toast('The link couldn\'t be copied.', { type: 'error', copy: url ?? undefined })
+      toast('The link couldn’t be copied.', { type: 'error', copy: url ?? undefined })
     }
   }
 
@@ -488,7 +488,7 @@ export function App() {
         <Empty>
           {state.blocked ? (
             <EmptyHeader>
-              <EmptyTitle>{state.blocked.reason === 'key' ? 'This parade needs its key' : 'parade can\'t read the board'}</EmptyTitle>
+              <EmptyTitle>{state.blocked.reason === 'key' ? 'This parade needs its key' : 'parade can’t read the board'}</EmptyTitle>
               <EmptyDescription>{state.blocked.message}{UNFIXABLE.has(state.blocked.reason) ? '' : ' Trying again…'}</EmptyDescription>
             </EmptyHeader>
           ) : (
@@ -589,7 +589,7 @@ export function App() {
               onMention={(to, name) => { prefillMention(me, to, name); go({ channel: to, thread: null, board: false }) }}
               onMaker={async (actor, maker) => {
                 const answer = await act({ do: 'maker', actor, maker })
-                if (answer) toast(maker ? `Confirmed as ${maker}` : 'Cleared: it shows what is seen or claimed')
+                if (answer) toast(maker ? `Confirmed as ${maker}` : 'Cleared. It shows what is seen or claimed again.')
               }}
             />
           )}
@@ -740,7 +740,7 @@ export function App() {
       {state.blocked && (
         <div role="alert" className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-4">
           <span className="max-w-full rounded-2xl border border-warn/40 bg-card px-3 py-1 text-center text-sm text-pretty text-warn">
-            parade can&apos;t read the board: {state.blocked.message}{UNFIXABLE.has(state.blocked.reason) ? '' : ' Trying again…'}
+            parade can’t read the board: {state.blocked.message}{UNFIXABLE.has(state.blocked.reason) ? '' : ' Trying again…'}
           </span>
         </div>
       )}

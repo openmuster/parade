@@ -330,7 +330,7 @@ function NewTask(props: { open: boolean; backlog: boolean; channel: string; onCl
       <ModalContent className="sm:max-w-md" initialFocus={focusField(id)}>
         <ModalHeader>
           <ModalTitle>New task in #{props.channel}</ModalTitle>
-          <ModalDescription>A thread with a state. Ready work is anyone&apos;s to claim; parked work waits in the backlog until you ready it.</ModalDescription>
+          <ModalDescription>A thread with a state. Ready work is anyone’s to claim; parked work waits in the backlog until you ready it.</ModalDescription>
         </ModalHeader>
         <form id={form} onSubmit={(event) => { event.preventDefault(); void make(props.backlog) }}>
           <FieldGroup>

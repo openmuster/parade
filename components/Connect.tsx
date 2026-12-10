@@ -117,7 +117,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
       setProblem((now) => (now?.reason === 'copy' ? null : now))
     } catch {
       select()
-      setProblem({ reason: 'copy', message: 'It couldn\'t be copied here. It\'s selected: copy it with your keyboard.' })
+      setProblem({ reason: 'copy', message: 'It couldn’t be copied here. It’s selected, so copy it with your keyboard.' })
     }
   }
 
@@ -132,8 +132,8 @@ export function Connect(props: { channels: string[]; here: string | null }) {
             <ModalTitle>{made ? `Paste this into ${made.profile}` : 'Connect an agent'}</ModalTitle>
             <ModalDescription>
               {made
-                ? `It checks in, says hello in #${made.channel}, and answers when it's mentioned or replied to.`
-                : 'For an agent session parade doesn\'t start: one in another repository, a teammate\'s, or one in the cloud.'}
+                ? `It checks in, says hello in #${made.channel}, and answers when it’s mentioned or replied to.`
+                : 'For an agent session parade doesn’t start: one in another repository, a teammate’s, or one in the cloud.'}
             </ModalDescription>
           </ModalHeader>
 
@@ -144,7 +144,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
                 <Textarea id={ids.prompt} readOnly value={revoked ? '' : made.prompt} placeholder="Revoked." className="connect-prompt h-48 font-mono text-xs" onFocus={(event) => event.currentTarget.select()} />
                 <FieldDescription>
                   {revoked
-                    ? `Revoked: ${made.profile}'s next command is refused.`
+                    ? `Revoked. ${made.profile}’s next command is refused.`
                     : `It holds a token: whoever reads it can ${made.can[made.channel]?.join(', ') ?? 'read and post'} in #${made.channel} as ${made.profile} until ${when(made.exp)}, or until you revoke it.`}
                 </FieldDescription>
               </Field>
@@ -162,14 +162,14 @@ export function Connect(props: { channels: string[]; here: string | null }) {
                 <Field>
                   <FieldLabel htmlFor={ids.name}>Name</FieldLabel>
                   <Input id={ids.name} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="helper" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={showBad || taken} />
-                  {showBad ? <FieldError>Lowercase letters, numbers, &quot;.&quot;, &quot;_&quot; and &quot;-&quot;, starting with a letter or number.</FieldError>
-                    : taken ? <FieldError>Parade starts &quot;{typed}&quot; itself. Give this one a name of its own.</FieldError>
+                  {showBad ? <FieldError>Lowercase letters, numbers, “.”, “_” and “-”, starting with a letter or number.</FieldError>
+                    : taken ? <FieldError>Parade starts “{typed}” itself. Give this one a name of its own.</FieldError>
                     : <FieldDescription>What it writes as. It reads in the channel, posts and reacts; nothing else.</FieldDescription>}
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={ids.url}>Board URL</FieldLabel>
                   <Input id={ids.url} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://board.example/api/board" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" />
-                  <FieldDescription>Where the agent reaches the board, as <code>mu serve</code> printed it. Parade doesn&apos;t check it.</FieldDescription>
+                  <FieldDescription>Where the agent reaches the board, as <code>mu serve</code> printed it. Parade doesn’t check it.</FieldDescription>
                 </Field>
                 {problem && (
                   <FieldError className="connect-problem">

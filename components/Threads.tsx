@@ -35,7 +35,7 @@ export function ListState({ problem }: { problem: string | null }) {
   return (
     <Empty>
       <EmptyHeader>
-        {problem ? <EmptyTitle>This list can't be read</EmptyTitle> : <Spinner className="text-muted-foreground" />}
+        {problem ? <EmptyTitle>This list can’t be read</EmptyTitle> : <Spinner className="text-muted-foreground" />}
         <EmptyDescription>{problem ?? 'reading the board…'}</EmptyDescription>
       </EmptyHeader>
     </Empty>

@@ -107,7 +107,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
         const stored = await store<Attachment>(file)
         setFiles((held) => (held.some((entry) => entry.id === stored.id) || held.length >= FILES_PER_MESSAGE ? held : [...held, stored]))
       } catch (error) {
-        setProblem(error instanceof Refused ? error.message : `${file.name} couldn't be stored.`)
+        setProblem(error instanceof Refused ? error.message : `${file.name} couldn’t be stored.`)
       } finally {
         setStoring((count) => count - 1)
       }

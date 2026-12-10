@@ -52,9 +52,9 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
                 <FieldLabel htmlFor={id}>Name</FieldLabel>
                 <Input id={id} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="design/posters" maxLength={PATH_MAX + 1} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={wrong} />
                 {wrong ? (
-                  <FieldError>Lowercase letters, numbers, &quot;.&quot;, &quot;_&quot; and &quot;-&quot;, each part starting with a letter or number. &quot;/&quot; puts one channel under another.</FieldError>
+                  <FieldError>Lowercase letters, numbers, “.”, “_” and “-”, each part starting with a letter or number. “/” puts one channel under another.</FieldError>
                 ) : (
-                  <FieldDescription>&quot;/&quot; puts one channel under another: design/posters.</FieldDescription>
+                  <FieldDescription>“/” puts one channel under another, as in design/posters.</FieldDescription>
                 )}
               </Field>
             </FieldGroup>

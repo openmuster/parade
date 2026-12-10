@@ -193,11 +193,11 @@ function useBell() {
   }
   const toggle = () => {
     if (on) return keep(false)
-    if (typeof Notification === 'undefined') return void toast('This browser can\'t notify from here', { type: 'error', description: 'Notifications need https, or this machine\'s own address.' })
-    if (Notification.permission === 'denied') return void toast('Notifications are blocked for parade', { type: 'error', description: 'Allow them in the browser\'s settings for this site, then turn the bell on.' })
+    if (typeof Notification === 'undefined') return void toast('This browser can’t notify from here', { type: 'error', description: 'Notifications need https, or this machine’s own address.' })
+    if (Notification.permission === 'denied') return void toast('Notifications are blocked for parade', { type: 'error', description: 'Allow them in the browser’s settings for this site, then turn the bell on.' })
     void Notification.requestPermission().then(
-      (said) => (said === 'granted' ? keep(true) : void toast('Notifications weren\'t allowed', { type: 'error', description: 'The bell stays off.' })),
-      () => void toast('This browser can\'t notify from here', { type: 'error' }),
+      (said) => (said === 'granted' ? keep(true) : void toast('Notifications weren’t allowed', { type: 'error', description: 'The bell stays off.' })),
+      () => void toast('This browser can’t notify from here', { type: 'error' }),
     )
   }
   return { on, toggle }

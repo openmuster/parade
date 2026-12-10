@@ -92,7 +92,7 @@ async function copyLink(message: Message): Promise<void> {
     toast('Link copied', { description: message.re === null ? 'It opens this thread.' : 'It opens this thread at this reply.' })
   } catch {
     // Nothing to paste: the address goes in the toast, to copy by hand.
-    toast('The link couldn\'t be copied.', { type: 'error', copy: linkTo(location.origin + location.pathname, message) })
+    toast('The link couldn’t be copied.', { type: 'error', copy: linkTo(location.origin + location.pathname, message) })
   }
 }
 
@@ -174,8 +174,8 @@ function Deleting({ message, task, open, setOpen, change }: { message: Message; 
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this message?</AlertDialogTitle>
           <AlertDialogDescription>
-            {callsOff ? `It is task #${task.id}'s first message: deleting it calls the task off, and a called-off task can't be reopened. ` : ''}
-            {message.re === null ? 'Its replies stay. ' : ''}A deleted message can't be brought back.
+            {callsOff ? `It is task #${task.id}’s first message, so deleting it calls the task off, and a called-off task can’t be reopened. ` : ''}
+            {message.re === null ? 'Its replies stay. ' : ''}A deleted message can’t be brought back.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
