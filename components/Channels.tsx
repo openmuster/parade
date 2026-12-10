@@ -25,9 +25,9 @@ const news = (unread: ChannelUnread | undefined): boolean => !!unread && unread.
  */
 export function Channels(props: { paths: string[]; current: string | null; unread: (path: string) => ChannelUnread | undefined; onOpen: (path: string) => void }) {
   const tree = channelTree(props.paths)
-  const [folded, setFolded] = useState<Set<string>>(new Set())
-  // Read after the first paint, as the server drew it: what this browser kept isn't known there.
-  useEffect(() => setFolded(foldedOf(browserStore()?.getItem(FOLDED_KEY) ?? null)), [])
+  // Read before the first paint: the rail is only ever drawn in the browser (App draws a loading shell until the
+  // board is read), so a folded group never paints open and then folds.
+  const [folded, setFolded] = useState<Set<string>>(() => foldedOf(browserStore()?.getItem(FOLDED_KEY) ?? null))
   // The channel on screen is in sight in the rail: on a phone the rail scrolls sideways, and a long board scrolls.
   useEffect(() => {
     if (props.current) document.querySelector(`[data-channel="${CSS.escape(props.current)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })

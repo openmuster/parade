@@ -528,6 +528,22 @@ describe('the page', () => {
     })
   })
 
+  it('keeps the composer in the drawer under a long question', async () => {
+    const asked = (await team.as('editor').taskCreate({ channel: 'asks-long', text: 'A long question' })).task
+    const held = await team.as('writer').taskClaim({ id: asked.id })
+    await team.as('writer').taskBlock({ id: asked.id, token: held.token, kind: 'needs_input', reason: 'Which of these should go first, and why? '.repeat(24) })
+    const page = await open(`/?c=asks-long&t=${asked.id}`, { width: 1280, height: 560 })
+    const note = page.getByRole('note', { name: 'Needs your answer' })
+    await note.waitFor()
+    const box = (await page.getByRole('combobox', { name: 'Answer writer…' }).boundingBox())!
+    const pane = (await drawer(page).boundingBox())!
+    expect(box.height).toBeGreaterThan(0)
+    expect(box.y + box.height).toBeLessThanOrEqual(pane.y + pane.height)
+    // The question scrolls in its own box.
+    expect(await note.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+    await page.close()
+  })
+
   describe('an answer that is no longer asked', () => {
     const state = async (id: number) => (await team.readThread({ id })).task
     const ask = async (id: number, profile: string, reason: string) => {
@@ -1485,6 +1501,42 @@ describe('layout: the split, days, pictures and the feed', () => {
     await page.close()
   })
 
+  it('keeps the viewer one size from picture to picture, so its arrows stay under the pointer', async () => {
+    // A wide picture after a 1px one: the viewer used to be as wide as the picture.
+    const maker = await browser.newPage()
+    const wide = await maker.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 900; canvas.height = 200; canvas.getContext('2d')!.fillRect(0, 0, 900, 200); return canvas.toDataURL('image/png').split(',')[1]! })
+    await maker.close()
+    const one = await team.filePut({ name: 'tiny.png', type: 'image/png', data: PNG.toString('base64') })
+    const two = await team.filePut({ name: 'wide.png', type: 'image/png', data: wide })
+    await team.post({ channel: 'pictures-size', text: 'two sizes', attachments: [one, two] })
+    const page = await open('/?c=pictures-size')
+    await page.getByRole('button', { name: 'Open tiny.png', exact: true }).click()
+    await page.getByRole('dialog', { name: 'tiny.png' }).locator('img').waitFor()
+    // Measured once the viewer has finished opening: it grows in.
+    await page.getByRole('dialog').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)))
+    const next = page.getByRole('button', { name: 'Next picture' })
+    const before = (await next.boundingBox())!
+    await next.click()
+    await page.getByRole('dialog', { name: 'wide.png' }).locator('img').evaluate((img) => (img as HTMLImageElement).decode())
+    expect((await next.boundingBox())!).toEqual(before)
+    await page.close()
+  })
+
+  it('keeps the channel\'s tabs still while the feed badge beside them changes its words', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    page.on('pageerror', (error) => problems.push(error.message))
+    await page.route('**/api/feed', (route) => route.abort())
+    // On the board there is no pane: the badge is in the channel's own bar, after its tabs.
+    await page.goto(`${url}/?c=dev&v=board`)
+    await page.getByRole('status').filter({ hasText: 'Connecting…' }).first().waitFor()
+    const tabs = page.getByRole('tablist', { name: 'How to see the channel' })
+    const down = (await tabs.boundingBox())!.x
+    await page.unroute('**/api/feed')
+    await page.locator('.live.on:visible').first().waitFor({ timeout: 20_000 })
+    expect((await tabs.boundingBox())!.x).toBe(down)
+    await page.close()
+  })
+
   it('says the feed is down only once it has been a moment, and takes it back when it is up', async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     page.on('pageerror', (error) => problems.push(error.message))
@@ -1640,7 +1692,13 @@ describe('threads, activity and agents', () => {
     expect(await page.getByRole('button', { name: 'Threads' }).getAttribute('aria-current')).toBe('true')
 
     // A thread followed from its own header joins the list, the latest reply first.
+    // Before it is known whether you follow it, the button is there, not yet pressable: it doesn't pop in.
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    await page.route('**/api/threads?t=*', async (route) => { await held; await route.continue() })
     await page.goto(`${url}/?c=follow-b&t=${theirs.id}`)
+    await expect.poll(() => page.getByRole('button', { name: 'Follow', exact: true }).isDisabled()).toBe(true)
+    release()
     await page.getByRole('button', { name: 'Follow', exact: true }).click()
     await expect.poll(() => page.getByRole('button', { name: 'Following' }).getAttribute('aria-pressed')).toBe('true')
     await team.as('claude').reply({ to: theirs.id, text: 'and more' })

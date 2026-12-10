@@ -23,7 +23,7 @@ export function ImageViewer(props: { message: number; pictures: Attachment[]; at
   return (
     <Modal open={!!file} onOpenChange={(open: boolean) => { if (!open) props.onAt(null) }}>
       <ModalContent
-        className="viewer inset-0 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-fit translate-x-0 translate-y-0 max-w-[calc(100vw-2rem)] min-w-72 flex-col gap-3 p-3 sm:max-w-[calc(100vw-2rem)]"
+        className="viewer inset-0 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(calc(100vw-2rem),72rem)] translate-x-0 translate-y-0 max-w-[calc(100vw-2rem)] flex-col gap-3 p-3 sm:max-w-[calc(100vw-2rem)]"
         aria-describedby={undefined}
         onKeyDown={(event) => {
           // A key with a modifier is someone else's: Alt+Left is the browser's Back.
@@ -36,9 +36,10 @@ export function ImageViewer(props: { message: number; pictures: Attachment[]; at
       >
         {file && (
           <>
-            <div className="grid min-h-0 flex-1 place-items-center pt-8">
+            {/* A stage of one size whatever the picture, so stepping through them never moves the arrows under the pointer. */}
+            <div className="flex h-[calc(100dvh-7rem)] min-h-0 items-center justify-center pt-8 max-md:h-[calc(100dvh-9rem)]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img key={url} src={url} alt={file.name} className="block max-h-[calc(100dvh-9rem)] max-w-full max-md:max-h-[calc(100dvh-11rem)] rounded-md object-contain" />
+              <img key={url} src={url} alt={file.name} className="block max-h-full max-w-full rounded-md object-contain" />
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <ModalTitle className="min-w-40 flex-1 truncate text-sm" title={file.name}>{file.name}</ModalTitle>
