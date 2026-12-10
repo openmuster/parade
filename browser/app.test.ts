@@ -2274,6 +2274,8 @@ describe('long names and words', () => {
       return [...el.querySelectorAll('.by > *')].filter((child) => { const box = child.getBoundingClientRect(); return box.width > 0 && box.right > pill.left && box.left < pill.right && box.bottom > pill.top && box.top < pill.bottom }).map((child) => child.textContent)
     })
     expect(overlaps).toEqual([])
+    // A count that changes keeps its width: the pill is a Badge with tabular digits.
+    expect(await row.locator('.unread').evaluate((el) => [el.getAttribute('data-slot'), getComputedStyle(el).fontVariantNumeric])).toEqual(['badge', 'tabular-nums'])
     await page.close()
   })
 

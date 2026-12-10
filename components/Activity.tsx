@@ -7,6 +7,7 @@ import type { Member } from '@/lib/roster'
 import { titleOf } from '@/lib/brief'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
+import { Badge } from '@keystoneui/react/badge'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { ago, Face, whoIsId } from './bits'
 import { ListState } from './Threads'
@@ -46,8 +47,8 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
           <>
           {(value.questions ?? []).length > 0 && (
             <section className="mb-3" aria-label="Needs your answer">
-              <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-wide text-warn uppercase">
-                Needs your answer <span className="font-normal">{value.questions.length}</span>
+              <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-[0.06em] text-warn uppercase">
+                Needs your answer <span className="font-normal tabular-nums">{value.questions.length}</span>
               </h2>
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {value.questions.map((question) => {
@@ -96,9 +97,9 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                       </span>
                       <time className="ml-auto flex-none" dateTime={item.at}>{ago(item.at)}</time>
                       {item.unread && (
-                        <span className={cn('unread flex-none rounded-full px-2 py-px font-medium', item.kind === 'mention' ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary')}>
+                        <Badge variant={item.kind === 'mention' ? 'default' : 'secondary'} className="unread flex-none tabular-nums">
                           {item.kind === 'reply' && item.replies > 1 ? `${many(item.replies)} new` : 'new'}
-                        </span>
+                        </Badge>
                       )}
                     </span>
                     <span className="flex items-center gap-1.5 text-sm"><b className={cn('font-semibold', !item.unread && 'font-medium')}>{who.name}</b>{who.kind === 'agent' && <AgentTag />}</span>

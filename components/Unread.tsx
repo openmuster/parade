@@ -37,8 +37,8 @@ export function UnreadBadge({ unread }: { unread: ChannelUnread | undefined }) {
   // At the end of the channel's line in the rail: how much is new, and a mark when some of it names you.
   return (
     <span className="pointer-events-none ml-auto flex flex-none items-center gap-1" aria-hidden>
-      {unread.mentions > 0 && <Badge size="sm" className="unread-mentions tracking-normal">@{unread.mentions > 1 ? many(unread.mentions) : ''}</Badge>}
-      {count > 0 && <Badge variant="secondary" size="sm" className="unread-count tracking-normal text-foreground">{many(count)}</Badge>}
+      {unread.mentions > 0 && <Badge size="sm" className="unread-mentions tracking-normal tabular-nums">@{unread.mentions > 1 ? many(unread.mentions) : ''}</Badge>}
+      {count > 0 && <Badge variant="secondary" size="sm" className="unread-count tracking-normal text-foreground tabular-nums">{many(count)}</Badge>}
     </span>
   )
 }
@@ -51,9 +51,9 @@ export function UnreadCount({ unread, children }: { unread: ThreadUnread | undef
     <div className="group/unread relative" data-unread={unread ? '' : undefined}>
       {children}
       {unread && (
-        <span className={cn('unread pointer-events-none absolute top-2.5 right-2.5 rounded-full px-2 py-px text-xs font-medium', unread.mentions ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary')}>
+        <Badge variant={unread.mentions ? 'default' : 'secondary'} className="unread pointer-events-none absolute top-2.5 right-2.5 tabular-nums">
           {unread.mentions ? '@ ' : ''}{text}
-        </span>
+        </Badge>
       )}
     </div>
   )

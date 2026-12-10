@@ -59,7 +59,7 @@ function Reactions({ message, me, members, react }: { message: Message; me: stri
       return react ? (
         <ChipToggle key={name} pressed={mine} onPressedChange={() => react(name, mine)} title={who} className="chip h-6 border-0 px-1.5">{label}</ChipToggle>
       ) : (
-        <span key={name} className="chip px-1 text-xs" title={who}>{label}</span>
+        <span key={name} className="chip px-1 text-xs tabular-nums" title={who}>{label}</span>
       )
     })
 }

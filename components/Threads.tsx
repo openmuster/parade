@@ -8,6 +8,7 @@ import { ToggleGroup, ToggleGroupItem } from '@keystoneui/react/toggle-group'
 import type { Member } from '@/lib/roster'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
+import { Badge } from '@keystoneui/react/badge'
 import { Button } from '@keystoneui/react/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { Spinner } from '@keystoneui/react/spinner'
@@ -111,9 +112,9 @@ function FollowedRow({ row, members, onOpen }: { row: ThreadRow; members: Member
         <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <span className="min-w-0 truncate font-mono" title={`#${row.channel}`}>#{row.channel}</span>
           {row.unread > 0 && (
-            <span className={cn('unread flex-none rounded-full px-2 py-px font-medium', row.mentions ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary')}>
+            <Badge variant={row.mentions ? 'default' : 'secondary'} className="unread flex-none tabular-nums">
               {row.mentions ? '@ ' : ''}{many(row.unread)} new
-            </span>
+            </Badge>
           )}
         </span>
         {/* The board's words, drawn as text: nothing a message says is markup. */}

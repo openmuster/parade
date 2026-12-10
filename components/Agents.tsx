@@ -115,7 +115,7 @@ export function Agents(props: {
           <ListState problem={problem} />
         ) : (
           <section aria-label="People and agents">
-            <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-[0.06em] text-muted-foreground uppercase">
               Everyone <span className="font-normal tabular-nums">{value.rows.length}</span>
             </h2>
             <ul className="m-0 flex list-none flex-col gap-0.5 p-0">

@@ -20,7 +20,7 @@ const TONES: Record<string, ComponentProps<typeof Badge>['variant']> = {
  */
 export function Chip({ className, ...props }: ComponentProps<typeof Badge> & { 'data-state'?: string }) {
   const state = props['data-state']
-  return <Badge variant={(state && TONES[state]) || 'outline'} className={cn('h-auto min-h-5 max-w-full gap-1.5 px-2 py-0.5 [&>span]:truncate', className)} {...props} />
+  return <Badge variant={(state && TONES[state]) || 'outline'} className={cn('h-auto min-h-5 max-w-full gap-1.5 px-2 py-0.5 tabular-nums [&>span]:truncate', className)} {...props} />
 }
 
 /** Says a name is an agent's, beside it wherever an agent is named. */
@@ -30,5 +30,5 @@ export function AgentTag({ className, ...props }: ComponentProps<typeof Badge>) 
 
 /** A reaction that can be pressed: yours, pressed; someone else's, to add yours. */
 export function ChipToggle({ className, ...props }: ComponentProps<typeof Toggle>) {
-  return <Toggle variant="outline" size="sm" className={cn('h-6 min-w-0 gap-1.5 rounded-full px-2 text-xs font-normal', className)} {...props} />
+  return <Toggle variant="outline" size="sm" className={cn('h-6 min-w-0 gap-1.5 rounded-full px-2 text-xs font-normal tabular-nums', className)} {...props} />
 }
