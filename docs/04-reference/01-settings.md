@@ -5,7 +5,7 @@ description: Every environment variable parade reads, with its default.
 
 ## Appearance
 
-Open the gear in the board sidebar to choose a theme. Parade keeps the selection in this browser. The picker includes Parade, Muster Black and the 41 built-in Rex themes.
+Open the gear in the board sidebar to choose a theme. Parade keeps the selection in this browser. Muster Black is the default. The picker also includes the 41 built-in Rex themes.
 
 ## Variables
 

@@ -16,17 +16,10 @@ const black: Theme = {
   },
 }
 
-const parade: Theme = {
-  ...merino, id: 'parade', name: 'Parade',
-  colors: { ...merino.colors, bg: '#09090b', raised: '#27272a', text: '#fafafa', accent: '#e4e4e7' },
-  ansi: ['#27272a', '#fb7185', '#4ade80', '#fbbf24', '#60a5fa', '#c084fc', '#22d3ee', '#e4e4e7'],
-}
-
-export const themes = [parade, black, ...rex]
-export const findTheme = (id?: string) => themes.find(theme => theme.id === id) ?? parade
+export const themes = [black, ...rex]
+export const findTheme = (id?: string) => themes.find(theme => theme.id === id) ?? black
 
 export function themeStyle(theme: Theme): CSSProperties {
-  if (theme.id === parade.id) return { colorScheme: 'dark' }
   const c = theme.colors
   return {
     colorScheme: theme.appearance,

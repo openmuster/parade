@@ -2343,7 +2343,11 @@ it('applies a theme to the board and restores it on reload', async () => {
   const page = await open('/?c=dev', { width: 360, height: 800 })
   try {
     await page.getByRole('link', { name: 'Appearance settings' }).click()
-    expect(await page.getByRole('radio').count()).toBe(43)
+    expect(await page.getByRole('radio').count()).toBe(42)
+    expect(await page.getByRole('radio', { name: 'Muster Black' }).isChecked()).toBe(true)
+    await page.context().addCookies([{ name: 'parade-theme', value: 'parade', url }])
+    await page.reload()
+    expect(await page.getByRole('radio', { name: 'Muster Black' }).isChecked()).toBe(true)
     expect(await page.locator('main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     await page.getByText('Alpine Milk', { exact: true }).click()
     expect(await page.locator('html').evaluate(el => getComputedStyle(el).colorScheme)).toBe('light')
