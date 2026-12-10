@@ -75,7 +75,7 @@ export function Agents(props: {
         ) : (
           <section aria-label="People and agents">
             <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              People and agents <span className="font-normal">{value.rows.length}</span>
+              Everyone <span className="font-normal tabular-nums">{value.rows.length}</span>
             </h2>
             <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
               {value.rows.map((row) => {
