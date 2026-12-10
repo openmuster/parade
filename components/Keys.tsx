@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { commandFor, isTyping, onMac, SHORTCUTS, step, stillOpen, strokeLabel, withNews, WRITING, type Command } from '@/lib/keys'
+import { Kbd } from '@keystoneui/react/kbd'
 import { Modal, ModalContent, ModalDescription, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 
 // By role, as ui-sdk's popups carry one; a native dialog, or anything modal, too.
@@ -151,7 +152,7 @@ export function KeySheet(props: { open: boolean; onOpenChange: (open: boolean) =
                   <dt>{row.what}</dt>
                   <dd className="flex gap-1">
                     {row.strokes.map((stroke) => (
-                      <kbd key={strokeLabel(stroke, mac)} className="rounded border bg-muted px-1.5 font-mono text-xs leading-5">{strokeLabel(stroke, mac)}</kbd>
+                      <Kbd key={strokeLabel(stroke, mac)}>{strokeLabel(stroke, mac)}</Kbd>
                     ))}
                   </dd>
                 </Fragment>

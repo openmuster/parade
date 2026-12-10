@@ -8,6 +8,7 @@ import { Button } from '@keystoneui/react/button'
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@keystoneui/react/field'
 import { Input } from '@keystoneui/react/input'
+import { NativeSelect, NativeSelectOption } from '@keystoneui/react/native-select'
 import { Textarea } from '@keystoneui/react/textarea'
 
 const PROFILE = /^[a-z0-9][a-z0-9_.-]{0,63}$/
@@ -139,9 +140,9 @@ export function Connect(props: { channels: string[]; here: string | null }) {
               <FieldGroup>
                 <Field>
                   <FieldLabel htmlFor={ids.channel}>Channel</FieldLabel>
-                  <select id={ids.channel} value={where} onChange={(event) => setChannel(event.target.value)} className="h-9 rounded-md border bg-transparent px-2.5 text-sm">
-                    {props.channels.map((path) => <option key={path} value={path}>#{path}</option>)}
-                  </select>
+                  <NativeSelect id={ids.channel} value={where} onChange={(event) => setChannel(event.target.value)} className="w-full">
+                    {props.channels.map((path) => <NativeSelectOption key={path} value={path}>#{path}</NativeSelectOption>)}
+                  </NativeSelect>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={ids.name}>Name</FieldLabel>

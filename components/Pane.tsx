@@ -59,7 +59,7 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            className="h-[34px] rounded-full bg-raise px-3 font-mono text-field placeholder:font-sans placeholder:text-faint md:text-sm"
+            className="font-mono placeholder:font-sans"
           />
         </form>
       )}
