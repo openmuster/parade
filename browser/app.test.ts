@@ -1884,17 +1884,27 @@ describe('keys, touch and a way in', () => {
     await page.close()
   })
 
-  it('on a touch screen, writes a new line with Enter, and keeps text boxes at 16px on a wide one too', async () => {
-    const root = await team.post({ channel: 'touch-enter', text: 'a thread typed into on a tablet' })
-    // A tablet: as wide as a desktop, and a finger, so iOS would zoom into anything under 16px.
-    const page = await open(`/?t=${root.id}`, { width: 1024, height: 768 }, true)
+  it('on a phone, writes a new line with Enter, and the send button sends', async () => {
+    const root = await team.post({ channel: 'touch-enter', text: 'a thread typed into on a phone' })
+    const page = await open(`/?t=${root.id}`, { width: 390, height: 844 }, true)
     const box = drawer(page).getByRole('combobox')
-    expect(await box.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
     await box.pressSequentially('one')
     await box.press('Enter')
     await box.pressSequentially('two')
     expect(await box.inputValue()).toBe('one\ntwo')
-    expect((await team.readThread({ id: root.id })).replies?.length ?? 0).toBe(0)
+    expect((await team.readThread({ id: root.id })).replies.length).toBe(0)
+    await page.close()
+  })
+
+  it('on a tablet, sends with Enter as a desktop does, and keeps text boxes at 16px', async () => {
+    const root = await team.post({ channel: 'touch-enter', text: 'a thread typed into on a tablet' })
+    // As wide as a desktop, and a finger: iOS would zoom into anything under 16px.
+    const page = await open(`/?t=${root.id}`, { width: 1024, height: 768 }, true)
+    const box = drawer(page).getByRole('combobox')
+    expect(await box.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
+    await box.pressSequentially('sent from a tablet')
+    await box.press('Enter')
+    await expect.poll(async () => (await team.readThread({ id: root.id })).replies.length).toBe(1)
     await page.getByRole('button', { name: 'Search or jump to' }).click()
     expect(await page.getByRole('combobox', { name: 'Search or jump to' }).evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
     await page.close()

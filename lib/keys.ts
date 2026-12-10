@@ -60,8 +60,12 @@ export function commandFor(press: Press, where: Where): Command | null {
   return null
 }
 
-/** Whether the main pointer is a finger: then there is no Shift for a new line, and Enter has to write one. */
-export const touch = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+/**
+ * Whether this is a phone: a finger, on a phone's width (the page's own phone layout, under 48rem). Its keyboard
+ * has no Shift for a new line, so Enter writes one and the send button sends, as in ChatGPT's and Claude's
+ * apps. A tablet sends with Enter, as a desktop does: it is often typed on with a keyboard.
+ */
+export const phone = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (width < 48rem)').matches
 
 /**
  * Whether a key belongs to an input method that is still composing a word (Japanese, Chinese, Korean): then

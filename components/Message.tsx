@@ -5,7 +5,7 @@ import { AppWindow, Ellipsis, EyeOff, Link, MessageSquare, Paperclip, Pencil, Sm
 import type { Message, Task } from '@openmuster/muster'
 import type { Act } from '@/lib/act'
 import { looksLikePicture } from '@/lib/files'
-import { composing, onMac, touch } from '@/lib/keys'
+import { composing, onMac, phone } from '@/lib/keys'
 import { splitTitle } from '@/lib/brief'
 import { byPerson, drawsCards, linkedReply, linkTo } from '@/lib/message'
 import type { Member } from '@/lib/roster'
@@ -147,7 +147,7 @@ function Editing({ message, members, change, done }: { message: Message; members
           if (event.key === 'Escape') {
             event.preventDefault()
             done()
-          } else if (event.key === 'Enter' && !event.shiftKey && !touch()) {
+          } else if (event.key === 'Enter' && !event.shiftKey && !phone()) {
             event.preventDefault()
             void save()
           }
@@ -156,7 +156,7 @@ function Editing({ message, members, change, done }: { message: Message; members
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Button size="xs" className="rounded-full" disabled={saving || draft.trim() === ''} onClick={() => void save()}>Save</Button>
         <Button size="xs" variant="ghost" className="rounded-full" onClick={done}>Cancel</Button>
-        <span className="pointer-coarse:hidden">Enter to save, Escape to cancel</span>
+        <span className="max-md:pointer-coarse:hidden">Enter to save, Escape to cancel</span>
       </div>
     </div>
   )

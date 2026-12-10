@@ -7,7 +7,7 @@ import { Refused, store } from '@/lib/client'
 import { browserStore, keepDraft, readDraft } from '@/lib/drafts'
 import { FILE_MAX, FILES_PER_MESSAGE } from '@/lib/files'
 import type { Member } from '@/lib/roster'
-import { composing, onMac, touch } from '@/lib/keys'
+import { composing, onMac, phone } from '@/lib/keys'
 import { handle } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Button } from '@keystoneui/react/button'
@@ -211,8 +211,8 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
               }
               return
             }
-            // On a touch screen there is no Shift for a new line: Enter writes one, and the send button sends.
-            if (event.key === 'Enter' && !event.shiftKey && (event.metaKey || event.ctrlKey || !touch())) {
+            // On a phone there is no Shift for a new line: Enter writes one, and the send button sends.
+            if (event.key === 'Enter' && !event.shiftKey && (event.metaKey || event.ctrlKey || !phone())) {
               event.preventDefault()
               if (event.metaKey || event.ctrlKey) {
                 if (props.answer) answer()
