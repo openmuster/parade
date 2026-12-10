@@ -116,6 +116,12 @@ describe('the page', () => {
     await page.locator('.msg.row', { hasText: 'landed live' }).getByRole('button', { name: 'Copy' }).click()
     expect(page.url()).not.toMatch(/t=/)
     await expect.poll(() => page.locator('.msg', { hasText: 'landed live' }).locator('.by b').textContent()).toBe('Claude')
+    // A row is a button, but its message's words can be selected and copied; its own controls' labels can't.
+    const userSelect = (el: Element) => getComputedStyle(el).userSelect
+    expect(await page.locator('.msg.row', { hasText: 'landed live' }).evaluate(userSelect)).not.toBe('none')
+    expect(await page.locator('.msg.row', { hasText: 'landed live' }).getByRole('button', { name: 'Copy' }).evaluate(userSelect)).toBe('none')
+    // No pull-to-refresh behind the page, but a sideways trackpad swipe still goes back and forward.
+    expect(await page.evaluate(() => { const style = getComputedStyle(document.documentElement); return [style.overscrollBehaviorY, style.overscrollBehaviorX] })).toEqual(['none', 'auto'])
 
     await page.locator('.msg.row', { hasText: 'landed live' }).click()
     await page.waitForURL(new RegExp(`t=${root.id}`))
@@ -1732,6 +1738,12 @@ describe('threads, activity and agents', () => {
 
   it('connects an agent parade doesn\'t start: a prompt to paste, held to the channel, kept nowhere, revoked here', async () => {
     const page = await open('/?c=dev&v=agents')
+    // The button lines up with the list's heading under it: the column centres its children, and that leaves the
+    // button's own inset alone.
+    const heading = page.getByRole('region', { name: 'People and agents' }).getByRole('heading')
+    const left = (locator: typeof heading) => locator.evaluate((el) => Math.round(el.getBoundingClientRect().left))
+    await heading.waitFor()
+    expect(await left(page.getByRole('button', { name: 'Connect an agent' }))).toBe(await left(heading))
     await page.getByRole('button', { name: 'Connect an agent' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name').fill('Helper')
