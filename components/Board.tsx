@@ -9,15 +9,15 @@ import type { Member } from '@/lib/roster'
 import { briefOf, titleOf } from '@/lib/brief'
 import { plain, settled } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@keystoneui/react/button'
+import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@keystoneui/react/field'
+import { Textarea } from '@keystoneui/react/textarea'
 import { ago, whoIsId } from './bits'
 import { TaskBoardCard, TaskBoardColumn, TaskBoardRoot } from './board/parts'
 import { withWhom } from './Message'
 import { NeedsAnswer } from './Question'
+import { Chip } from '@/components/parade/chip'
 
 /** Why a held task is held, in words: muster's kinds are words joined by underscores. */
 const holdWords = (kind: string): string => kind.replaceAll('_', ' ')
@@ -153,10 +153,10 @@ function Card({ task, members, asks }: { task: TaskListing; members: Member[]; a
       {brief.body.length > 0 && <p className="task-body line-clamp-3 text-xs break-words whitespace-pre-line text-muted-foreground">{brief.body.filter((line) => line !== '').join('\n')}</p>}
       {(with_ || task.hold || task.needs.length > 0 || task.rounds > 0 || outcome) && (
         <div className="flex flex-wrap items-center gap-1">
-          {with_ && <Badge variant="chip"><Hand /> <span>{with_}</span></Badge>}
-          {asks ? <NeedsAnswer /> : task.hold && task.hold.kind !== 'backlog' && <Badge variant="chip" data-state="blocked"><span>{task.hold.kind === 'needs_input' ? 'on hold' : holdWords(task.hold.kind)}</span></Badge>}
-          {task.state === 'waiting' && task.needs.length > 0 && <Badge variant="chip"><Link2 /> <span>waits on {task.needs.map((need) => `#${need}`).join(' ')}</span></Badge>}
-          {task.rounds > 0 && <Badge variant="chip"><RotateCcw /> <span>round {task.rounds + 1}</span></Badge>}
+          {with_ && <Chip><Hand /> <span>{with_}</span></Chip>}
+          {asks ? <NeedsAnswer /> : task.hold && task.hold.kind !== 'backlog' && <Chip data-state="blocked"><span>{task.hold.kind === 'needs_input' ? 'on hold' : holdWords(task.hold.kind)}</span></Chip>}
+          {task.state === 'waiting' && task.needs.length > 0 && <Chip><Link2 /> <span>waits on {task.needs.map((need) => `#${need}`).join(' ')}</span></Chip>}
+          {task.rounds > 0 && <Chip><RotateCcw /> <span>round {task.rounds + 1}</span></Chip>}
           {outcome && <span className={cn('w-full truncate text-xs', asks ? 'text-foreground' : 'text-muted-foreground')} title={outcome}><ArrowRight className="mr-1 inline size-3" />{outcome}</span>}
         </div>
       )}
@@ -179,12 +179,12 @@ function NewTask(props: { open: boolean; backlog: boolean; channel: string; onCl
     }
   }
   return (
-    <Dialog open={props.open} onOpenChange={(open) => { if (!open) props.onClose() }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>New task in #{props.channel}</DialogTitle>
-          <DialogDescription>A thread with a state. Ready work is anyone's to claim; parked work waits in the backlog until you ready it.</DialogDescription>
-        </DialogHeader>
+    <Modal open={props.open} onOpenChange={(open) => { if (!open) props.onClose() }}>
+      <ModalContent className="sm:max-w-md" initialFocus={() => document.getElementById(id)}>
+        <ModalHeader>
+          <ModalTitle>New task in #{props.channel}</ModalTitle>
+          <ModalDescription>A thread with a state. Ready work is anyone's to claim; parked work waits in the backlog until you ready it.</ModalDescription>
+        </ModalHeader>
         <form onSubmit={(event) => { event.preventDefault(); void make(props.backlog) }}>
           <FieldGroup>
             <Field>
@@ -202,11 +202,11 @@ function NewTask(props: { open: boolean; backlog: boolean; channel: string; onCl
             </Field>
           </FieldGroup>
         </form>
-        <DialogFooter>
+        <ModalFooter>
           <Button variant={props.backlog ? 'default' : 'outline'} disabled={!text.trim() || busy} onClick={() => void make(true)}>Park in backlog</Button>
           <Button variant={props.backlog ? 'outline' : 'default'} disabled={!text.trim() || busy} onClick={() => void make(false)}>Add to Ready</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
   )
 }

@@ -3,13 +3,13 @@
 import { useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { Message, MessageAvatar, MessageContent, MessageHeader } from '@/components/ui/message'
-import { Badge } from '@/components/ui/badge'
-import { Spinner } from '@/components/ui/spinner'
+import { Spinner } from '@keystoneui/react/spinner'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace'
 import { show, type Activity, type Working } from '@/lib/working'
 import type { Member } from '@/lib/roster'
 import { makerOfProfile } from '@/lib/maker'
 import { Face, tint } from './bits'
+import { AgentTag } from '@/components/parade/chip'
 
 // How long a wake may run (parade.config.ts). Activity that started longer ago than this was never
 // finished off (the host was killed mid-wake), and is not shown as work in progress.
@@ -48,7 +48,7 @@ export function WorkingCard({ working, members }: { working: Working; members: M
       <MessageContent className="gap-1.5">
         <MessageHeader className="by flex-wrap items-baseline gap-x-1.5 px-0" style={{ '--name': person.colour } as React.CSSProperties}>
           <b className="text-base font-semibold text-(--name)">{person.name}</b>
-          <Badge variant="agent" className="self-center">Agent</Badge>
+          <AgentTag className="self-center" />
           <span>is working{working.resumed ? ', picking up where it left off' : ''}</span>
         </MessageHeader>
         <Trace className="gap-1.5">

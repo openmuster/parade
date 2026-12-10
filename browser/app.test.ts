@@ -88,7 +88,7 @@ describe('the page', () => {
     const root = await team.as('claude').post({ channel: 'dev', text: 'landed live <img src=x onerror="document.title=\'pwned\'"> <b>bold</b>\n```html\n<img src=x onerror="document.title=\'pwned\'">\n```\n' })
     await page.getByText('landed live').waitFor()
     // Fenced code is coloured once its language loads: wait for that, then look again.
-    await page.locator('.msg [data-slot=code-block-code] span[style]').first().waitFor()
+    await page.locator('.msg [data-slot=code-block-content] span[style]').first().waitFor()
     expect(await page.locator('.body img, .body b').count()).toBe(0)
     expect(await page.title()).toMatch(/^(\(\d+\) |\* )?parade$/)
     // Copying the code doesn't open the thread its row stands for.

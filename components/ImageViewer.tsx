@@ -4,8 +4,8 @@ import { ChevronLeft, ChevronRight, Download, PanelRight } from 'lucide-react'
 import type { Attachment } from '@openmuster/muster'
 import { stepPicture } from '@/lib/viewer'
 import { cn } from '@/lib/utils'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Button, buttonVariants } from '@keystoneui/react/button'
+import { Modal, ModalContent, ModalTitle } from '@keystoneui/react/modal'
 import { fileUrl } from './bits'
 
 /**
@@ -21,8 +21,8 @@ export function ImageViewer(props: { message: number; pictures: Attachment[]; at
   const file = at === null ? undefined : pictures[at]
   const url = file ? fileUrl(props.message, file.id) : ''
   return (
-    <Dialog open={!!file} onOpenChange={(open: boolean) => { if (!open) props.onAt(null) }}>
-      <DialogContent
+    <Modal open={!!file} onOpenChange={(open: boolean) => { if (!open) props.onAt(null) }}>
+      <ModalContent
         className="viewer inset-0 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-fit translate-x-0 translate-y-0 max-w-[calc(100vw-2rem)] min-w-72 flex-col gap-3 p-3 sm:max-w-[calc(100vw-2rem)]"
         aria-describedby={undefined}
         onKeyDown={(event) => {
@@ -41,7 +41,7 @@ export function ImageViewer(props: { message: number; pictures: Attachment[]; at
               <img key={url} src={url} alt={file.name} className="block max-h-[calc(100dvh-9rem)] max-w-full max-md:max-h-[calc(100dvh-11rem)] rounded-md object-contain" />
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <DialogTitle className="min-w-40 flex-1 truncate text-sm" title={file.name}>{file.name}</DialogTitle>
+              <ModalTitle className="min-w-40 flex-1 truncate text-sm" title={file.name}>{file.name}</ModalTitle>
               {pictures.length > 1 && (
                 <>
                   <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Previous picture" disabled={at === 0} onClick={() => props.onAt(Math.max(0, at! - 1))}><ChevronLeft /></Button>
@@ -56,7 +56,7 @@ export function ImageViewer(props: { message: number; pictures: Attachment[]; at
             </div>
           </>
         )}
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }

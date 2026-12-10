@@ -21,6 +21,10 @@
     "demo": "node scripts/seed.ts && node scripts/dev.ts --demo"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@keystoneui/react": "1.0.0-beta.28",
     "@openmuster/muster": "0.3.1-alpha.19",
     "@ui-sdk/core": "0.1.0-beta.24",
     "@ui-sdk/react": "0.1.0-beta.24",

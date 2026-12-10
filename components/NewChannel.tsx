@@ -4,10 +4,10 @@ import { useId, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { channelPath } from '@/lib/channel'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import { Button } from '@keystoneui/react/button'
+import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@keystoneui/react/field'
+import { Input } from '@keystoneui/react/input'
 
 /**
  * Under the channels in the rail: makes a channel on the board and opens it. A name the board would refuse is
@@ -33,15 +33,15 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
   return (
     <>
       <Button variant="ghost" className={cn('size-(--tap) flex-none rounded-lg p-0 text-muted-foreground', props.className)} aria-label="New channel" title="New channel" onClick={() => setOpen(true)}><Plus /></Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>New channel</DialogTitle>
-            <DialogDescription>A place on the board for threads and tasks.</DialogDescription>
-          </DialogHeader>
+      <Modal open={open} onOpenChange={setOpen}>
+        <ModalContent className="sm:max-w-sm" initialFocus={() => document.getElementById(id)}>
+          <ModalHeader>
+            <ModalTitle>New channel</ModalTitle>
+            <ModalDescription>A place on the board for threads and tasks.</ModalDescription>
+          </ModalHeader>
           <form onSubmit={(event) => { event.preventDefault(); void make() }}>
             <FieldGroup>
-              <Field data-invalid={typed !== '' && !path}>
+              <Field>
                 <FieldLabel htmlFor={id}>Name</FieldLabel>
                 <Input id={id} value={name} onChange={(event) => setName(event.target.value)} placeholder="design/posters" autoComplete="off" spellCheck={false} aria-invalid={typed !== '' && !path} autoFocus />
                 {typed !== '' && !path ? (
@@ -52,11 +52,11 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
               </Field>
             </FieldGroup>
           </form>
-          <DialogFooter>
+          <ModalFooter>
             <Button disabled={!path || busy} onClick={() => void make()}>Create</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </>
   )
 }

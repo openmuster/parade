@@ -6,10 +6,10 @@ import type { ThreadRow } from '@/lib/follow'
 import type { Member } from '@/lib/roster'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Spinner } from '@/components/ui/spinner'
-import { toast } from '@/components/ui/toast'
+import { Button } from '@keystoneui/react/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
+import { Spinner } from '@keystoneui/react/spinner'
+import { toast } from '@/lib/toast'
 import { ago, Face, whoIsId } from './bits'
 import type { Notice } from './Connection'
 import { Live } from './Pane'
@@ -57,7 +57,7 @@ export function ListState({ problem }: { problem: string | null }) {
   return (
     <Empty>
       <EmptyHeader>
-        {problem ? <EmptyTitle className="text-base font-semibold">This list can't be read</EmptyTitle> : <Spinner className="text-muted-foreground" />}
+        {problem ? <EmptyTitle>This list can't be read</EmptyTitle> : <Spinner className="text-muted-foreground" />}
         <EmptyDescription>{problem ?? 'reading the board…'}</EmptyDescription>
       </EmptyHeader>
     </Empty>
@@ -78,7 +78,7 @@ export function Threads({ cursor, members, onOpen }: { cursor: number; members: 
         ) : value.threads.length === 0 ? (
           <Empty>
             <EmptyHeader>
-              <EmptyTitle className="text-base font-semibold">No threads to follow yet</EmptyTitle>
+              <EmptyTitle>No threads to follow yet</EmptyTitle>
               <EmptyDescription>Threads you start, reply in, are named in, or follow gather here once someone answers.</EmptyDescription>
             </EmptyHeader>
           </Empty>

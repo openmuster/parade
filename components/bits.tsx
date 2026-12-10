@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback } from '@keystoneui/react/avatar'
 import type { By } from '@openmuster/muster'
 import type { Member } from '@/lib/roster'
 import { GLYPHS } from '@/lib/glyphs'

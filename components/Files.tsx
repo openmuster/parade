@@ -8,8 +8,8 @@ import { looksLikePicture } from '@/lib/files'
 import type { Member } from '@/lib/roster'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { buttonVariants } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { buttonVariants } from '@keystoneui/react/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { ago, fileUrl, size, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
 import { ListState, useBoardRead } from './Threads'
@@ -30,7 +30,7 @@ export function Files({ channel, cursor, members, onOpen }: { channel: string; c
       ) : value.files.length === 0 ? (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle className="text-base font-semibold">No files here yet</EmptyTitle>
+            <EmptyTitle>No files here yet</EmptyTitle>
             <EmptyDescription>Files attached in #{channel}, in a thread or a reply, show up here.</EmptyDescription>
           </EmptyHeader>
         </Empty>

@@ -8,11 +8,11 @@ import type { Member } from '@/lib/roster'
 import { titleOf } from '@/lib/brief'
 import { handle } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button } from '@keystoneui/react/button'
 import { ago, Face } from './bits'
 import { Connect } from './Connect'
 import { ListState, useBoardRead } from './Threads'
+import { AgentTag } from '@/components/parade/chip'
 
 /** How often the list is read again while open, for who is listening. */
 const PRESENCE_EVERY = 15_000
@@ -113,7 +113,7 @@ export function Agents(props: {
                       )}
                     </span>
                     <span className="role col-start-3 row-start-1 self-center">
-                      {row.you ? <span className="text-xs text-muted-foreground">you</span> : agent ? <Badge variant="agent">Agent</Badge> : null}
+                      {row.you ? <span className="text-xs text-muted-foreground">you</span> : agent ? <AgentTag /> : null}
                     </span>
                     <span className="col-span-2 col-start-2 text-xs text-muted-foreground">
                       {row.last ? <>Last heard <time dateTime={row.last.at}>{ago(row.last.at)}</time>{ago(row.last.at) === 'now' ? '' : ' ago'} in <span className="font-mono">#{row.last.channel}</span></> : 'Not heard from yet'}

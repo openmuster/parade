@@ -10,7 +10,7 @@ import type { Member } from '@/lib/roster'
 import type { Pending } from '@/lib/store'
 import type { Working } from '@/lib/working'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { Button } from '@keystoneui/react/button'
 import { Face, whoIsId } from './bits'
 import { Composer } from './Composer'
 import { DayDivider, dayStarts } from './DayDivider'
@@ -103,7 +103,7 @@ export function ThreadDrawer(props: {
   const placeholder = props.asked && props.canAnswer ? `Answer ${whoIsId(props.asked.by, members).name}…` : 'Reply…'
   return (
     // Focusable itself (not in the tab order), so a click on a message's text keeps the focus in it, and Escape closes it.
-    <aside ref={self} tabIndex={-1} className={cn('panel drawer flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[22px] border bg-card outline-none', 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:[grid-area:2/1/3/2] max-md:rounded-[18px]')} aria-label={`Thread in #${channel}`} data-thread-open={id}>
+    <aside ref={self} tabIndex={-1} className={cn('panel drawer flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel outline-none', 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:[grid-area:2/1/3/2]')} aria-label={`Thread in #${channel}`} data-thread-open={id}>
       <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
         <Button variant="ghost" size="icon" className={cn(iconButton, 'md:hidden')} aria-label={`Back to #${channel}`} onClick={props.onClose}><ChevronLeft /></Button>
         <h2 tabIndex={-1} className="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-sm outline-none">

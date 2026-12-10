@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { commandFor, isTyping, onMac, SHORTCUTS, step, stillOpen, strokeLabel, withNews, WRITING, type Command } from '@/lib/keys'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Modal, ModalContent, ModalDescription, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 
 // By role, as ui-sdk's popups carry one; a native dialog, or anything modal, too.
 const POPUP = '[role=dialog], [role=alertdialog], [role=menu], dialog[open], [aria-modal=true]'
@@ -136,12 +136,12 @@ export function useKeys(actions: KeyActions) {
 export function KeySheet(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const mac = useMemo(() => (typeof navigator === 'undefined' ? true : onMac()), [])
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogDescription>In a text box only {mac ? '⌘K and ⌘/' : 'Ctrl+K and Ctrl+/'} work, and Escape in a thread: every other key there is yours.</DialogDescription>
-        </DialogHeader>
+    <Modal open={props.open} onOpenChange={props.onOpenChange}>
+      <ModalContent className="sm:max-w-md">
+        <ModalHeader>
+          <ModalTitle>Keyboard shortcuts</ModalTitle>
+          <ModalDescription>In a text box only {mac ? '⌘K and ⌘/' : 'Ctrl+K and Ctrl+/'} work, and Escape in a thread: every other key there is yours.</ModalDescription>
+        </ModalHeader>
         {[...SHORTCUTS, WRITING].map((group) => (
           <section key={group.title} className="grid gap-1.5">
             <h3 className="text-xs font-medium text-muted-foreground">{group.title}</h3>
@@ -159,7 +159,7 @@ export function KeySheet(props: { open: boolean; onOpenChange: (open: boolean) =
             </dl>
           </section>
         ))}
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }

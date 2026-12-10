@@ -3,10 +3,10 @@
 import { useEffect, useId, useState } from 'react'
 import { dayNumber } from '@/lib/days'
 import { dayOfInput, inputOfDay } from '@/lib/jump'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import { Button } from '@keystoneui/react/button'
+import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
+import { Field, FieldLabel } from '@keystoneui/react/field'
+import { Input } from '@keystoneui/react/input'
 import { zone } from './DayDivider'
 
 /**
@@ -28,22 +28,22 @@ export function JumpToDate(props: { channel: string; from: string | null; onOpen
     props.onJump(day)
   }
   return (
-    <Dialog open={open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="sm:max-w-xs">
-        <DialogHeader>
-          <DialogTitle>Jump to a date</DialogTitle>
-          <DialogDescription>The first thread in #{props.channel} on that day or after it.</DialogDescription>
-        </DialogHeader>
+    <Modal open={open} onOpenChange={props.onOpenChange}>
+      <ModalContent className="sm:max-w-xs" initialFocus={() => document.getElementById(id)}>
+        <ModalHeader>
+          <ModalTitle>Jump to a date</ModalTitle>
+          <ModalDescription>The first thread in #{props.channel} on that day or after it.</ModalDescription>
+        </ModalHeader>
         <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); go() }}>
           <Field>
             <FieldLabel htmlFor={id}>Date</FieldLabel>
             <Input id={id} type="date" value={value} max={today} required onChange={(event) => setValue(event.target.value)} autoFocus />
           </Field>
-          <DialogFooter>
+          <ModalFooter>
             <Button type="submit" disabled={day === null}>Go</Button>
-          </DialogFooter>
+          </ModalFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }

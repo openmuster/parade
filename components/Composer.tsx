@@ -10,9 +10,9 @@ import type { Member } from '@/lib/roster'
 import { onMac } from '@/lib/keys'
 import { handle } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button } from '@keystoneui/react/button'
 import { Face, size } from './bits'
+import { Chip } from '@/components/parade/chip'
 
 /** The `@word` the caret is at the end of, and where it starts: what the picker completes. */
 export function mentionAt(text: string, caret: number): { from: number; word: string } | null {
@@ -150,10 +150,10 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
       {files.length > 0 && (
         <div className="drafts mb-2 flex flex-wrap gap-1.5">
           {files.map((file) => (
-            <Badge key={file.id} variant="chip" className="chip pr-1">
+            <Chip key={file.id} className="chip pr-1">
               <Paperclip /> <span>{file.name}</span> · {size(file.size)}
               <Button variant="ghost" size="icon-xs" className="size-4 rounded-full" aria-label={`Remove ${file.name}`} onClick={() => setFiles((held) => held.filter((entry) => entry.id !== file.id))}><X /></Button>
-            </Badge>
+            </Chip>
           ))}
         </div>
       )}

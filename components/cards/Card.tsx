@@ -4,7 +4,7 @@ import { Component, Fragment, type ReactNode } from 'react'
 import { ExternalLink, ImageOff } from 'lucide-react'
 import { cardOf, type Chart, type Node, type Rich, type Spec } from '@/lib/cards'
 import { cn } from '@/lib/utils'
-import { buttonVariants } from '@/components/ui/button'
+import { buttonVariants } from '@keystoneui/react/button'
 
 // A card from a json-render spec, drawn by parade's own pieces. lib/cards.ts has already reduced the spec to
 // what each piece needs, as text: here nothing is spread onto an element, and no style comes from a spec.

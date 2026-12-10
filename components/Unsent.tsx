@@ -2,8 +2,8 @@
 
 import { CornerDownLeft, Paperclip, RotateCw, X } from 'lucide-react'
 import type { Pending } from '@/lib/store'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button } from '@keystoneui/react/button'
+import { Chip } from '@/components/parade/chip'
 
 /**
  * A send the board refused, or that never got an answer. What was written stays, as text, with its files,
@@ -22,7 +22,7 @@ export function Unsent(props: { entry: Pending; onRetry: () => void; onReply: ()
       {entry.attachments.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {entry.attachments.map((file) => (
-            <Badge key={file.id} variant="chip" className="chip"><Paperclip /> <span>{file.name}</span></Badge>
+            <Chip key={file.id} className="chip"><Paperclip /> <span>{file.name}</span></Chip>
           ))}
         </div>
       )}

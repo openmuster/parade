@@ -7,8 +7,9 @@ import { channelMarks, firstUnread, hasNews, newer, notifying, titled, toMark, t
 import type { Snapshot } from '@/lib/snapshot'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { toast } from '@/components/ui/toast'
+import { Badge } from '@keystoneui/react/badge'
+import { Button } from '@keystoneui/react/button'
+import { toast } from '@/lib/toast'
 import { whoIsId } from './bits'
 
 /** Whether the person is looking: the tab is shown and has the focus. Nothing is marked read otherwise. */
@@ -235,8 +236,8 @@ export function UnreadBadge({ unread }: { unread: ChannelUnread | undefined }) {
   // At the end of the channel's line in the rail: how much is new, and a mark when some of it names you.
   return (
     <span className="pointer-events-none ml-auto flex flex-none items-center gap-1" aria-hidden>
-      {unread.mentions > 0 && <span className="unread-mentions min-w-4 rounded-full bg-primary px-1.5 text-center font-sans text-[11px] leading-4 font-semibold tracking-normal text-primary-foreground">@{unread.mentions > 1 ? many(unread.mentions) : ''}</span>}
-      {count > 0 && <span className="unread-count min-w-4 rounded-full bg-line-strong px-1.5 text-center font-sans text-[11px] leading-4 font-semibold tracking-normal text-foreground">{many(count)}</span>}
+      {unread.mentions > 0 && <Badge size="sm" className="unread-mentions tracking-normal">@{unread.mentions > 1 ? many(unread.mentions) : ''}</Badge>}
+      {count > 0 && <Badge variant="secondary" size="sm" className="unread-count tracking-normal text-foreground">{many(count)}</Badge>}
     </span>
   )
 }

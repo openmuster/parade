@@ -3,7 +3,7 @@
 import { CalendarDays, ChevronDown } from 'lucide-react'
 import { dayBreaks, dayLabel } from '@/lib/days'
 import { PRESETS, type Preset } from '@/lib/jump'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@keystoneui/react/dropdown-menu'
 
 /** The reader's time zone, as their browser says. */
 export const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -52,14 +52,14 @@ function DayMenu({ at, label, jump }: { at: string; label: string; jump: DayJump
         <time dateTime={at}>{label}</time>
         <ChevronDown className="size-3" aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="center" className="w-44" finalFocus="none">
+      <DropdownMenuContent align="center" className="w-44" finalFocus={false}>
         <DropdownMenuGroup>
           {PRESETS.map(({ preset, name }) => (
-            <DropdownMenuItem key={preset} value={preset} onSelect={() => jump.preset(preset)}>{name}</DropdownMenuItem>
+            <DropdownMenuItem key={preset} onClick={() => jump.preset(preset)}>{name}</DropdownMenuItem>
           ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem value="choose" onSelect={() => jump.choose(at)}><CalendarDays /> Choose a date…</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => jump.choose(at)}><CalendarDays /> Choose a date…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
