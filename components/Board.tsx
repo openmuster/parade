@@ -18,7 +18,7 @@ import { plain, settled } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { useFlip } from '@/hooks/use-flip'
 import { Chip } from '@/components/parade/chip'
-import { ago, whoIsId } from './bits'
+import { Ago, whoIsId } from './bits'
 import { withWhom } from './Message'
 import { NeedsAnswer } from './Question'
 
@@ -291,7 +291,7 @@ function CardBody({ task, members, asks }: { task: TaskListing; members: Member[
         <span className="shrink-0 font-mono">#{task.id}</span>
         {task.labels.ref && <span className="min-w-0 truncate text-foreground" title={task.labels.ref}>{task.labels.ref}</span>}
         <span className="flex-1" />
-        <time className="shrink-0" dateTime={task.at} title={new Date(task.at).toLocaleString()}>{ago(task.at)}</time>
+        <Ago className="shrink-0" at={task.at} title={new Date(task.at).toLocaleString()} />
       </div>
       {brief.title && <p className="task-title line-clamp-2 text-sm font-medium break-words">{brief.title}</p>}
       {brief.body.length > 0 && <p className="task-body line-clamp-3 text-xs break-words whitespace-pre-line text-muted-foreground">{brief.body.filter((line) => line !== '').join('\n')}</p>}

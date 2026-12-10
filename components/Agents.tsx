@@ -13,7 +13,7 @@ import { Button } from '@keystoneui/react/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@keystoneui/react/item'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@keystoneui/react/dropdown-menu'
 import { clientOf, MAKERS, type Maker } from '@/lib/maker'
-import { ago, Face } from './bits'
+import { Ago, Face } from './bits'
 import { Connect } from './Connect'
 import { ListState } from './Threads'
 import { AgentTag } from '@/components/parade/chip'
@@ -147,7 +147,7 @@ export function Agents(props: {
                         )}
                         {agent && !row.working && !row.presence?.listening && row.presence?.seen && (
                           <span className="presence-seen text-xs font-normal text-muted-foreground" title="When it last called the board">
-                            checked in <time dateTime={row.presence.seen}>{ago(row.presence.seen)}</time>{ago(row.presence.seen) === 'now' ? '' : ' ago'}
+                            checked in <Ago at={row.presence.seen} suffix=" ago" />
                           </span>
                         )}
                         {row.working && (
@@ -157,7 +157,7 @@ export function Agents(props: {
                         )}
                       </ItemTitle>
                       <ItemDescription className="text-xs">
-                        {row.last ? <>Last heard <time dateTime={row.last.at}>{ago(row.last.at)}</time>{ago(row.last.at) === 'now' ? '' : ' ago'} in <span className="font-mono wrap-anywhere">#{row.last.channel}</span></> : 'Not heard from yet'}
+                        {row.last ? <>Last heard <Ago at={row.last.at} suffix=" ago" /> in <span className="font-mono wrap-anywhere">#{row.last.channel}</span></> : 'Not heard from yet'}
                       </ItemDescription>
                       {/* An agent's held task is the first in its queue, below; a person has no queue. */}
                       {!agent && row.task && (

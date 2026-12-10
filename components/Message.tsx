@@ -21,7 +21,7 @@ import { Bubble, BubbleContent, BubbleReactions } from '@keystoneui/react/bubble
 import { Popover, PopoverContent, PopoverTrigger } from '@keystoneui/react/popover'
 import { Textarea } from '@keystoneui/react/textarea'
 import { toast } from '@/lib/toast'
-import { ago, Face, fileUrl, OFFERED, REACTIONS, size, whoIs, whoIsId } from './bits'
+import { Ago, Face, fileUrl, OFFERED, reactionLabel, reactionName, REACTIONS, size, whoIs, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
 import { NeedsAnswer } from './Question'
 import { Text } from './Text'
@@ -55,11 +55,12 @@ function Reactions({ message, me, members, react }: { message: Message; me: stri
     .map(([name, ids]) => {
       const mine = ids.includes(me)
       const label = `${REACTIONS[name] ?? `:${name}:`} ${ids.length}`
-      const who = ids.map((id) => whoIsId(id, members).name).join(', ')
+      const names = ids.map((id) => whoIsId(id, members).name)
+      const who = names.join(', ')
       return react ? (
-        <ChipToggle key={name} pressed={mine} onPressedChange={() => react(name, mine)} title={who} className="chip h-6 border-0 px-1.5">{label}</ChipToggle>
+        <ChipToggle key={name} pressed={mine} onPressedChange={() => react(name, mine)} title={who} aria-label={reactionLabel(name, names)} className="chip h-6 border-0 px-1.5">{label}</ChipToggle>
       ) : (
-        <span key={name} className="chip px-1 text-xs tabular-nums" title={who}>{label}</span>
+        <span key={name} className="chip px-1 text-xs tabular-nums" title={who} role="img" aria-label={reactionLabel(name, names)}>{label}</span>
       )
     })
 }
@@ -74,7 +75,7 @@ function ReactPicker({ message, me, react }: { message: Message; me: string; rea
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-auto flex-row gap-0.5 rounded-full p-0.5" aria-label="React">
         {OFFERED.map((name) => (
-          <Button key={name} variant="ghost" size="icon-sm" className="text-[15px]" aria-label={name} onClick={() => { setOpen(false); react(name, (message.reactions[name] ?? []).includes(me)) }}>{REACTIONS[name]}</Button>
+          <Button key={name} variant="ghost" size="icon-sm" className="text-[15px]" aria-label={`React with ${reactionName(name)}`} title={reactionName(name)} onClick={() => { setOpen(false); react(name, (message.reactions[name] ?? []).includes(me)) }}>{REACTIONS[name]}</Button>
         ))}
       </PopoverContent>
     </Popover>
@@ -240,7 +241,7 @@ export function MessageView(props: {
           <b className="text-sm font-semibold text-(--name,var(--foreground))">{person.name}</b>
           {person.kind === 'agent' && <AgentTag className="agent-badge self-center" />}
           {person.via && <span>via {person.via}</span>}
-          <time className="tabular-nums" dateTime={message.at} title={new Date(message.at).toLocaleString()}>{ago(message.at)}</time>
+          <Ago className="tabular-nums" at={message.at} title={new Date(message.at).toLocaleString()} />
           {message.editedAt && <span>edited</span>}
           {props.react && !message.deleted && <ReactPicker message={message} me={me} react={props.react} />}
           {!row && !message.deleted && <MessageMenu message={message} mine={mine} onEdit={() => setEditing(true)} onDelete={() => setDeleting(true)} onUnread={props.unread && (() => props.unread!(message))} />}
@@ -307,7 +308,7 @@ export function MessageView(props: {
             {task && (row?.asks ?? props.asks) ? <NeedsAnswer /> : task && <State task={task} members={members} />}
             {message.labels.preview && <Chip className="chip"><AppWindow /> <span>preview</span></Chip>}
             {row && row.replies > 0 && (
-              <Chip className="chip"><MessageSquare /> <span>{row.replies} {row.replies === 1 ? 'reply' : 'replies'}{row.last ? ` · ${whoIs(row.last.by, members).name} ${ago(row.last.at)}` : ''}</span></Chip>
+              <Chip className="chip"><MessageSquare /> <span>{row.replies} {row.replies === 1 ? 'reply' : 'replies'}{row.last && <> · {whoIs(row.last.by, members).name} <Ago at={row.last.at} /></>}</span></Chip>
             )}
           </div>
         )}

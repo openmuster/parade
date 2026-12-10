@@ -9,7 +9,7 @@ import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Badge } from '@keystoneui/react/badge'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
-import { ago, Face, whoIsId } from './bits'
+import { Ago, Face, whoIsId } from './bits'
 import { ListState } from './Threads'
 import { AgentTag } from '@/components/parade/chip'
 import { useBoardRead } from '@/hooks/use-board-read'
@@ -64,7 +64,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                           <MessageCircleQuestionMark className="size-3.5 flex-none text-warn" aria-hidden />
                           <span className="min-w-0 flex-1 truncate"><b className="font-semibold text-foreground">{who.name}</b>{who.via ? ` via ${who.via}` : ''} asks in <span className="font-mono">#{question.channel}</span> · #{question.id} {question.title}</span>
-                          <time className="flex-none" dateTime={question.at}>{ago(question.at)}</time>
+                          <Ago className="flex-none" at={question.at} />
                         </span>
                         {/* The board's words, drawn as text. */}
                         <span className="line-clamp-2 text-base text-foreground">{question.question ?? 'Waiting for your answer'}</span>
@@ -95,7 +95,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                         {item.kind === 'mention' ? 'Mention' : 'Reply'} in <span className="font-mono">#{item.channel}</span>
                         {item.root !== null && <> · {titleOf(plain(item.root, nameOf))}</>}
                       </span>
-                      <time className="ml-auto flex-none" dateTime={item.at}>{ago(item.at)}</time>
+                      <Ago className="ml-auto flex-none" at={item.at} />
                       {item.unread && (
                         <Badge variant={item.kind === 'mention' ? 'default' : 'secondary'} className="unread flex-none tabular-nums">
                           {item.kind === 'reply' && item.replies > 1 ? `${many(item.replies)} new` : 'new'}

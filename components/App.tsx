@@ -6,7 +6,7 @@ import type { Attachment, Message } from '@openmuster/muster'
 import { read, Refused, write } from '@/lib/client'
 import { COLUMN_NAMES, type Column } from '@/lib/columns'
 import { draftKey } from '@/lib/drafts'
-import { sameUnder, withoutThread, withThread, type View } from '@/lib/drawer'
+import { sameUnder, tabTitle, withoutThread, withThread, type View } from '@/lib/drawer'
 import { LIST_NAMES, listOf } from '@/lib/follow'
 import { shown as whatToShow, type Page, type Shown } from '@/lib/preview'
 import type { Snapshot } from '@/lib/snapshot'
@@ -280,7 +280,7 @@ export function App() {
   // The channel's files cover its list the same way; a thread opened from them opens beside them.
   const filing = !!view?.files && !listing
   const looked = useMemo(() => ((listing || filing) && snapshot ? { ...snapshot, threads: [] } : snapshot), [listing, filing, snapshot])
-  const unread = useUnread(looked, { open: (to, thread) => openThread(to, thread) })
+  const unread = useUnread(looked, { open: (to, thread) => openThread(to, thread), title: tabTitle({ channel, list: listing, files: filing, board }) })
   // The channels in the rail's order, grouped by their first part: the order the keys step through and the palette lists.
   const railChannels = useMemo(() => railOrder(channelTree(snapshot?.channels.map((entry) => entry.path) ?? [])), [snapshot?.channels])
   const keys = useKeys({
@@ -484,6 +484,7 @@ export function App() {
   if (!snapshot) {
     return (
       <main className={cn(shell, 'grid-cols-1')} data-tab="chat">
+        <title>{unread.title}</title>
         <Empty>
           {state.blocked ? (
             <EmptyHeader>
@@ -530,6 +531,7 @@ export function App() {
 
   return (
     <main className={cn(shell, 'relative', columns)} style={splitStyle(split)} data-tab={wide ? 'chat' : tab}>
+      <title>{unread.title}</title>
       {/* The rail: Keystone's sidebar, in its column of the page. On a phone it lies along the top, one row that wraps. */}
       <SidebarProvider className="contents">
         <nav className="flex min-h-0 min-w-0" aria-label="Channels and who is here">

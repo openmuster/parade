@@ -13,7 +13,7 @@ import { Button } from '@keystoneui/react/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { Spinner } from '@keystoneui/react/spinner'
 import { toast } from '@/lib/toast'
-import { ago, Face, whoIsId } from '@/components/bits'
+import { Ago, Face, whoIsId } from '@/components/bits'
 import { Live } from '@/components/Pane'
 import { useBoardRead } from '@/hooks/use-board-read'
 import { type Notice } from '@/hooks/use-feed-notice'
@@ -120,7 +120,7 @@ function FollowedRow({ row, members, onOpen }: { row: ThreadRow; members: Member
         {/* The board's words, drawn as text: nothing a message says is markup. */}
         <span className="line-clamp-2 text-base text-foreground">{plain(row.text, nameOf)}</span>
         <span className="text-xs text-muted-foreground">
-          <b className="font-medium text-foreground">{who.name}</b> replied · <time dateTime={row.last.at}>{ago(row.last.at)}</time> · {row.replies} {row.replies === 1 ? 'reply' : 'replies'}
+          <b className="font-medium text-foreground">{who.name}</b> replied · <Ago at={row.last.at} /> · {row.replies} {row.replies === 1 ? 'reply' : 'replies'}
         </span>
       </button>
     </li>

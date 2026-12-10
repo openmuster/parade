@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { AttachmentTitle } from '@keystoneui/react/attachment'
 import { buttonVariants } from '@keystoneui/react/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
-import { ago, fileUrl, size, whoIsId } from './bits'
+import { Ago, fileUrl, size, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
 import { ListState } from './Threads'
 import { useBoardRead } from '@/hooks/use-board-read'
@@ -59,7 +59,7 @@ export function Files({ channel, cursor, members, onOpen }: { channel: string; c
                   <button type="button" className="min-w-0 rounded-sm text-left focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50" aria-label={entry.file.name} aria-describedby={`${id}-${entry.message}-${entry.file.id}`} onClick={() => onOpen(entry.thread, entry.message)}>
                     <AttachmentTitle className="text-base text-foreground">{entry.file.name}</AttachmentTitle>
                     <span id={`${id}-${entry.message}-${entry.file.id}`} className="block truncate text-xs text-muted-foreground">
-                      {size(entry.file.size)} · <b className="font-medium text-foreground">{nameOf(entry.by)}</b> · <time dateTime={entry.at} title={new Date(entry.at).toLocaleString()}>{ago(entry.at)}</time> · in {topic ? `“${topic}”` : `thread ${entry.thread}`}
+                      {size(entry.file.size)} · <b className="font-medium text-foreground">{nameOf(entry.by)}</b> · <Ago at={entry.at} title={new Date(entry.at).toLocaleString()} /> · in {topic ? `“${topic}”` : `thread ${entry.thread}`}
                     </span>
                   </button>
                   <a className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-muted-foreground')} href={url} download={entry.file.name} aria-label={`Download ${entry.file.name}`}><Download /></a>

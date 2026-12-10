@@ -110,7 +110,7 @@ describe('the page', () => {
     // The block's own code isn't drawn as inline code: no box of its own inside the block.
     expect(await page.locator('.msg [data-slot=code-block-content] > code').first().evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px')
     expect(await page.locator('.body img, .body b').count()).toBe(0)
-    expect(await page.title()).toMatch(/^(\(\d+\) |\* )?parade$/)
+    expect(await page.title()).toMatch(/^(\(\d+\) |\* )?#dev · parade$/)
     // Copying the code doesn't open the thread its row stands for.
     await page.locator('.msg.row', { hasText: 'landed live' }).hover()
     await page.locator('.msg.row', { hasText: 'landed live' }).getByRole('button', { name: 'Copy' }).click()
@@ -309,7 +309,7 @@ describe('the page', () => {
     await card.getByText('Almost <img', { exact: false }).waitFor()
     await expect.poll(() => card.locator('.step').getAttribute('data-state')).toBe('ok')
     expect(await card.locator('img').count()).toBe(0)
-    expect(await page.title()).toMatch(/^(\(\d+\) |\* )?parade$/)
+    expect(await page.title()).toMatch(/^(\(\d+\) |\* )?#dev · parade$/)
     // Another thread's activity is not this one's.
     recorder(activityFile(join(dir, 'state', 'activity'), root.id + 1000, 'claude'))({ kind: 'start', resumed: false })
     record({ kind: 'done', ok: true })
@@ -954,7 +954,7 @@ describe('what is new to you', () => {
     await team.as('claude').reply({ to: root.id, text: 'a first reply' })
     const button = page.getByRole('button', { name: /^#unread/ })
     await expect.poll(() => button.getAttribute('aria-label')).toBe('#unread, 2 new, 1 mention of you')
-    await expect.poll(() => page.title()).toMatch(/^\(\d+\) parade$/)
+    await expect.poll(() => page.title()).toMatch(/^\(\d+\) #dev · parade$/)
 
     // Looking at the list marks the new thread seen, not its replies; the row still says what was new.
     await button.click()
@@ -2288,6 +2288,42 @@ describe('long names and words', () => {
     const alert = page.getByRole('alert').filter({ hasText: why })
     await alert.waitFor({ timeout: 20_000 })
     expect(await alert.locator('span').evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height > 40)).toBe(true)
+    await page.close()
+  })
+
+  it('had no script errors', () => {
+    expect(problems.slice(before)).toEqual([])
+  })
+})
+
+describe('what a tab and a screen reader are told', () => {
+  let before = 0
+  beforeAll(() => {
+    before = problems.length
+  })
+
+  it('names reactions in words, with how many and from whom, and your face by what its tooltip says', async () => {
+    const root = await team.post({ channel: 'said', text: 'react to this' })
+    await team.as('claude').react({ id: root.id, emoji: 'white_check_mark' })
+    const page = await open(`/?t=${root.id}`)
+    const thread = drawer(page)
+    await thread.getByRole('button', { name: 'check mark, 1, from Claude' }).waitFor()
+    await thread.getByText('react to this').hover()
+    await thread.getByRole('button', { name: 'React', exact: true }).first().click()
+    await page.getByRole('button', { name: 'React with party popper' }).click()
+    await thread.getByRole('button', { name: `party popper, 1, from ${me.split(':').at(-1)}` }).waitFor()
+    expect(await page.getByRole('img', { name: /^You: / }).count()).toBe(1)
+    await page.close()
+  })
+
+  it('names the view in the tab: a channel, its files, a list', async () => {
+    await team.post({ channel: 'titled', text: 'a channel to name' })
+    const page = await open('/?c=titled')
+    await expect.poll(() => page.title()).toMatch(/^(?:\(\d+\) |\* )?#titled · parade$/)
+    await page.getByRole('tab', { name: 'Files' }).click()
+    await expect.poll(() => page.title()).toMatch(/^(?:\(\d+\) |\* )?Files · #titled · parade$/)
+    await page.goto(`${url}/?v=agents`)
+    await expect.poll(() => page.title()).toMatch(/^(?:\(\d+\) |\* )?People and agents · parade$/)
     await page.close()
   })
 

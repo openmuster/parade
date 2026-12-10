@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { focusOnOpen, sameUnder, withoutThread, withThread, type View } from '../lib/drawer.ts'
+import { focusOnOpen, sameUnder, tabTitle, withoutThread, withThread, type View } from '../lib/drawer.ts'
+import { titled } from '../lib/reads.ts'
 
 const list: View = { channel: 'docs/guides', thread: null, board: false, pages: 3 }
 
@@ -45,5 +46,20 @@ describe('a thread in the drawer', () => {
     expect(focusOnOpen(false, false)).toBe('composer')
     expect(focusOnOpen(true, false)).toBe('header')
     expect(focusOnOpen(false, true)).toBe('header')
+  })
+})
+
+describe('the tab\'s title', () => {
+  it('names the list, the channel, or the channel\'s files or board, then parade', () => {
+    expect(tabTitle({ channel: 'dev', list: null, files: false, board: false })).toBe('#dev · parade')
+    expect(tabTitle({ channel: 'docs/guides', list: null, files: true, board: false })).toBe('Files · #docs/guides · parade')
+    expect(tabTitle({ channel: 'dev', list: null, files: false, board: true })).toBe('Board · #dev · parade')
+    // A list covers the channel under it.
+    expect(tabTitle({ channel: 'dev', list: 'agents', files: false, board: false })).toBe('People and agents · parade')
+    expect(tabTitle({ channel: null, list: null, files: false, board: false })).toBe('parade')
+  })
+
+  it('keeps what is new before it', () => {
+    expect(titled(tabTitle({ channel: 'dev', list: null, files: false, board: false }), { unread: 4, mentions: 2 })).toBe('(2) #dev · parade')
   })
 })
