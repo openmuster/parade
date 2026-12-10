@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { MessageSquare, Search, Share2 } from 'lucide-react'
+import { MessageSquare, Search, Settings, Share2 } from 'lucide-react'
 import type { Attachment, Message } from '@openmuster/muster'
 import { read, Refused, write } from '@/lib/client'
 import { COLUMN_NAMES, type Column } from '@/lib/columns'
@@ -564,6 +564,7 @@ export function App() {
               </Tabs>
             )}
             <SidebarFooter className="flex-row flex-wrap items-center gap-2 border-t max-md:order-2 max-md:flex-nowrap max-md:border-t-0 max-md:p-0">
+              <a href={view ? `/settings${new URL(toUrl(view), location.origin).search}` : '/settings'} aria-label="Appearance settings" title="Appearance settings" className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-2 pointer-coarse:size-(--tap)"><Settings size={16} /></a>
               <UnreadBell {...unread.bell} />
               <Face person={snapshot.me} title={`You: ${snapshot.me.name}`} />
             </SidebarFooter>

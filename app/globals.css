@@ -6,7 +6,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* parade: dark only, on Keystone UI's default theme. Every colour is named once, here: Keystone's tokens, and
+/* Parade’s default appearance. Settings overrides these roles for the selected theme. Every colour is named once, here: Keystone's tokens, and
    parade's own surfaces laid on them (bg-raise, text-warn), so the components read both as Tailwind colours. */
 :root {
   color-scheme: dark;

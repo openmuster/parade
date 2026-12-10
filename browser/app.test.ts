@@ -2338,3 +2338,23 @@ describe('when things go wrong', () => {
     expect(problems.slice(before)).toEqual([])
   })
 })
+
+it('applies a theme to the board and restores it on reload', async () => {
+  const page = await open('/?c=dev', { width: 360, height: 800 })
+  try {
+    await page.getByRole('link', { name: 'Appearance settings' }).click()
+    expect(await page.getByRole('radio').count()).toBe(43)
+    expect(await page.locator('main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.getByText('Alpine Milk', { exact: true }).click()
+    expect(await page.locator('html').evaluate(el => getComputedStyle(el).colorScheme)).toBe('light')
+    await page.reload()
+    expect(await page.getByRole('radio', { name: 'Alpine Milk' }).isChecked()).toBe(true)
+    await page.getByText('Muster Black', { exact: true }).click()
+    await page.getByRole('link', { name: 'Back to Parade' }).click()
+    expect(new URL(page.url()).searchParams.get('c')).toBe('dev')
+    expect(await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)')
+    expect(await page.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  } finally {
+    await page.close()
+  }
+})
