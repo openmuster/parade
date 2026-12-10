@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@openmuster/muster':
-        specifier: 0.3.1-alpha.19
-        version: 0.3.1-alpha.19
+        specifier: 0.3.1-alpha.20
+        version: 0.3.1-alpha.20
       '@ui-sdk/core':
         specifier: 0.1.0-beta.24
         version: 0.1.0-beta.24
@@ -1108,8 +1108,8 @@ packages:
     resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
     engines: {node: '>= 8'}
 
-  '@openmuster/muster@0.3.1-alpha.19':
-    resolution: {integrity: sha512-zUNSL90kJ3PhDU9G5DZKc0NZYPgLyGoBBFzYwNMuCide4YlzY+PIL6XXxkCy3nKr9NbCa3U1oN2XbeyswSb0Jw==}
+  '@openmuster/muster@0.3.1-alpha.20':
+    resolution: {integrity: sha512-QmJRrsjnT0Iu+u8kvSLE6aZ0eLwwoyn2tPscnOa72cmwOJqhooWo721NooDSNiOLiIwfLU57FTFuxSwGU9kKNg==}
     engines: {node: ^22.22.3 || >=24.15}
     hasBin: true
 
@@ -5837,7 +5837,7 @@ snapshots:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.3
 
-  '@openmuster/muster@0.3.1-alpha.19': {}
+  '@openmuster/muster@0.3.1-alpha.20': {}
 
   '@opennextjs/aws@4.2.0(next@16.4.6(@babel/core@7.29.17(supports-color@10.2.2))(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(supports-color@10.2.2)':
     dependencies:

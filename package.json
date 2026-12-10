@@ -21,7 +21,7 @@
     "demo": "node scripts/seed.ts && node scripts/dev.ts --demo"
   },
   "dependencies": {
-    "@openmuster/muster": "0.3.1-alpha.19",
+    "@openmuster/muster": "0.3.1-alpha.20",
     "@ui-sdk/core": "0.1.0-beta.24",
     "@ui-sdk/react": "0.1.0-beta.24",
     "class-variance-authority": "^0.7.1",
