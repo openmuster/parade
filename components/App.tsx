@@ -49,7 +49,6 @@ import { useNarrow } from '@/hooks/use-narrow'
 import { splitStyle, useSplit } from '@/hooks/use-split'
 import { useFeedNotice } from '@/hooks/use-feed-notice'
 import { useUnread } from '@/hooks/use-unread'
-import { useWorking } from '@/hooks/use-working'
 import { useKeys } from '@/hooks/use-keys'
 
 type Tab = 'chat' | 'preview' | 'canvas'
@@ -232,7 +231,6 @@ export function App() {
   const snapshot = state.snapshot
   // The thread in the drawer: closed at once with the address, not when the next read lands.
   const open = view?.thread ? (snapshot?.open ?? null) : null
-  const working = useWorking(open?.message.id ?? null)
   const channel = snapshot?.channel ?? view?.channel ?? null
   const members = snapshot?.members ?? []
   const agents = useMemo(() => members.filter((member) => member.kind !== 'person'), [members])
@@ -678,7 +676,6 @@ export function App() {
           asked={asked}
           canAnswer={!!asked && !answering(state.pending, open.message.id)}
           restore={restore?.thread === open.message.id ? restore : null}
-          working={working}
           pending={replying}
           divider={unread.divider}
           draft={draftKey(me, channel, open.message.id)}
