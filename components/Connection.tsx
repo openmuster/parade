@@ -3,8 +3,8 @@
 import type { Notice } from '@/hooks/use-feed-notice'
 import { cn } from '@/lib/utils'
 
-/** Every word the badge says, in the one cell it is drawn in: it is as wide as the longest, so what sits beside it never moves. */
-const WORDS = ['live', 'connecting', 'Connecting…', 'Reconnecting…']
+/** The badge's everyday words, in the one cell it is drawn in: it is as wide as the longer, so going from connecting to live moves nothing. Only a notice, which is rare, widens it. */
+const WORDS = ['live', 'connecting']
 
 /**
  * The words beside the feed's dot: "live" while it is up, quiet while it first connects or drops for a
