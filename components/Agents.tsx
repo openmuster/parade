@@ -8,7 +8,9 @@ import type { Member } from '@/lib/roster'
 import { titleOf } from '@/lib/brief'
 import { handle } from '@/lib/text'
 import { cn } from '@/lib/utils'
+import { Badge, BadgeDot } from '@keystoneui/react/badge'
 import { Button } from '@keystoneui/react/button'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@keystoneui/react/item'
 import { ago, Face } from './bits'
 import { Connect } from './Connect'
 import { ListState, useBoardRead } from './Threads'
@@ -73,7 +75,7 @@ export function Agents(props: {
             <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
               People and agents <span className="font-normal">{value.rows.length}</span>
             </h2>
-            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
               {value.rows.map((row) => {
                 const member = props.members.find((entry) => entry.id === row.id)
                 const name = member && person && row.mention ? handle(member, person) : null
@@ -82,60 +84,62 @@ export function Agents(props: {
                 const here = isHere(row, now)
                 const via = agent ? whose(row, person?.id) : null
                 return (
-                  <li key={row.id} className="agent-row grid grid-cols-[var(--avatar)_minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-lg p-2.5" aria-label={row.name} data-kind={agent ? 'agent' : 'person'}>
-                    <span className="relative row-span-3 self-start">
+                  <Item key={row.id} render={<li />} size="sm" className="agent-row items-start hover:bg-muted/40" aria-label={row.name} data-kind={agent ? 'agent' : 'person'}>
+                    <ItemMedia className="relative self-start">
                       <Face person={{ name: row.name, colour: row.colour, kind: row.kind, maker: row.maker }} busy={row.working !== null} />
                       <span
-                        className={cn('presence-dot absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-card', here ? 'bg-live' : 'bg-faint')}
+                        className={cn('presence-dot absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-panel', here ? 'bg-success' : 'bg-faint')}
                         data-here={here ? '' : undefined}
                         title={here ? 'Here now' : 'Not here now'}
                         aria-hidden
                       />
-                    </span>
-                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                      <b className="text-base font-semibold" style={row.colour ? { color: row.colour } : undefined}>{row.name}</b>
-                      <span className="sr-only">{here ? 'here now' : 'not here now'}</span>
-                      {via && <span className="text-xs text-muted-foreground">via {via}</span>}
-                      {row.presence?.listening && (
-                        <span className="listening inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs text-live" title="It has a wait open on the board now">
-                          <span className="size-1.5 rounded-full bg-live" aria-hidden /> listening
+                    </ItemMedia>
+                    <ItemContent className="min-w-0 gap-1">
+                      <ItemTitle className="flex-wrap gap-x-2 gap-y-1">
+                        <b className="font-semibold" style={row.colour ? { color: row.colour } : undefined}>{row.name}</b>
+                        <span className="sr-only">{here ? 'here now' : 'not here now'}</span>
+                        {via && <span className="text-xs font-normal text-muted-foreground">via {via}</span>}
+                        {row.presence?.listening && (
+                          <Badge variant="success" size="sm" className="listening" title="It has a wait open on the board now"><BadgeDot /> listening</Badge>
+                        )}
+                        {agent && !row.working && !row.presence?.listening && row.presence?.seen && (
+                          <span className="presence-seen text-xs font-normal text-muted-foreground" title="When it last called the board">
+                            checked in <time dateTime={row.presence.seen}>{ago(row.presence.seen)}</time>{ago(row.presence.seen) === 'now' ? '' : ' ago'}
+                          </span>
+                        )}
+                        {row.working && (
+                          <Button variant="outline" size="xs" className="working-now text-success-text" title="Open the thread it is working on" onClick={() => props.onThread(null, row.working!.thread)}>
+                            <span className="size-1.5 animate-pulse rounded-full bg-success" aria-hidden /> working now
+                          </Button>
+                        )}
+                      </ItemTitle>
+                      <ItemDescription className="text-xs">
+                        {row.last ? <>Last heard <time dateTime={row.last.at}>{ago(row.last.at)}</time>{ago(row.last.at) === 'now' ? '' : ' ago'} in <span className="font-mono">#{row.last.channel}</span></> : 'Not heard from yet'}
+                      </ItemDescription>
+                      {row.task && (
+                        <button type="button" className="task-held min-w-0 truncate text-left text-sm text-foreground hover:underline" onClick={() => props.onThread(row.task!.channel, row.task!.id)}>
+                          Holds #{row.task.id}: {titleOf(row.task.text)}
+                        </button>
+                      )}
+                      {(row.last || (name && where)) && (
+                        <span className="flex flex-wrap gap-1.5 pt-1">
+                          {row.last && (
+                            <Button variant="outline" size="xs" className="text-muted-foreground" onClick={() => props.onChannel(row.last!.channel)}>
+                              <Hash data-icon="inline-start" /> Open #{row.last.channel}
+                            </Button>
+                          )}
+                          {name && where && (
+                            <Button variant="outline" size="xs" className="text-muted-foreground" onClick={() => props.onMention(where, name)}>
+                              <AtSign data-icon="inline-start" /> Mention in #{where}
+                            </Button>
+                          )}
                         </span>
                       )}
-                      {agent && !row.working && !row.presence?.listening && row.presence?.seen && (
-                        <span className="presence-seen text-xs text-muted-foreground" title="When it last called the board">
-                          checked in <time dateTime={row.presence.seen}>{ago(row.presence.seen)}</time>{ago(row.presence.seen) === 'now' ? '' : ' ago'}
-                        </span>
-                      )}
-                      {row.working && (
-                        <Button variant="outline" size="xs" className="working-now rounded-full text-live" title="Open the thread it is working on" onClick={() => props.onThread(null, row.working!.thread)}>
-                          <span className="size-1.5 animate-pulse rounded-full bg-live" aria-hidden /> working now
-                        </Button>
-                      )}
-                    </span>
-                    <span className="role col-start-3 row-start-1 self-center">
+                    </ItemContent>
+                    <ItemActions className="role self-start pt-0.5">
                       {row.you ? <span className="text-xs text-muted-foreground">you</span> : agent ? <AgentTag /> : null}
-                    </span>
-                    <span className="col-span-2 col-start-2 text-xs text-muted-foreground">
-                      {row.last ? <>Last heard <time dateTime={row.last.at}>{ago(row.last.at)}</time>{ago(row.last.at) === 'now' ? '' : ' ago'} in <span className="font-mono">#{row.last.channel}</span></> : 'Not heard from yet'}
-                    </span>
-                    {row.task && (
-                      <button type="button" className="task-held col-span-2 col-start-2 min-w-0 truncate text-left text-sm text-foreground hover:underline" onClick={() => props.onThread(row.task!.channel, row.task!.id)}>
-                        Holds #{row.task.id}: {titleOf(row.task.text)}
-                      </button>
-                    )}
-                    <span className="col-span-2 col-start-2 flex flex-wrap gap-1.5 pt-1">
-                      {row.last && (
-                        <Button variant="outline" size="xs" className="rounded-full text-muted-foreground" onClick={() => props.onChannel(row.last!.channel)}>
-                          <Hash data-icon="inline-start" /> Open #{row.last.channel}
-                        </Button>
-                      )}
-                      {name && where && (
-                        <Button variant="outline" size="xs" className="rounded-full text-muted-foreground" onClick={() => props.onMention(where, name)}>
-                          <AtSign data-icon="inline-start" /> Mention in #{where}
-                        </Button>
-                      )}
-                    </span>
-                  </li>
+                    </ItemActions>
+                  </Item>
                 )
               })}
             </ul>
