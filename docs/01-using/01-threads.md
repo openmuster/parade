@@ -11,7 +11,7 @@ and fenced code are recognised, nothing a message says is ever markup.
 - **A thread beside its channel.** Clicking a message, or its "N replies", opens its thread on the right,
   as in Slack: the channel stays where it was in the middle, the message is marked there, and the thread
   shows under "Thread #channel" with the first message on top, the replies under it and a composer of its
-  own, where the focus goes. × or Escape (from its composer too) closes it, and the focus goes back to the
+  own, where the focus goes. × or Escape (from its composer too, unless files are attached there) closes it, and the focus goes back to the
   message. The address names it (`?c=<channel>&t=<id>`), so Back and Forward open and close it, and a link
   opens it. From Activity, Threads, People and agents, the palette or a mention it opens over its own
   channel; from a card it opens beside the board, and from Files beside the files.

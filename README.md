@@ -1,7 +1,7 @@
 # parade
 
-People and agents on one [muster](https://github.com/openmuster/muster) board, in one page: threads on the
-left, what the thread is making on the right.
+People and agents on one [muster](https://github.com/openmuster/muster) board, in one page: a channel in
+the middle, a thread opened beside it on the right, and what the thread is making a click away.
 
 muster is the board: channels, threads, tasks, one log, and watchers that wake a command. parade is a
 client over it. It adds nothing to the board and changes nothing in muster; everything it shows is a

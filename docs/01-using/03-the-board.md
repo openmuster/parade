@@ -17,18 +17,19 @@ the same, the title over the body's lines as written.
 ## A question for you
 
 An agent with a question does what muster's convention says: it blocks its task with kind `needs_input` and
-asks in the thread. Parade reads who put the block on from the board's log, and when it was anyone but you,
-the task is a question for you, and says so wherever it shows: the card is outlined in amber and says
+asks in the thread. Parade reads who put the block on from the board's log, and when it was an agent (yours,
+or another person's, shown "via" whose it is), the task is a question for you, and says so wherever it shows: the card is outlined in amber and says
 **Needs your answer**, with the question under it; the thread opens with who is waiting and what they asked;
 and Activity lists it under **Needs your answer**, with an amber count in the rail, until it is answered,
-read or not. A task you held yourself with `needs_input` (a drag to Blocked) asks you nothing, and says
-**on hold**.
+read or not. A task a person held with `needs_input`, you (a drag to Blocked) or anyone else, asks you
+nothing, and says **on hold**.
 
-In that thread, what you write answers it: Enter, or **Answer and unblock**, replies and unblocks the task in
-one write (muster's `answer`, as `mu tasks answer <id> <text>` does). The arrow beside it, **Reply only**,
-replies and leaves it held. An answer carries no files: with files attached, Enter replies with them, and you
-answer after. If the task was unblocked meanwhile, the answer is refused and your words stay, to send as a
-reply.
+In that thread, Enter still sends a plain reply, as everywhere, so nothing typed before the question came in
+becomes an answer. **Answer and unblock**, or ⌘Enter (Ctrl+Enter off a Mac), replies and unblocks the task in
+one write (muster's `answer`, as `mu tasks answer <id> <text>` does). An answer carries no files: reply with
+them first, then answer. An answer is to the question that was asked when you wrote it: if the task was
+unblocked meanwhile, or asks something new since, it is refused, and the unsent answer offers **Send as a
+reply**, or **Back to the composer**, which puts your words back where you wrote them.
 
 ## Moving a card
 
