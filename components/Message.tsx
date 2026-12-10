@@ -135,6 +135,7 @@ function Editing({ message, members, change, done }: { message: Message; members
     <div className="flex flex-col gap-1.5" onClick={(event) => event.stopPropagation()}>
       <Textarea
         autoFocus
+        enterKeyHint="done"
         value={draft}
         aria-label="Edit message"
         disabled={saving}
@@ -154,7 +155,7 @@ function Editing({ message, members, change, done }: { message: Message; members
         }}
       />
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Button size="xs" className="rounded-full" disabled={saving || draft.trim() === ''} onClick={() => void save()}>Save</Button>
+        <Button size="xs" className="rounded-full" disabled={draft.trim() === ''} isLoading={saving} onClick={() => void save()}>Save</Button>
         <Button size="xs" variant="ghost" className="rounded-full" onClick={done}>Cancel</Button>
         <span className="max-md:pointer-coarse:hidden">Enter to save, Escape to cancel</span>
       </div>

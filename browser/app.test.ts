@@ -658,6 +658,7 @@ describe('the page', () => {
       await page.getByRole('button', { name: 'New channel' }).click()
       const name = page.getByRole('textbox', { name: 'Name' })
       await name.fill('has space')
+      await name.blur()
       await page.getByText(/Lowercase letters, numbers/).waitFor()
       expect(await page.getByRole('button', { name: 'Create' }).isDisabled()).toBe(true)
       await name.fill('made/here')
@@ -665,6 +666,41 @@ describe('the page', () => {
       await page.waitForURL(/c=made%2Fhere/)
       await page.getByRole('button', { name: '#made/here' }).waitFor()
       expect((await team.channels()).channels.some((entry) => entry.path === 'made/here')).toBe(true)
+      await page.close()
+    })
+
+    it('judges a channel name when the field is left, not on the way to a good one, and makes it on Enter', async () => {
+      const page = await open('/?c=dev')
+      await page.getByRole('button', { name: 'New channel' }).click()
+      const name = page.getByRole('textbox', { name: 'Name' })
+      // A mouse open puts the caret in the field.
+      await expect.poll(() => name.evaluate((el) => el === document.activeElement)).toBe(true)
+      await name.pressSequentially('typed/')
+      expect(await page.getByText(/Lowercase letters, numbers/).count()).toBe(0)
+      expect(await name.getAttribute('aria-invalid')).toBe('false')
+      // Closed half-typed and opened again: still not judged until it is left.
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+      await page.getByRole('dialog').waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: 'New channel' }).click()
+      await expect.poll(() => name.evaluate((el) => el === document.activeElement)).toBe(true)
+      expect(await page.getByText(/Lowercase letters, numbers/).count()).toBe(0)
+      await name.press('End')
+      await name.pressSequentially('here')
+      await name.press('Enter')
+      await page.waitForURL(/c=typed%2Fhere/)
+      expect((await team.channels()).channels.some((entry) => entry.path === 'typed/here')).toBe(true)
+      await page.close()
+    })
+
+    it('opens a dialog by touch without focusing its field, so no keyboard comes up', async () => {
+      const page = await open('/?c=dev', { width: 820, height: 1180 }, true)
+      await page.getByRole('button', { name: 'New channel' }).tap()
+      const name = page.getByRole('textbox', { name: 'Name' })
+      await name.waitFor()
+      // Focus is on the dialog, not in the field.
+      await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('dialog')
+      expect(await name.evaluate((el) => el === document.activeElement)).toBe(false)
+      expect(await name.getAttribute('autocapitalize')).toBe('none')
       await page.close()
     })
 
@@ -1824,6 +1860,23 @@ describe('threads, activity and agents', () => {
     await page.getByRole('button', { name: 'Connect an agent' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Make the prompt' }).waitFor()
     expect(await page.getByRole('dialog').locator('.connect-prompt').count()).toBe(0)
+    await page.close()
+  })
+
+  it('selects the prompt and says so when the clipboard refuses it', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    page.on('pageerror', (error) => problems.push(error.message))
+    await page.addInitScript(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('refused')) })
+    await page.goto(`${url}/?c=dev&v=agents`)
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Board URL').fill('https://board.example/api/board')
+    await dialog.getByLabel('Name').fill('clipless')
+    await dialog.getByRole('button', { name: 'Make the prompt' }).click()
+    await dialog.getByRole('button', { name: 'Copy' }).click()
+    await dialog.getByText(/couldn't be copied here/).waitFor()
+    expect(await dialog.locator('.connect-prompt').evaluate((el) => { const box = el as HTMLTextAreaElement; return box.selectionEnd - box.selectionStart === box.value.length && box.value.length > 0 })).toBe(true)
+    await dialog.getByRole('button', { name: 'Done' }).click()
     await page.close()
   })
 
