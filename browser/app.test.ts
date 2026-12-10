@@ -378,19 +378,92 @@ describe('the page', () => {
       const note = page.getByRole('note', { name: 'Needs your answer' })
       expect(await note.textContent()).toContain('writer is waiting for your answer')
       const box = page.getByRole('combobox', { name: 'Answer writer…' })
-      // A plain reply is still there, and leaves the task held.
+      // Enter is a plain reply, here as everywhere, and leaves the task held.
       await box.fill('one more thing first')
-      await page.getByRole('button', { name: 'Reply only' }).click()
+      await box.press('Enter')
       await page.locator('.msg', { hasText: 'one more thing first' }).waitFor()
       expect((await state(asked.id))?.state).toBe('blocked')
-      // Enter answers: the reply and the unblock in one write.
+      // ⌘Enter (Ctrl+Enter off a Mac), or the button, answers: the reply and the unblock in one write.
+      expect(await page.getByRole('button', { name: /Answer and unblock/ }).getAttribute('aria-keyshortcuts')).toMatch(/^(Meta|Control)\+Enter$/)
       await box.fill('Monthly, on the first Friday.')
-      await box.press('Enter')
+      await box.press('ControlOrMeta+Enter')
       await expect.poll(async () => (await state(asked.id))?.state).toBe('ready')
       expect((await team.readThread({ id: asked.id })).replies.map((reply) => reply.text)).toEqual(['monthly, or weekly?', 'one more thing first', 'Monthly, on the first Friday.'])
       await note.waitFor({ state: 'detached' })
       await page.getByRole('combobox', { name: 'Reply…' }).waitFor()
       await drawer(page).getByRole('button', { name: 'Send' }).waitFor()
+      await page.close()
+    })
+  })
+
+  describe('an answer that is no longer asked', () => {
+    const state = async (id: number) => (await team.readThread({ id })).task
+    const ask = async (id: number, profile: string, reason: string) => {
+      const held = await team.as(profile).taskClaim({ id })
+      await team.as(profile).taskBlock({ id, token: held.token, kind: 'needs_input', reason })
+    }
+
+    it('says whose agent asks, when it is another person\'s', async () => {
+      const scout = { principal: 'local:user:zed', profile: 'scout' }
+      const task = (await team.backend.taskCreate(scout, { channel: 'theirs', text: 'Check the venue' })).task
+      const held = await team.backend.taskClaim(scout, { id: task.id })
+      await team.backend.taskBlock(scout, { id: task.id, token: held.token, kind: 'needs_input', reason: 'Indoors or out?' })
+      const page = await open(`/?t=${task.id}`)
+      const note = drawer(page).getByRole('note', { name: 'Needs your answer' })
+      await expect.poll(() => note.textContent()).toContain('scout via zed is waiting for your answer')
+      await page.getByRole('button', { name: /^Activity/ }).click()
+      const row = page.getByRole('region', { name: 'Needs your answer' }).getByRole('button', { name: /Indoors or out\?/ })
+      expect(await row.textContent()).toContain('scout via zed asks in')
+      await page.close()
+    })
+
+    it('is offered as a reply, or handed back to the composer, and is never sent twice as an answer', async () => {
+      const task = (await team.as('editor').taskCreate({ channel: 'late', text: 'Pick a paper' })).task
+      await ask(task.id, 'writer', 'Matte or gloss?')
+      const page = await open(`/?t=${task.id}`)
+      const box = drawer(page).getByRole('combobox', { name: 'Answer writer…' })
+      await box.waitFor()
+      // Someone else answers first: the board has unblocked it by the time this answer lands.
+      let held: (() => void) | null = null
+      await page.route('**/api/act', async (route) => {
+        if (!route.request().postData()?.includes('"do":"answer"')) return route.continue()
+        await team.taskUnblock({ id: task.id })
+        await new Promise<void>((done) => { held = done })
+        await route.continue()
+      })
+      await box.fill('Matte.')
+      await box.press('ControlOrMeta+Enter')
+      // While it is on its way the composer answers nothing more: a second ⌘Enter is no second answer.
+      await drawer(page).getByRole('combobox', { name: 'Reply…' }).waitFor()
+      expect(await drawer(page).getByRole('button', { name: /Answer and unblock/ }).count()).toBe(0)
+      await drawer(page).getByRole('combobox', { name: 'Reply…' }).press('ControlOrMeta+Enter')
+      await expect.poll(() => held !== null).toBe(true)
+      held!()
+      const unsent = drawer(page).locator('.unsent', { hasText: 'Matte.' })
+      await unsent.getByRole('button', { name: 'Back to the composer' }).waitFor()
+      expect(await unsent.getByRole('button', { name: 'Try again' }).count()).toBe(0)
+      // Let go, the words go back where they were written.
+      await unsent.getByRole('button', { name: 'Back to the composer' }).click()
+      await expect.poll(() => drawer(page).getByRole('combobox', { name: 'Reply…' }).inputValue()).toBe('Matte.')
+      expect(await unsent.count()).toBe(0)
+      await drawer(page).getByRole('combobox', { name: 'Reply…' }).fill('')
+
+      // Asked again, answered, and that answer refused too: sent as a plain reply instead, once.
+      await page.unroute('**/api/act')
+      await ask(task.id, 'writer', 'Then which weight?')
+      const again = drawer(page).getByRole('combobox', { name: 'Answer writer…' })
+      await again.waitFor()
+      await page.route('**/api/act', async (route) => {
+        if (route.request().postData()?.includes('"do":"answer"')) await team.taskUnblock({ id: task.id })
+        await route.continue()
+      })
+      await again.fill('The heavy one.')
+      await again.press('ControlOrMeta+Enter')
+      await drawer(page).locator('.unsent', { hasText: 'The heavy one.' }).getByRole('button', { name: 'Send as a reply' }).click()
+      await drawer(page).locator('.msg:not(.unsent)', { hasText: 'The heavy one.' }).waitFor()
+      await expect.poll(async () => (await team.readThread({ id: task.id })).replies.filter((reply) => reply.text === 'The heavy one.').length).toBe(1)
+      expect((await team.readThread({ id: task.id })).replies.map((reply) => reply.text)).not.toContain('Matte.')
+      expect((await state(task.id))?.state).toBe('ready')
       await page.close()
     })
   })
@@ -475,15 +548,22 @@ describe('the page', () => {
       expect(await here.getAttribute('aria-current')).toBe('true')
       const head = docsGroup.getByRole('button', { name: /^docs, 2 channels/ })
       expect(await head.getAttribute('aria-expanded')).toBe('true')
+      // A group in the list is a list item holding a group, not a group standing in for the item.
+      expect(await docsGroup.evaluate((el) => [el.tagName, el.parentElement?.tagName, el.parentElement?.getAttribute('role') ?? null])).toEqual(['DIV', 'LI', null])
       // Folded, the group keeps the channel on screen and hides the other.
       await head.click()
       await expect.poll(() => head.getAttribute('aria-expanded')).toBe('false')
       expect(await here.isVisible()).toBe(true)
       expect(await docsGroup.getByRole('button', { name: /^#docs\/reference/ }).count()).toBe(0)
+      // What it controls is there while something of it is shown.
+      const controls = await head.getAttribute('aria-controls')
+      expect(await page.locator(`[id="${controls}"]`).count()).toBe(1)
       // Elsewhere, the folded group says what is new in all of it.
       await page.getByRole('button', { name: /^#dev/ }).click()
       await page.waitForURL(/c=dev/)
       await expect.poll(() => docsGroup.getByRole('button', { name: /^#docs\// }).count()).toBe(0)
+      // Nothing of it shown, it points at nothing.
+      expect(await head.getAttribute('aria-controls')).toBeNull()
       await team.as('claude').post({ channel: 'docs/reference', text: 'news in a folded group' })
       await expect.poll(() => head.getAttribute('aria-label')).toBe('docs, 2 channels, 1 new')
       // Kept in this browser: still folded after a reload.
@@ -851,6 +931,11 @@ describe('a thread in the drawer', () => {
     // A small window takes from the channel, never the thread below its minimum.
     await page.setViewportSize({ width: 820, height: 800 })
     await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBeGreaterThanOrEqual(320)
+    // Smaller still, the channel is narrower than a side's minimum: the handle's range still holds where it is.
+    await page.setViewportSize({ width: 780, height: 800 })
+    await expect.poll(async () => Number(await handle.getAttribute('aria-valuenow'))).toBeLessThan(320)
+    expect(Number(await handle.getAttribute('aria-valuemin'))).toBeLessThanOrEqual(Number(await handle.getAttribute('aria-valuenow')))
+    expect(Number(await handle.getAttribute('aria-valuemax'))).toBeGreaterThanOrEqual(Number(await handle.getAttribute('aria-valuenow')))
     await page.close()
   })
 
@@ -914,6 +999,76 @@ describe('a thread in the drawer', () => {
     await side.waitFor({ state: 'detached' })
     expect(await list.getAttribute('inert')).toBeNull()
     expect(await list.boundingBox()).toEqual(stream)
+    // Opened from the Preview tab (the palette, here), the thread comes up on Chat, not behind the preview.
+    await page.getByRole('tab', { name: 'Preview' }).first().click()
+    expect(await page.locator('.pane').isVisible()).toBe(true)
+    await page.keyboard.press('/')
+    await page.getByRole('combobox', { name: 'Search or jump to' }).fill('a reply on a phone')
+    await page.getByRole('option', { name: /a reply on a phone/ }).waitFor()
+    await page.keyboard.press('Enter')
+    await side.getByText('a reply on a phone').waitFor()
+    await expect.poll(() => side.isVisible()).toBe(true)
+    expect(await page.getByRole('tab', { name: 'Chat' }).first().getAttribute('aria-selected')).toBe('true')
+    await page.close()
+  })
+
+  it('stays open on Escape while its composer holds files, and closes on Escape after a click on its text', async () => {
+    const root = await team.post({ channel: 'drawer-keys', text: 'a thread to attach in' })
+    await team.as('claude').reply({ to: root.id, text: 'some words to click on' })
+    const page = await open(`/?t=${root.id}`)
+    const side = drawer(page)
+    await side.locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
+    await side.locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
+    // From the composer, and from anywhere else in the thread: still open, the file still there.
+    await side.getByRole('combobox').press('Escape')
+    await side.getByText('some words to click on').click()
+    await page.keyboard.press('Escape')
+    expect(await side.isVisible()).toBe(true)
+    expect(await side.locator('.drafts .chip', { hasText: 'dot.png' }).count()).toBe(1)
+    expect(new URL(page.url()).searchParams.get('t')).toBe(String(root.id))
+    // The file let go, a click on a message's words keeps the focus in the thread, and Escape closes it.
+    await side.getByRole('button', { name: 'Remove dot.png' }).click()
+    await side.getByText('some words to click on').click()
+    await page.keyboard.press('Escape')
+    await side.waitFor({ state: 'detached' })
+    await page.close()
+  })
+
+  it('gives the focus back to what had it before the palette opened it, and keeps the pane\'s tab', async () => {
+    const root = await team.post({ channel: 'drawer-back', text: 'a thread found by the palette' })
+    await team.as('claude').reply({ to: root.id, text: 'a quokka in the reply' })
+    await team.post({ channel: 'drawer-back', text: 'another thread' })
+    const page = await open('/?c=drawer-back')
+    // Canvas chosen in the pane: a thread opened and closed over it leaves it chosen.
+    await page.getByRole('tab', { name: 'Canvas' }).first().click()
+    const other = page.locator('.msg.row', { hasText: 'another thread' })
+    await other.waitFor()
+    await other.focus()
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox', { name: 'Search or jump to' }).fill('quokka')
+    await page.getByRole('option', { name: /a quokka in the reply/ }).waitFor()
+    await page.keyboard.press('Enter')
+    await drawer(page).getByText('a quokka in the reply').waitFor()
+    await drawer(page).getByRole('combobox').focus()
+    await page.keyboard.press('Escape')
+    await drawer(page).waitFor({ state: 'detached' })
+    await expect.poll(() => other.evaluate((el) => el === document.activeElement)).toBe(true)
+    expect(await page.getByRole('tab', { name: 'Canvas' }).first().getAttribute('aria-selected')).toBe('true')
+    await page.close()
+  })
+
+  it('clamps a long task title in the channel\'s list, and keeps a task that opens with code whole', async () => {
+    await team.taskCreate({ channel: 'drawer-titles', text: `A title ${'that goes on and on '.repeat(40)}` })
+    await team.taskCreate({ channel: 'drawer-titles', text: '```sh\nnpm run build\n```\nWhy: it fails' })
+    const page = await open('/?c=drawer-titles')
+    const long = page.locator('.msg.row .task-title', { hasText: 'A title that goes on' })
+    await long.waitFor()
+    const lines = await long.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))
+    expect(Math.round(lines)).toBeLessThanOrEqual(2)
+    const code = page.locator('.msg.row', { hasText: 'npm run build' })
+    await code.waitFor()
+    expect(await code.locator('.task-title').count()).toBe(0)
+    expect(await code.locator('.task-body').textContent()).toContain('npm run build')
     await page.close()
   })
 })
