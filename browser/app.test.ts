@@ -104,7 +104,7 @@ describe('the page', () => {
     await page.close()
   })
 
-  it('marks an agent\'s message with its own picture and Agent, whoever\'s profile it is, and a person\'s with neither', async () => {
+  it('marks an agent\'s message with its face and Agent, whoever\'s profile it is, and a person\'s with neither', async () => {
     await team.post({ channel: 'who-wrote', text: 'a person wrote this' })
     await team.as('writer').post({ channel: 'who-wrote', text: 'an agent of yours wrote this' })
     await team.backend.post({ principal: 'local:user:zed', profile: 'scout' }, { channel: 'who-wrote', text: 'another principal\'s agent wrote this' })
@@ -114,12 +114,33 @@ describe('the page', () => {
     const ours = message('an agent of yours')
     expect(await ours.locator('.agent-badge').textContent()).toBe('Agent')
     expect(await ours.locator('.by').textContent()).not.toContain('via')
-    // Its picture is its profile's, the same wherever it is drawn.
-    const glyph = await ours.locator('[data-glyph]').getAttribute('data-glyph')
-    expect(glyph).toBeTruthy()
+    // An agent with no maker: the first letter of its name, in its tint.
+    expect(await ours.locator('.face').getAttribute('data-face')).toBe('letter')
+    expect(await ours.locator('.face').textContent()).toBe('W')
     expect(await message('another principal').locator('.by').textContent()).toContain('via zed')
     expect(await message('another principal').locator('.agent-badge').count()).toBe(1)
     expect(await message('a person wrote').locator('.agent-badge').count()).toBe(0)
+    await page.close()
+  })
+
+  it('draws a claude agent as its maker\'s glyph on its tile, and a person as a letter', async () => {
+    await team.post({ channel: 'faces', text: 'a person asks' })
+    await team.as('claude').post({ channel: 'faces', text: 'claude answers' })
+    const page = await open('/?c=faces')
+    const face = (text: string) => page.locator('.msg', { hasText: text }).locator('.face')
+    await face('claude answers').waitFor()
+    expect(await face('claude answers').getAttribute('data-maker')).toBe('claude')
+    const glyph = face('claude answers').locator('.glyph')
+    expect(await glyph.evaluate((element) => getComputedStyle(element).maskImage)).toContain('/glyphs/claude.svg')
+    expect(await glyph.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)')
+    expect(await glyph.evaluate((element) => getComputedStyle(element.parentElement!).backgroundColor)).toBe('rgb(230, 104, 61)')
+    expect(await face('claude answers').textContent()).toBe('')
+    expect(await face('a person asks').getAttribute('data-face')).toBe('letter')
+    expect(await face('a person asks').textContent()).toBe(me.split(':').at(-1)!.slice(0, 1).toUpperCase())
+    // The glyph itself is served, as a picture the page's policy lets it load.
+    const served = await page.request.get(`${url}/glyphs/claude.svg`)
+    expect(served.status()).toBe(200)
+    expect(served.headers()['content-type']).toContain('image/svg+xml')
     await page.close()
   })
 
