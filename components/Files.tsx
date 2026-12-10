@@ -12,7 +12,8 @@ import { buttonVariants } from '@keystoneui/react/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { ago, fileUrl, size, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
-import { ListState, useBoardRead } from './Threads'
+import { ListState } from './Threads'
+import { useBoardRead } from '@/hooks/use-board-read'
 
 /**
  * Every file attached in a channel, the newest first: its name and size, who posted it, when, and in which
@@ -24,7 +25,7 @@ export function Files({ channel, cursor, members, onOpen }: { channel: string; c
   const [viewing, setViewing] = useState<{ message: number; file: Attachment } | null>(null)
   const nameOf = (id: string) => whoIsId(id, members).name
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-3 *:mx-auto *:w-full *:max-w-3xl max-md:px-1 max-md:py-2">
       {!value ? (
         <ListState problem={problem} />
       ) : value.files.length === 0 ? (

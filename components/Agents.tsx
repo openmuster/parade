@@ -15,8 +15,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { clientOf, MAKERS, type Maker } from '@/lib/maker'
 import { ago, Face } from './bits'
 import { Connect } from './Connect'
-import { ListState, useBoardRead } from './Threads'
+import { ListState } from './Threads'
 import { AgentTag } from '@/components/parade/chip'
+import { useBoardRead } from '@/hooks/use-board-read'
+import { AgentQueue } from '@/components/AgentQueue'
 
 /** How often the list is read again while open, for who is listening. */
 const PRESENCE_EVERY = 15_000
@@ -107,14 +109,14 @@ export function Agents(props: {
   const now = Date.now()
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-3 *:mx-auto *:w-full *:max-w-3xl max-md:px-1 max-md:py-2">
         {props.channels.length > 0 && <div className="mx-2.5 mb-3"><Connect channels={props.channels} here={props.here} /></div>}
         {!value ? (
           <ListState problem={problem} />
         ) : (
           <section aria-label="People and agents">
             <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              People and agents <span className="font-normal">{value.rows.length}</span>
+              Everyone <span className="font-normal tabular-nums">{value.rows.length}</span>
             </h2>
             <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
               {value.rows.map((row) => {
@@ -150,29 +152,31 @@ export function Agents(props: {
                         )}
                         {row.working && (
                           <Button variant="outline" size="xs" className="working-now text-success-text" title="Open the thread it is working on" onClick={() => props.onThread(null, row.working!.thread)}>
-                            <span className="size-1.5 animate-pulse rounded-full bg-success" aria-hidden /> working now
+                            <span className="size-1.5 rounded-full bg-success motion-safe:animate-pulse" aria-hidden /> working now
                           </Button>
                         )}
                       </ItemTitle>
                       <ItemDescription className="text-xs">
                         {row.last ? <>Last heard <time dateTime={row.last.at}>{ago(row.last.at)}</time>{ago(row.last.at) === 'now' ? '' : ' ago'} in <span className="font-mono">#{row.last.channel}</span></> : 'Not heard from yet'}
                       </ItemDescription>
-                      {row.task && (
+                      {/* An agent's held task is the first in its queue, below; a person has no queue. */}
+                      {!agent && row.task && (
                         <button type="button" className="task-held min-w-0 truncate text-left text-sm text-foreground hover:underline" onClick={() => props.onThread(row.task!.channel, row.task!.id)}>
                           Holds #{row.task.id}: {titleOf(row.task.text)}
                         </button>
                       )}
+                      {agent && <AgentQueue name={row.name} items={row.queue} running={row.working !== null} onThread={props.onThread} />}
                       {(agent || row.last || (name && where)) && (
                         <span className="flex flex-wrap gap-1.5 pt-1">
                           {agent && <MakerMenu row={row} onMaker={props.onMaker} />}
                           {row.last && (
-                            <Button variant="outline" size="xs" className="text-muted-foreground" onClick={() => props.onChannel(row.last!.channel)}>
-                              <Hash data-icon="inline-start" /> Open #{row.last.channel}
+                            <Button variant="outline" size="xs" className="max-w-full min-w-0 text-muted-foreground" title={`Open #${row.last.channel}`} onClick={() => props.onChannel(row.last!.channel)}>
+                              <Hash data-icon="inline-start" /> <span className="min-w-0 truncate">Open #{row.last.channel}</span>
                             </Button>
                           )}
                           {name && where && (
-                            <Button variant="outline" size="xs" className="text-muted-foreground" onClick={() => props.onMention(where, name)}>
-                              <AtSign data-icon="inline-start" /> Mention in #{where}
+                            <Button variant="outline" size="xs" className="max-w-full min-w-0 text-muted-foreground" title={`Mention in #${where}`} onClick={() => props.onMention(where, name)}>
+                              <AtSign data-icon="inline-start" /> <span className="min-w-0 truncate">Mention in #{where}</span>
                             </Button>
                           )}
                         </span>

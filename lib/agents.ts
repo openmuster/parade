@@ -35,7 +35,12 @@ export type AgentRow = {
   working: { thread: number; since: number } | null
   presence: Presence | null
   task: { id: number; channel: string; text: string } | null
+  /** Its tasks as a queue: what it holds, what waits for it, what it finished last. */
+  queue: QueueItem[]
 }
+
+/** A task in an agent's queue, queue-01's way: being done, waiting to be, or done. */
+export type QueueItem = { id: number; channel: string; text: string; status: 'in_progress' | 'pending' | 'completed' }
 
 /** Whether an agent parade doesn't start is there: a wait open now, or when it last called the board. */
 export type Presence = { listening: boolean; seen: string | null }
@@ -57,7 +62,7 @@ export function isHere(row: Pick<AgentRow, 'you' | 'working' | 'presence'>, now:
 export type Seen = { seen: string | null; waiting: boolean }
 
 /** A task as the board lists it: as much as the list needs. */
-export type Held = { id: number; channel: string; text: string; state: string; claim: { by: { principal: string; profile: string | null }; until: string } | null }
+export type Held = { id: number; channel: string; text: string; state: string; for?: string | null; claim: { by: { principal: string; profile: string | null }; until: string } | null }
 
 /** How long a wake may run before what it left is taken as stale (parade.config.ts's timeout, and some). */
 export const STALE = 35 * 60_000
@@ -87,6 +92,29 @@ export function heldBy(tasks: Held[], id: string, now: number): AgentRow['task']
   return held ? { id: held.id, channel: held.channel, text: held.text.length > TASK_TEXT ? `${held.text.slice(0, TASK_TEXT - 1)}…` : held.text } : null
 }
 
+/** How many finished tasks a queue keeps: the last few, enough to see what it just did. */
+export const QUEUE_DONE = 3
+
+/**
+ * An agent's tasks as a queue: the ones it holds now (being done), the open ones that wait for it by its whole ID
+ * or its bare profile and nobody holds (to be done), and the last few done that were for it. In the board's order:
+ * the latest active last.
+ */
+export function queueOf(tasks: Held[], id: string, profile: string | null, now: number): QueueItem[] {
+  const held = (task: Held) => task.state === 'claimed' && task.claim !== null && Date.parse(task.claim.until) > now
+  const mine = (task: Held) => task.for != null && (task.for === id || (profile !== null && task.for === profile))
+  const item = (task: Held, status: QueueItem['status']): QueueItem => ({ id: task.id, channel: task.channel, text: short(task.text), status })
+  const doing = tasks.filter((task) => held(task) && actor(task.claim!.by) === id).map((task) => item(task, 'in_progress'))
+  const waiting = tasks.filter((task) => mine(task) && !held(task) && OPEN.has(task.state)).map((task) => item(task, 'pending'))
+  const done = tasks.filter((task) => mine(task) && task.state === 'completed').slice(-QUEUE_DONE).map((task) => item(task, 'completed'))
+  return [...doing, ...waiting, ...done]
+}
+
+/** The states a task waits in for someone to take it up. */
+const OPEN = new Set(['waiting', 'ready', 'blocked', 'claimed'])
+
+const short = (text: string): string => (text.length > TASK_TEXT ? `${text.slice(0, TASK_TEXT - 1)}…` : text)
+
 /**
  * The list: the roster's agents in its order, then the agents parade doesn't start (each `connected` member, in
  * muster's order), then the people, you first. People are the board's actors with no profile; an agent that
@@ -110,7 +138,7 @@ export function agentRows(given: {
   type Face = Pick<AgentRow, 'maker' | 'source' | 'claim'>
   const none: Face = { maker: null, source: null, claim: null }
   const row = (id: string, name: string, profile: string | null, kind: AgentRow['kind'], colour: string | null, face: Face, working: AgentRow['working'], mention: boolean): AgentRow => ({
-    id, name, profile, kind, colour, maker: face.maker, source: face.source, claim: face.claim, you: id === me.id, mention, last: given.heard(id), working, presence: presenceOf(id), task: heldBy(given.tasks, id, given.now),
+    id, name, profile, kind, colour, maker: face.maker, source: face.source, claim: face.claim, you: id === me.id, mention, last: given.heard(id), working, presence: presenceOf(id), task: heldBy(given.tasks, id, given.now), queue: kind === 'person' ? [] : queueOf(given.tasks, id, profile, given.now),
   })
   const agents = given.members.filter((member) => member.kind === 'agent').map((member) => row(member.id, member.name, member.profile, 'agent', member.colour, member, given.working(member.profile!), true))
   // Parade doesn't run these, so it never asks whether they are working.

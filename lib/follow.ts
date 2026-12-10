@@ -65,6 +65,8 @@ export type ThreadRow = {
   last: { id: number; by: string; at: string }
   unread: number
   mentions: number
+  /** Who is in it, by whole ID, each once: who wrote the latest reply, who started it, then who it names. */
+  with: string[]
 }
 
 const actor = (by: { principal: string; profile: string | null }): string => (by.profile ? `${by.principal}+${by.profile}` : by.principal)
@@ -78,7 +80,7 @@ export function followedThreads(threads: Summary[], given: Following & { unread:
   const rows: ThreadRow[] = []
   for (const { message, replies, last } of followedOf(threads, given)) {
     const unread = given.unread[message.id]
-    rows.push({ thread: message.id, channel: message.channel, text: snippet(settled(message.text, message.mentions)), replies, last: { id: last.id, by: actor(last.by), at: last.at }, unread: unread?.replies ?? 0, mentions: unread?.mentions ?? 0 })
+    rows.push({ thread: message.id, channel: message.channel, text: snippet(settled(message.text, message.mentions)), replies, last: { id: last.id, by: actor(last.by), at: last.at }, unread: unread?.replies ?? 0, mentions: unread?.mentions ?? 0, with: [...new Set([actor(last.by), actor(message.by), ...message.mentions])] })
   }
   return rows.sort((a, b) => b.last.id - a.last.id)
 }

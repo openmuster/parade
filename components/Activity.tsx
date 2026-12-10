@@ -9,8 +9,9 @@ import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { ago, Face, whoIsId } from './bits'
-import { ListState, useBoardRead } from './Threads'
+import { ListState } from './Threads'
 import { AgentTag } from '@/components/parade/chip'
+import { useBoardRead } from '@/hooks/use-board-read'
 
 export type ForMe = { cursor: number; items: ActivityItem[]; unread: number; questions: Question[] }
 
@@ -31,7 +32,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
   const nameOf = (id: string) => whoIsId(id, members).name
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-3 *:mx-auto *:w-full *:max-w-3xl max-md:px-1 max-md:py-2">
         {!value ? (
           <ListState problem={problem} />
         ) : value.items.length === 0 && (value.questions ?? []).length === 0 ? (

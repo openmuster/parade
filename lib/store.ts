@@ -74,7 +74,7 @@ export const pagesOf = (value: unknown): number => {
  */
 export const viewKey = (channel: string | null, thread: number | null, board = false, pages = 1): string => `${channel ?? ''}#${thread ?? ''}${board ? '#board' : ''}${pages > 1 ? `#${pages}` : ''}`
 
-const keyOf = (snapshot: Snapshot): string => viewKey(snapshot.channel, snapshot.open?.message.id ?? null, snapshot.tasks !== null, snapshot.pages)
+export const keyOf = (snapshot: Snapshot): string => viewKey(snapshot.channel, snapshot.open?.message.id ?? null, snapshot.tasks !== null, snapshot.pages)
 
 /**
  * The page's state. Two rules keep it calm: a snapshot of a view the reader has left is dropped, and an

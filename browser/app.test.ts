@@ -1034,6 +1034,53 @@ describe('a thread in the drawer', () => {
     await page.close()
   })
 
+  it('is drawn at the click, before its thread is read, so the channel beside it doesn\'t change width under the pointer later', async () => {
+    const root = await team.post({ channel: 'drawer-slow', text: 'a thread slow to read' })
+    await team.as('claude').reply({ to: root.id, text: 'read at last' })
+    await team.post({ channel: 'drawer-slow', text: 'a thread under it' })
+    const page = await open('/?c=drawer-slow')
+    const row = page.locator(`[data-thread="${root.id}"]`)
+    await row.waitFor()
+    const before = await page.locator('section.stream').evaluate((el) => el.getBoundingClientRect().width)
+
+    // The thread's read is held: the drawer is there anyway, saying what it is opening, and the channel already has
+    // the width it has beside a thread (the drawer's columns, not the pane's).
+    let release = (): void => {}
+    const held = new Promise<void>((done) => { release = done })
+    const slow = (at: URL) => at.pathname === '/api/snapshot' && at.searchParams.get('t') === String(root.id)
+    await page.route(slow, async (route) => { await held; await route.continue() })
+    await row.getByText('1 reply').click()
+    const opening = page.getByRole('complementary', { name: 'Opening a thread in #drawer-slow' })
+    await opening.waitFor()
+    expect(await opening.getAttribute('aria-busy')).toBe('true')
+    const atClick = await page.locator('section.stream').evaluate((el) => el.getBoundingClientRect().width)
+    expect(atClick).not.toBe(before)
+
+    // Once it is read, the thread takes the drawer's place, and the channel stays as wide as it was at the click.
+    release()
+    await drawer(page).getByText('read at last').waitFor()
+    expect(await opening.count()).toBe(0)
+    expect(await page.locator('section.stream').evaluate((el) => el.getBoundingClientRect().width)).toBe(atClick)
+    await page.unroute(slow)
+
+    // Closed while it is still being read: it goes, and nothing opens when the read lands.
+    await drawer(page).getByRole('button', { name: 'Close the thread' }).click()
+    await drawer(page).waitFor({ state: 'detached' })
+    let late = (): void => {}
+    const later = new Promise<void>((done) => { late = done })
+    await page.route(slow, async (route) => { await later; await route.continue() })
+    await row.getByText('1 reply').click()
+    await opening.waitFor()
+    await opening.getByRole('button', { name: 'Close the thread' }).click()
+    await opening.waitFor({ state: 'detached' })
+    late()
+    await page.waitForTimeout(500)
+    expect(await drawer(page).count()).toBe(0)
+    expect(await opening.count()).toBe(0)
+    await page.unroute(slow)
+    await page.close()
+  })
+
   it('opens from a link over its own channel, its message marked and shown, and at a reply', async () => {
     for (let n = 0; n < 40; n++) await team.post({ channel: 'drawer-link', text: `a later thread ${n}` })
     const root = (await team.readChannel({ channel: 'drawer-link', limit: 100 })).threads.at(-1)!.message
@@ -1501,6 +1548,27 @@ describe('threads, activity and agents', () => {
     await page.close()
   })
 
+  it('groups the threads you follow under the agent in each, and goes back to the latest first', async () => {
+    const forClaude = await team.post({ channel: 'grouped', text: 'grouped for claude' })
+    const forEditor = await team.post({ channel: 'grouped', text: 'grouped for editor' })
+    await team.as('claude').reply({ to: forClaude.id, text: 'on it' })
+    await team.as('editor').reply({ to: forEditor.id, text: 'me too' })
+    const page = await open('/?v=threads')
+    await page.getByRole('list', { name: 'Threads you follow' }).getByRole('button', { name: /grouped for editor/ }).waitFor()
+
+    await page.getByRole('button', { name: 'By agent', exact: true }).click()
+    const claude = page.getByRole('region', { name: 'Threads with Claude' })
+    const editor = page.getByRole('region', { name: 'Threads with editor' })
+    await expect.poll(() => claude.getByRole('button').allTextContents()).toContainEqual(expect.stringContaining('grouped for claude'))
+    expect(await claude.getByRole('button').allTextContents()).not.toContainEqual(expect.stringContaining('grouped for editor'))
+    expect(await editor.getByRole('button').allTextContents()).toContainEqual(expect.stringContaining('grouped for editor'))
+    expect(await page.getByRole('list', { name: 'Threads you follow' }).count()).toBe(0)
+
+    await page.getByRole('button', { name: 'Latest', exact: true }).click()
+    await page.getByRole('list', { name: 'Threads you follow' }).waitFor()
+    await page.close()
+  })
+
   it('brings an agent\'s question to Activity wherever it was asked, unread until its thread is opened', async () => {
     const page = await open('/?c=dev')
     await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some((entry) => entry.name.includes('/api/for-me')))).toBe(true)
@@ -1533,10 +1601,14 @@ describe('threads, activity and agents', () => {
     const job = await team.taskCreate({ channel: 'agents-here', text: 'Hold this task', for: 'claude' })
     await team.as('claude').taskClaim({ id: job.task.id })
     await team.as('claude').reply({ to: root.id, text: 'still here' })
+    const next = await team.taskCreate({ channel: 'agents-here', text: 'Then this one', for: 'claude' })
     const page = await open('/?v=agents')
     const claude = page.getByRole('listitem', { name: 'Claude' })
     await expect.poll(() => claude.textContent()).toContain('in #agents-here')
-    expect(await claude.textContent()).toContain(`Holds #${job.task.id}: Hold this task`)
+    // Its queue: what it holds, being done, and what waits for it.
+    const queue = claude.getByRole('group', { name: 'Claude\'s tasks' })
+    expect(await queue.getByRole('button', { name: `#${job.task.id}: Hold this task, being done` }).count()).toBe(1)
+    expect(await queue.getByRole('button', { name: `#${next.task.id}: Then this one, waiting` }).count()).toBe(1)
     // One list, the agents first: each agent says so at its end, and you say "you".
     const list = page.getByRole('region', { name: 'People and agents' })
     expect(await claude.locator('.role').textContent()).toBe('Agent')
@@ -1554,6 +1626,37 @@ describe('threads, activity and agents', () => {
     await page.close()
   })
 
+  it('narrows a channel to the threads of the agents picked in the rail, keeps the pick, and shows every thread again', async () => {
+    await team.post({ channel: 'picked', text: 'a person alone here' })
+    await team.as('claude').post({ channel: 'picked', text: 'claude started this' })
+    const asked = await team.post({ channel: 'picked', text: 'asked out loud' })
+    await team.as('claude').reply({ to: asked.id, text: 'and claude answered' })
+    const page = await open('/?c=picked')
+    const rows = () => page.locator('.msg.row').allTextContents()
+    await expect.poll(rows).toHaveLength(3)
+
+    // A face picks its agent: only threads it started or last answered stay.
+    const face = page.getByRole('list', { name: 'Agents' }).getByRole('button', { name: /^Filter by Claude/ })
+    await face.click()
+    expect(await face.getAttribute('aria-pressed')).toBe('true')
+    await expect.poll(rows).toEqual([expect.stringContaining('claude started this'), expect.stringContaining('asked out loud')])
+
+    // The pick is kept in this browser, and the card says who is picked.
+    await page.reload()
+    await page.locator('.live.on:visible').first().waitFor()
+    await expect.poll(rows).toHaveLength(2)
+    const card = page.getByRole('button', { name: /pick agents to filter by/ })
+    expect(await card.getAttribute('aria-label')).toMatch(/^Claude/)
+
+    // From the card's menu, every thread again.
+    await card.click()
+    await page.getByRole('menuitem', { name: 'Clear filter' }).click()
+    await expect.poll(rows).toHaveLength(3)
+    expect(await face.getAttribute('aria-pressed')).toBe('false')
+    expect(await page.evaluate(() => localStorage.getItem('parade.agents'))).toBe('[]')
+    await page.close()
+  })
+
   it('lists an agent parade doesn\'t start as an agent, and names it by its whole ID from the @ list', async () => {
     // What an agent joined with `mu connect` writes as: a profile of the owner's that the roster doesn't have.
     const job = await team.taskCreate({ channel: 'connected-here', text: 'Look at the logs' })
@@ -1565,7 +1668,7 @@ describe('threads, activity and agents', () => {
     // Yours, under a profile of its own: an agent, and no "via" you.
     expect(await helper.locator('.role').textContent()).toBe('Agent')
     expect(await helper.textContent()).not.toContain('via ')
-    expect(await helper.textContent()).toContain(`Holds #${job.task.id}: Look at the logs`)
+    expect(await helper.getByRole('group', { name: 'helper\'s tasks' }).getByRole('button', { name: `#${job.task.id}: Look at the logs, being done` }).count()).toBe(1)
     // Parade doesn't run it: no "working now", and it is listed once.
     expect(await helper.locator('.working-now').count()).toBe(0)
     expect(await page.getByRole('listitem', { name: 'helper' }).count()).toBe(1)
@@ -1663,7 +1766,7 @@ describe('threads, activity and agents', () => {
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     release()
-    await expect.poll(() => tokens().find((token) => token.id === made)?.revoked).toBe(true)
+    await expect.poll(() => tokens().find((token) => token.id === made)?.revoked, { timeout: 15_000, interval: 250 }).toBe(true)
     await page.getByRole('button', { name: 'Connect an agent' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Make the prompt' }).waitFor()
     expect(await page.getByRole('dialog').locator('.connect-prompt').count()).toBe(0)

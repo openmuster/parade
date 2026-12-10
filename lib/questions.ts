@@ -2,7 +2,7 @@
 // and asks in the thread; you answer with `answer` (a reply and the unblock, in one write). Only an agent's block
 // asks you something: one of a person's (yours, as parade's own drag to Blocked is, or anyone else's) holds the
 // task, and asks nothing. Who blocked decides, read from the board's log, since a hold doesn't say whose it is.
-import type { Board, By, Task } from '@openmuster/muster'
+import { actorKind, type Board, type By, type Task } from '@openmuster/muster'
 import { plain, settled } from './text.ts'
 import { titleOf } from './brief.ts'
 
@@ -15,7 +15,7 @@ export const heldForAnswer = (task: Pick<Task, 'state' | 'hold'> | null | undefi
  * Whether a task asks the person something: held for an answer by an agent (anyone writing under a profile, the
  * person's own or another principal's). A person's block, the person's own or another's, is a task on hold.
  */
-export const asks = (task: Pick<Task, 'state' | 'hold'>, blockedBy: By | null): boolean => heldForAnswer(task) && blockedBy !== null && blockedBy.profile !== null
+export const asks = (task: Pick<Task, 'state' | 'hold'>, blockedBy: By | null): boolean => heldForAnswer(task) && blockedBy !== null && actorKind(blockedBy) === 'agent'
 
 /** The latest `needs_input` block of a task: who put it on, where it is in the log, and when. */
 export type Ask = { by: By; seq: number; at: string }
@@ -101,7 +101,7 @@ export async function questions(team: Board): Promise<Question[]> {
   const out: Question[] = []
   for (const id of [...index.open].sort((a, b) => index.asked.get(b)!.seq - index.asked.get(a)!.seq)) {
     const ask = index.asked.get(id)!
-    if (ask.by.profile === null) continue
+    if (actorKind(ask.by) !== 'agent') continue
     // Its first message and its task as they are now, without its replies: none comes after the last ID there is.
     const read = await team.readThread({ id, after: Number.MAX_SAFE_INTEGER }).catch(() => null)
     if (!read) continue

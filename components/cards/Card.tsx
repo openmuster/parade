@@ -5,6 +5,9 @@ import { ExternalLink, ImageOff } from 'lucide-react'
 import { cardOf, type Chart, type Node, type Rich, type Spec } from '@/lib/cards'
 import { cn } from '@/lib/utils'
 import { buttonVariants } from '@keystoneui/react/button'
+import { Card as Frame, CardContent, CardDescription, CardTitle } from '@keystoneui/react/card'
+import { DescriptionList, DescriptionListDetails, DescriptionListItem, DescriptionListTerm } from '@keystoneui/react/description-list'
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@keystoneui/react/table'
 
 // A card from a json-render spec, drawn by parade's own pieces. lib/cards.ts has already reduced the spec to
 // what each piece needs, as text: here nothing is spread onto an element, and no style comes from a spec.
@@ -107,8 +110,8 @@ function Piece({ node }: { node: Node }): ReactNode {
         <div className="flex flex-col gap-2.5">
           {(node.title || node.subtitle) && (
             <div className="flex flex-col gap-0.5">
-              {node.title && <div className="font-semibold">{node.title}</div>}
-              {node.subtitle && <div className="text-sm text-muted-foreground">{node.subtitle}</div>}
+              {node.title && <CardTitle>{node.title}</CardTitle>}
+              {node.subtitle && <CardDescription>{node.subtitle}</CardDescription>}
             </div>
           )}
           {children}
@@ -121,31 +124,29 @@ function Piece({ node }: { node: Node }): ReactNode {
     case 'Text':
       return <p className={cn('whitespace-pre-line', node.style === 'bold' && 'font-semibold', node.style === 'muted' && 'text-sm text-muted-foreground')}><Words text={node.text} /></p>
     case 'Fields':
-      return <dl className="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">{children}</dl>
+      return <DescriptionList size="sm" variant="card">{children}</DescriptionList>
     case 'Field':
       return (
-        <>
-          <dt className="text-muted-foreground">{node.label}</dt>
-          <dd className="min-w-0">{node.value}</dd>
-        </>
+        <DescriptionListItem>
+          <DescriptionListTerm>{node.label}</DescriptionListTerm>
+          <DescriptionListDetails>{node.value}</DescriptionListDetails>
+        </DescriptionListItem>
       )
     case 'Table':
       return (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
-            {node.caption && <caption className="pb-1 text-left text-muted-foreground">{node.caption}</caption>}
-            {node.headers.length > 0 && (
-              <thead>
-                <tr>{node.headers.map((name, index) => <th key={index} className="border-b px-2 py-1 font-medium text-muted-foreground" style={{ textAlign: node.align[index] }}>{name}</th>)}</tr>
-              </thead>
-            )}
-            <tbody>
-              {node.rows.map((row, at) => (
-                <tr key={at}>{row.map((cell, index) => <td key={index} className="border-b border-border/50 px-2 py-1 tabular-nums" style={{ textAlign: node.align[index] }}>{cell}</td>)}</tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          {node.caption && <TableCaption>{node.caption}</TableCaption>}
+          {node.headers.length > 0 && (
+            <TableHeader>
+              <TableRow>{node.headers.map((name, index) => <TableHead key={index} style={{ textAlign: node.align[index] }}>{name}</TableHead>)}</TableRow>
+            </TableHeader>
+          )}
+          <TableBody>
+            {node.rows.map((row, at) => (
+              <TableRow key={at}>{row.map((cell, index) => <TableCell key={index} className="tabular-nums" style={{ textAlign: node.align[index] }}>{cell}</TableCell>)}</TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )
     case 'Divider':
       return <hr className="border-border" />
@@ -180,9 +181,11 @@ export function Card({ spec, fallback }: { spec: Spec; fallback: ReactNode }) {
   if (!node) return fallback
   return (
     <Fallback fallback={fallback}>
-      <div data-slot="card" className="my-2 flex max-w-xl flex-col gap-2.5 rounded-xl border bg-raise/50 p-3.5 whitespace-normal">
-        <Piece node={node} />
-      </div>
+      <Frame size="xs" variant="outline" className="my-2 max-w-xl bg-raise/50 whitespace-normal">
+        <CardContent>
+          <Piece node={node} />
+        </CardContent>
+      </Frame>
     </Fallback>
   )
 }

@@ -3,7 +3,7 @@
 // works, and the tasks claimed on the board.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Board } from '@openmuster/muster'
+import { actorKind, type Board } from '@openmuster/muster'
 import { activityDir } from './activity.ts'
 import { agentRows, STALE, stillWorking, type AgentRow } from './agents.ts'
 import { involvement } from './follow-store.ts'
@@ -64,11 +64,14 @@ export async function agentList(team: Board, env: Env = process.env): Promise<{ 
   const state = await readState(team, env)
   const index = state ? await involvement(team, state.key, state.me) : null
   const { actors } = await team.actors()
-  const { tasks } = await team.taskList({ state: 'claimed', latest: true, limit: TASKS })
+  // Each agent's queue: the open tasks (held, or waiting for someone) and, apart, the last finished, so a busy
+  // day of finished work never pushes an open task out of the page muster sends.
+  const [open, done] = await Promise.all([team.taskList({ state: 'open', latest: true, limit: TASKS }), team.taskList({ state: 'completed', latest: true, limit: TASKS })])
+  const tasks = [...open.tasks, ...done.tasks]
   const dir = activityDir(env)
   const rows = agentRows({
     members: members(principal, actors),
-    people: actors.filter((actor) => actor.profile === null).map((actor) => ({ id: actor.id, handle: actor.handle })),
+    people: peopleOf(actors),
     heard: (id) => index?.heard.get(id)?.at(-1) ?? null,
     working: (profile) => workingOn(dir, profile),
     seen: (id) => {
@@ -91,3 +94,10 @@ export async function handle(team: Board, request: Request, env: Env = process.e
     return failed(error)
   }
 }
+
+/**
+ * The people on the board, by muster's one rule for who is what (`actorKind`): not the board itself, not an
+ * inbound webhook, and not an agent, though each of those writes as some principal too.
+ */
+export const peopleOf = (actors: readonly { id: string; handle: string; principal: string; profile: string | null }[]): { id: string; handle: string }[] =>
+  actors.filter((actor) => actorKind(actor) === 'person').map((actor) => ({ id: actor.id, handle: actor.handle }))

@@ -11,7 +11,7 @@ import { LIST_NAMES, listOf } from '@/lib/follow'
 import { shown as whatToShow, type Page, type Shown } from '@/lib/preview'
 import type { Snapshot } from '@/lib/snapshot'
 import { landing, presetDay, sayLanding, type Preset } from '@/lib/jump'
-import { answering, asReply, initial, MAX_PAGES, pagesOf, reduce, sendKey, sendRequest, THREAD_PAGE, viewKey, type Pending } from '@/lib/store'
+import { answering, asReply, initial, keyOf, MAX_PAGES, pagesOf, reduce, sendKey, sendRequest, THREAD_PAGE, viewKey, type Pending } from '@/lib/store'
 import { toBoard } from '@/lib/text'
 import { channelTree, railOrder } from '@/lib/channel-tree'
 import { cn } from '@/lib/utils'
@@ -21,30 +21,36 @@ import { Spinner } from '@keystoneui/react/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@keystoneui/react/tabs'
 import { toast, Toaster } from '@/lib/toast'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarProvider } from '@/components/kit/sidebar'
-import { Face } from './bits'
-import { PendingList, ThreadDrawer } from './Drawer'
-import { Board, type Moved } from './Board'
-import { DayDivider, dayStarts, zone, type DayJump } from './DayDivider'
-import { JumpToDate } from './JumpToDate'
-import { Mark } from './Mark'
-import { Composer } from './Composer'
-import { MessageView } from './Message'
-import { NewChannel } from './NewChannel'
-import { LoadOlder } from './LoadOlder'
-import { Canvas, itemsOf, Live, PaneBar, Preview } from './Pane'
-import { Resizer, splitStyle, useSplit } from './Resizer'
-import { useFeedNotice } from './Connection'
-import { Activity, useForMe } from './Activity'
-import { Agents, prefillMention } from './Agents'
-import { ListBar, Threads } from './Threads'
-import { Files } from './Files'
-import { ViewLinks } from './ViewLinks'
-import { AgentsAtHand } from './AgentsAtHand'
-import { UnreadBell, UnreadCount, UnreadDivider, useUnread } from './Unread'
-import { Channels } from './Channels'
-import { useWorking } from './Working'
-import { KeySheet, useKeys } from './Keys'
-import { Palette } from './Palette'
+import { Face } from '@/components/bits'
+import { PendingList, ThreadDrawer, ThreadDrawerOpening } from '@/components/Drawer'
+import { Board, type Moved } from '@/components/Board'
+import { DayDivider, dayStarts, zone, type DayJump } from '@/components/DayDivider'
+import { JumpToDate } from '@/components/JumpToDate'
+import { Mark } from '@/components/Mark'
+import { Composer } from '@/components/Composer'
+import { MessageView } from '@/components/Message'
+import { NewChannel } from '@/components/NewChannel'
+import { LoadOlder } from '@/components/LoadOlder'
+import { Canvas, itemsOf, Live, PaneBar, Preview } from '@/components/Pane'
+import { Resizer } from '@/components/Resizer'
+import { Activity, useForMe } from '@/components/Activity'
+import { Agents, prefillMention } from '@/components/Agents'
+import { ListBar, Threads } from '@/components/Threads'
+import { Files } from '@/components/Files'
+import { ViewLinks } from '@/components/ViewLinks'
+import { AgentsAtHand } from '@/components/AgentsAtHand'
+import { usePickedAgents } from '@/hooks/use-picked-agents'
+import { pickedLabel, withAgents } from '@/lib/agent-filter'
+import { UnreadBell, UnreadCount } from '@/components/Unread'
+import { Channels } from '@/components/Channels'
+import { KeySheet } from '@/components/Keys'
+import { Palette } from '@/components/Palette'
+import { useNarrow } from '@/hooks/use-narrow'
+import { splitStyle, useSplit } from '@/hooks/use-split'
+import { useFeedNotice } from '@/hooks/use-feed-notice'
+import { useUnread } from '@/hooks/use-unread'
+import { useWorking } from '@/hooks/use-working'
+import { useKeys } from '@/hooks/use-keys'
 
 type Tab = 'chat' | 'preview' | 'canvas'
 
@@ -87,18 +93,6 @@ const UNFIXABLE = new Set(['key', 'host', 'origin'])
 
 const panel = 'panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel'
 
-/** Whether the page is a phone's: one pane at a time, the drawer over the channel. Tailwind's `md`, as in app/globals.css. */
-function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(false)
-  useEffect(() => {
-    const query = matchMedia('(width < 48rem)')
-    const look = () => setNarrow(query.matches)
-    look()
-    query.addEventListener('change', look)
-    return () => query.removeEventListener('change', look)
-  }, [])
-  return narrow
-}
 
 export function App() {
   const [state, dispatch] = useReducer(reduce, initial)
@@ -241,6 +235,8 @@ export function App() {
   const working = useWorking(open?.message.id ?? null)
   const channel = snapshot?.channel ?? view?.channel ?? null
   const members = snapshot?.members ?? []
+  const agents = useMemo(() => members.filter((member) => member.kind !== 'person'), [members])
+  const pick = usePickedAgents(agents)
   const me = snapshot?.me.id ?? ''
   // What is drawn follows the snapshot on screen, not the address: until the next view's read lands, the
   // last one stays as it was, rather than drawing a board's read as a thread list or the other way round.
@@ -505,7 +501,8 @@ export function App() {
   }
 
   // What is listed, in the order it is drawn, and where its days begin: a channel's threads, oldest first.
-  const rows = [...snapshot.threads].sort((a, b) => a.message.id - b.message.id)
+  // Narrowed to the agents picked in the rail, if any.
+  const rows = [...snapshot.threads].filter((thread) => withAgents(thread, pick.asFilter)).sort((a, b) => a.message.id - b.message.id)
   const days = dayStarts(rows.map((thread) => thread.message))
   const last = open ? [open.message, ...open.replies].filter((message) => !message.deleted).at(-1) : undefined
   const paneTab = tab === 'canvas' ? 'canvas' : 'preview'
@@ -515,9 +512,12 @@ export function App() {
   const asks = (id: number): boolean => snapshot.questions.some((question) => question.id === id)
   const where = channel ?? 'lobby'
   // The right column: the open thread, or the preview and canvas it stands in for until it is closed.
-  const drawer = open !== null && side === 'thread'
+  // A thread asked for whose read hasn't landed: its drawer is drawn at once, empty, so the channel takes its width
+  // at the click. A thread the board doesn't have lands as no thread, and the drawer goes.
+  const reading = open === null && !!view?.thread && side === 'thread' && state.view !== keyOf(snapshot)
+  const drawer = (open !== null || reading) && side === 'thread'
   // Only the channel, or what covers it: nothing beside, unless a thread is open over it.
-  const wide = (board || !!listing || filing) && !open
+  const wide = (board || !!listing || filing) && !open && !reading
   const pane = !wide && !drawer
   // The drawer is never narrower than either side's minimum (lib/split.ts): on a small window it takes from the channel.
   const columns = wide ? 'grid-cols-[var(--rail)_minmax(0,1fr)]' : drawer ? 'grid-cols-[var(--rail)_minmax(0,var(--thread,1.5fr))_minmax(320px,1fr)]' : 'grid-cols-[var(--rail)_minmax(0,var(--thread,1fr))_minmax(0,1.15fr)]'
@@ -535,7 +535,7 @@ export function App() {
             <SidebarHeader className="max-md:contents">
               <span className="flex h-8 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={22} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
               {/* Who you can call on, first: the agents, each with whether it is at work, and a way to all of them. */}
-              <AgentsAtHand agents={snapshot.members.filter((member) => member.kind !== 'person')} busy={busy} current={listing === 'agents'} onOpen={() => go({ channel, thread: null, board: false, list: 'agents' })} />
+              <AgentsAtHand agents={agents} picked={pick.picked} busy={busy} onToggle={pick.toggle} onClear={pick.clear} onOpenList={() => go({ channel, thread: null, board: false, list: 'agents' })} />
             </SidebarHeader>
             <SidebarContent className="max-md:contents">
               <SidebarGroup className="py-0 max-md:order-2 max-md:contents">
@@ -589,7 +589,7 @@ export function App() {
       )}
       {/* On a phone the drawer lies over the channel: the channel stays as it was under it, out of reach until it closes. */}
       <section className={cn(panel, 'stream', listing && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>
-        <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
+        <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
           <div className="min-w-0 flex-1">
             <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">
               <span className="mr-1 font-normal text-muted-foreground">#</span>
@@ -630,6 +630,14 @@ export function App() {
                     <EmptyDescription>Say something below.{firstAgent ? ` Type @ to bring ${firstAgent.name} in.` : ''}</EmptyDescription>
                   </EmptyHeader>
                 </Empty>
+              ) : rows.length === 0 ? (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>No threads with {pickedLabel(pick.picked, agents.length)} here</EmptyTitle>
+                    <EmptyDescription>Older ones may be further back, or pick other agents in the rail.</EmptyDescription>
+                  </EmptyHeader>
+                  <Button variant="outline" size="sm" onClick={pick.clear}>Show every thread</Button>
+                </Empty>
               ) : (
                 <>
                   {snapshot.older && snapshot.pages < MAX_PAGES && <LoadOlder loading={(view?.pages ?? 1) > snapshot.pages} onLoad={loadOlder} />}
@@ -652,6 +660,7 @@ export function App() {
 
       {/* One element after the handle, which measures its neighbours: the drawer, or the pane. */}
       {!wide && <Resizer key={drawer ? 'thread' : 'pane'} label={drawer ? 'Resize the channel and the thread' : 'Resize the channel and the preview'} onChange={setSplit} />}
+      {drawer && !open && <ThreadDrawerOpening channel={where} onClose={closeThread} />}
       {drawer && open && (
         <ThreadDrawer
           key={open.message.id}

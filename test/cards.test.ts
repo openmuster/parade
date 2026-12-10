@@ -175,7 +175,8 @@ describe('a typed block', () => {
       const html = renderToStaticMarkup(createElement(Text, { text: posted.text, mentions: posted.mentions, members: members('local:user:ada'), blocks: posted.blocks }))
       expect(html.match(/data-slot="block-card"/g)).toHaveLength(1)
       expect(html).toContain('result@1')
-      expect(html).toContain('<dt class="text-muted-foreground">suites</dt>')
+      // Its fields are Keystone's DescriptionList: a term per key.
+      expect(html).toMatch(/<dt [^>]*data-slot="description-list-term"[^>]*>suites<\/dt>/)
     } finally {
       team.close()
       rmSync(dir, { recursive: true, force: true })

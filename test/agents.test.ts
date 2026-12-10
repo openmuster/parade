@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { board, type Board } from '@openmuster/muster'
 import { activityDir, activityFile, recorder } from '../lib/activity.ts'
-import { agentRows, heldBy, HERE_FOR, isHere, STALE, stillWorking, type AgentRow, type Held } from '../lib/agents.ts'
-import { handle, workingOn } from '../lib/agents-store.ts'
+import { agentRows, heldBy, HERE_FOR, isHere, QUEUE_DONE, queueOf, STALE, stillWorking, type AgentRow, type Held } from '../lib/agents.ts'
+import { handle, peopleOf, workingOn } from '../lib/agents-store.ts'
 import { members } from '../lib/roster.ts'
 import type { Activity } from '../lib/working.ts'
 
@@ -219,5 +219,45 @@ describe('the activity files', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('the people on the board', () => {
+  it('are those who write as themselves: not the board, an inbound webhook, or an agent', () => {
+    const actor = (principal: string, profile: string | null = null) => ({ id: profile ? `${principal}+${profile}` : principal, handle: profile ?? principal, principal, profile })
+    const people = peopleOf([actor('lin:user:ada'), actor('board'), actor('inbound:github'), actor('lin:user:ada', 'claude'), actor('lin:user:zed')])
+    expect(people.map((person) => person.id)).toEqual(['lin:user:ada', 'lin:user:zed'])
+  })
+})
+
+describe('an agent\'s queue', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z')
+  const id = 'lin:user:ada+claude'
+  const claim = (profile: string, until = '2026-12-10T13:00:00Z') => ({ by: { principal: 'lin:user:ada', profile }, until })
+  const task = (n: number, state: string, more: Partial<Held> = {}): Held => ({ id: n, channel: 'dev', text: `task ${n}`, state, claim: null, for: null, ...more })
+
+  it('is what it holds, then the open tasks for it by whole ID or bare profile, then what it finished', () => {
+    const tasks = [
+      task(1, 'ready', { for: 'claude' }),
+      task(2, 'claimed', { claim: claim('claude') }),
+      task(3, 'waiting', { for: id }),
+      task(4, 'completed', { for: 'claude' }),
+      task(5, 'ready', { for: 'lead' }),
+      task(6, 'claimed', { claim: claim('lead') }),
+      task(7, 'canceled', { for: 'claude' }),
+    ]
+    expect(queueOf(tasks, id, 'claude', now).map((item) => [item.id, item.status])).toEqual([[2, 'in_progress'], [1, 'pending'], [3, 'pending'], [4, 'completed']])
+  })
+
+  it('waits again on a task whose claim ran out, and keeps only the last few done', () => {
+    const lapsed = task(1, 'claimed', { for: 'claude', claim: claim('claude', '2026-12-10T11:00:00Z') })
+    const done = Array.from({ length: QUEUE_DONE + 2 }, (_, n) => task(10 + n, 'completed', { for: 'claude' }))
+    const queue = queueOf([lapsed, ...done], id, 'claude', now)
+    expect(queue[0]).toMatchObject({ id: 1, status: 'pending' })
+    expect(queue.filter((item) => item.status === 'completed').map((item) => item.id)).toEqual([12, 13, 14])
+  })
+
+  it('is empty for a person, who has no profile to be asked by', () => {
+    expect(queueOf([task(1, 'ready', { for: 'claude' })], 'lin:user:ada', null, now)).toEqual([])
   })
 })

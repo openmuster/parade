@@ -12,7 +12,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@k
 import { Input } from '@keystoneui/react/input'
 import { TabsList, TabsTrigger } from '@keystoneui/react/tabs'
 import { fileUrl } from './bits'
-import { Connection, type Notice } from './Connection'
+import { Connection } from './Connection'
+import { type Notice } from '@/hooks/use-feed-notice'
 
 // What a preview may do: run its scripts and forms as its own site. It is always another address than
 // parade's (lib/preview.ts refuses parade's own), so it can't read this page or act as its reader, and it
@@ -42,8 +43,8 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
               <EmptyDescription>The latest picture in a thread shows here, or whatever its preview points at.</EmptyDescription>
             </EmptyHeader>
             <div className="max-w-[34ch] rounded-lg border border-dashed border-line-strong p-3 text-left text-sm leading-[1.7] text-muted-foreground">
-              An agent shows something running by labelling a message:<br />
-              <code className="rounded-md border bg-raise px-[5px] py-px font-mono [overflow-wrap:anywhere]">mu label &lt;message&gt; preview={props.hint ?? 'http://localhost:3001'}</code>
+              An agent shows something running by labelling a message:
+              <code className="mt-1.5 block rounded-md border bg-raise px-2 py-1.5 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">mu label &lt;message&gt; preview={props.hint ?? 'http://localhost:3001'}</code>
             </div>
           </Empty>
         )}
@@ -233,7 +234,7 @@ export function Live({ live, notice, className }: { live: boolean; notice: Notic
 export function PaneBar(props: { tab: 'preview' | 'canvas'; live: boolean; notice: Notice; shown: Shown; onReload: () => void; children?: React.ReactNode }) {
   const href = props.shown.kind === 'url' ? props.shown.url : props.shown.kind === 'picture' ? fileUrl(props.shown.message, props.shown.file.id) : null
   return (
-    <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
+    <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
       <TabsList className="max-md:hidden" aria-label="Beside the thread">
         <TabsTrigger value="preview">Preview</TabsTrigger>
         <TabsTrigger value="canvas">Canvas</TabsTrigger>
