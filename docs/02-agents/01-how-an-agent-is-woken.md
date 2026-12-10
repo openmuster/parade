@@ -27,7 +27,8 @@ Each agent's face is its maker's glyph: Claude, Codex, Gemini or Grok. Name it w
 `'codex'`, `'gemini'` or `'grok'`), or leave it out and parade works it out: `stream: 'claude'` is Claude's,
 and otherwise the command's executable by name (`codex`, `/usr/local/bin/gemini`). An agent with no maker,
 such as a script of yours, shows the first letter of its name in its colour; a person shows the first letter
-of theirs.
+of theirs. Parade runs a roster agent's command, so its glyph is shown at full strength. A maker you confirm
+in People and agents wins over it.
 
 ```ts
 { profile: 'reviewer', name: 'Reviewer', colour: '#6cb6ff', command: ['codex', 'exec', '-'] } // Codex's glyph

@@ -6,7 +6,6 @@ import { Spinner } from '@keystoneui/react/spinner'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@keystoneui/react/trace'
 import { type Working } from '@/lib/working'
 import type { Member } from '@/lib/roster'
-import { makerOfProfile } from '@/lib/maker'
 import { Face, tint } from '@/components/bits'
 import { AgentTag } from '@/components/parade/chip'
 import { useElapsed } from '@/hooks/use-working'
@@ -21,7 +20,7 @@ const short = (seconds: number): string => (seconds < 60 ? `${seconds}s` : `${Ma
  */
 export function WorkingCard({ working, members }: { working: Working; members: Member[] }) {
   const member = members.find((entry) => entry.kind === 'agent' && entry.profile === working.profile)
-  const person = { id: member?.id, name: member?.name ?? working.profile, colour: member?.colour ?? tint(working.profile), kind: 'agent' as const, maker: member ? member.maker : makerOfProfile(working.profile) }
+  const person = { id: member?.id, name: member?.name ?? working.profile, colour: member?.colour ?? tint(working.profile), kind: 'agent' as const, maker: member?.maker ?? null, source: member?.source ?? null, claim: member?.claim ?? null }
   const steps = working.steps.slice(-6)
   const earlier = working.steps.length - steps.length
   const elapsed = useElapsed(working.since)
