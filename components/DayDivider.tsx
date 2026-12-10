@@ -1,5 +1,8 @@
 'use client'
 
+import { cn } from '@/lib/utils'
+import { markerVariants } from '@keystoneui/react/marker'
+
 import { CalendarDays, ChevronDown } from 'lucide-react'
 import { dayBreaks, dayLabel } from '@/lib/days'
 import { PRESETS, type Preset } from '@/lib/jump'
@@ -22,17 +25,16 @@ export type DayJump = { preset: (preset: Preset) => void; choose: (at: string) =
  */
 export function DayDivider({ at, jump }: { at: string; jump?: DayJump }) {
   const label = dayLabel(at, { now: Date.now(), timeZone: zone() })
-  const day = 'day mx-2.5 my-2 flex items-center gap-3 text-xs font-medium text-muted-foreground'
+  // Keystone's separator marker (chat-01's day line), drawn here so the divider keeps its own slot.
+  const day = cn(markerVariants({ variant: 'separator' }), 'day w-auto px-2.5 py-2 text-xs font-medium')
   if (!jump)
     return (
       <div className={day} role="separator" aria-label={label} data-slot="day-divider">
-        <span className="h-px flex-1 bg-border" />
-        <time dateTime={at} className="rounded-full border bg-raise px-2.5 py-0.5">{label}</time>
-        <span className="h-px flex-1 bg-border" />
+        <time dateTime={at}>{label}</time>
       </div>
     )
   return (
-    <div className={day} data-slot="day-divider">
+    <div className={cn(day, 'before:hidden after:hidden')} data-slot="day-divider">
       <span className="h-px flex-1 bg-border" role="separator" aria-label={label} />
       <DayMenu at={at} label={label} jump={jump} />
       <span className="h-px flex-1 bg-border" />
@@ -46,7 +48,7 @@ function DayMenu({ at, label, jump }: { at: string; label: string; jump: DayJump
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="inline-flex items-center gap-1 rounded-full border bg-raise px-2.5 py-0.5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-expanded:text-foreground"
+        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50 aria-expanded:text-foreground"
         aria-label={`${label}: jump to a date`}
       >
         <time dateTime={at}>{label}</time>

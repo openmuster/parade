@@ -1,5 +1,6 @@
 'use client'
 
+import { Marker } from '@keystoneui/react/marker'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Bell, BellOff } from 'lucide-react'
 import { read, write } from '@/lib/client'
@@ -263,10 +264,9 @@ export function UnreadDivider({ show, children }: { show: boolean; children: Rea
   return (
     <>
       {show && (
-        <div className="unread-new mx-2.5 my-1 flex items-center gap-2 text-xs font-medium text-primary" role="separator" aria-label="New">
-          <span className="h-px flex-1 bg-primary/50" />
+        <Marker variant="separator" className="unread-new w-auto px-2.5 py-1 text-xs font-medium text-info before:bg-info/40 after:bg-info/40" role="separator" aria-label="New">
           New
-        </div>
+        </Marker>
       )}
       {children}
     </>
