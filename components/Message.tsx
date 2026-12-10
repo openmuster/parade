@@ -219,7 +219,7 @@ export function MessageView(props: {
   const [lit, setLit] = useState(false)
   const self = useRef<HTMLDivElement>(null)
   // A link to a reply (`#m<id>`) scrolls to it once it is drawn, after App has put the thread at its end, and
-  // marks it for a moment. The mark is motion, so it is left out for a reader who asked for less.
+  // marks it for a moment.
   useEffect(() => {
     if (row || message.re === null || linkedReply(location.hash) !== message.id) return
     self.current?.scrollIntoView({ block: 'center' })
@@ -319,8 +319,8 @@ export function MessageView(props: {
     </>
   )
   const shape = cn('msg gap-2.5 rounded-lg px-2.5 py-2', fresh && 'animate-rise')
-  // A message jumped to is marked for a moment. The mark is motion, so it is left out for a reader who asked for less.
-  const litMark = 'motion-safe:data-lit:bg-raise motion-safe:data-lit:ring-1 motion-safe:data-lit:ring-inset motion-safe:data-lit:ring-line-strong'
+  // A message jumped to is marked for a moment, for every reader: it is where they landed. It comes at once and fades out.
+  const litMark = 'data-lit:bg-raise data-lit:ring-1 data-lit:ring-inset data-lit:ring-line-strong data-lit:duration-0'
   // ⌥-click (Alt elsewhere) marks it unread from here, as in Slack; not on a link, a button or a box, which are their own.
   const altUnread = (event: React.MouseEvent): boolean => {
     if (!event.altKey || !props.unread || message.deleted || (event.target as Element).closest('a, button, input, textarea, [role=button]:not(.row)')) return false
@@ -333,7 +333,7 @@ export function MessageView(props: {
   if (row)
     return (
       <>
-        <MessageShape align={align} role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-muted/40', 'aria-[current=true]:bg-muted/50 aria-[current=true]:ring-1 aria-[current=true]:ring-inset aria-[current=true]:ring-primary/40', litMark, 'motion-safe:data-lit:duration-700')} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); row.open() } }}>
+        <MessageShape align={align} role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-muted/40', 'aria-[current=true]:bg-muted/50 aria-[current=true]:ring-1 aria-[current=true]:ring-inset aria-[current=true]:ring-primary/40', litMark)} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); row.open() } }}>
           {body}
         </MessageShape>
         {viewer}

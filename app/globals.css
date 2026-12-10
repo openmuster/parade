@@ -217,8 +217,8 @@
 @media (prefers-reduced-motion: reduce) {
   /* The working ring is a ::before on the face; the caret an ::after. Both stop. */
   .typing::after, [data-busy]::before, [data-busy]::after { animation: none !important; }
-  /* What arrives still fades in, without moving. */
-  .animate-rise { animation-name: fade; }
+  /* What arrives still fades in, without moving: its own length, as Keystone's rule above cuts every animation to 0.01ms. */
+  .animate-rise { animation: fade 220ms var(--ease); }
 }
 
 /* The palette opens on a keystroke many times a day: it is there at once, and gone at once. */
