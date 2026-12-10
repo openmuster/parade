@@ -1,5 +1,6 @@
 import type { Attachment, Board, Message } from '@openmuster/muster'
 import { channelPath } from './channel.ts'
+import { isMaker, type Maker } from './maker.ts'
 import { isColumn, type Column } from './columns.ts'
 import { byPerson } from './message.ts'
 import { stillAsked } from './questions.ts'
@@ -18,6 +19,7 @@ export type Act =
   | { do: 'channel-create'; path: string }
   | { do: 'edit'; id: number; text: string; revision?: number }
   | { do: 'delete'; id: number }
+  | { do: 'maker'; actor: string; maker: Maker | null }
 
 export class Refusal extends Error {
   reason: string
@@ -120,6 +122,18 @@ async function answer(team: Board, task: number, text: string, asked: number | u
   return answered
 }
 
+/**
+ * Confirms an agent's maker in muster, or clears it with null, as the board's owner: muster refuses anyone else. Only
+ * the makers the page draws a glyph for. A muster from before confirmed makers has no `actorMaker`: refused, saying so.
+ */
+async function confirmMaker(team: Board, actor: unknown, maker: unknown): Promise<unknown> {
+  if (typeof actor !== 'string' || !/^[^\s+]+\+[^\s+]+$/.test(actor)) throw new Refusal('invalid', 'actor isn\'t an agent\'s whole ID.')
+  if (maker !== null && (typeof maker !== 'string' || !isMaker(maker))) throw new Refusal('invalid', 'maker isn\'t one the page knows.')
+  const confirm = (team as Board & { actorMaker?: (request: { actor: string; maker: string | null }) => Promise<unknown> }).actorMaker
+  if (typeof confirm !== 'function') throw new Refusal('unsupported', 'This muster can\'t confirm a maker: update it.')
+  return confirm.call(team, { actor, maker })
+}
+
 /** Does one write as the person, and returns what the board answered. */
 export async function act(team: Board, body: unknown): Promise<unknown> {
   const ask = (body ?? {}) as Record<string, unknown>
@@ -148,6 +162,8 @@ export async function act(team: Board, body: unknown): Promise<unknown> {
       return editOwn(team, id(ask.id, 'id'), text(ask.text, 'text'), ask.revision)
     case 'delete':
       return deleteOwn(team, id(ask.id, 'id'))
+    case 'maker':
+      return confirmMaker(team, ask.actor, ask.maker)
     default:
       throw new Refusal('invalid', 'Not something this page does.')
   }

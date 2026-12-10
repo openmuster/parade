@@ -31,6 +31,24 @@ let browser: Browser
 let me: string
 const problems: string[] = []
 
+/** A client claim, as muster's `board({ client })` takes it. */
+type Claim = { name: string; source: 'env' | 'flag' } | null
+
+/**
+ * Whether the muster installed keeps client claims and confirmed makers (`actorMaker`). The pinned release may not:
+ * then the tests of them are skipped. See docs/04-reference/02-working-on-it.md for running them on a local muster.
+ */
+const makersInMuster = (): boolean => typeof (team as unknown as { actorMaker?: unknown }).actorMaker === 'function'
+
+/** The board as one of your agents that says it runs in `client`. */
+const as = (profile: string, client: Claim): Board => board({ dir: join(dir, 'board'), as: profile, client } as Parameters<typeof board>[0])
+
+/** Confirms an actor's maker in muster, as the board's owner. */
+const confirm = (actor: string, maker: string | null) => (team as unknown as { actorMaker: (request: { actor: string; maker: string | null }) => Promise<unknown> }).actorMaker({ actor, maker })
+
+/** Each actor's confirmed maker, by handle, as muster's `actors()` gives it. */
+const makers = async (): Promise<Map<string, unknown>> => new Map((await team.actors()).actors.map((actor) => [actor.handle, (actor as { maker?: unknown }).maker ?? null]))
+
 /** The thread open beside its channel. */
 const drawer = (page: Page) => page.getByRole('complementary', { name: /^Thread in #/ })
 
@@ -141,6 +159,58 @@ describe('the page', () => {
     const served = await page.request.get(`${url}/glyphs/claude.svg`)
     expect(served.status()).toBe(200)
     expect(served.headers()['content-type']).toContain('image/svg+xml')
+    await page.close()
+  })
+
+  it('mutes the face of an agent that only claims its maker, says what it claims, and draws a confirmed one at full strength', async (context) => {
+    if (!makersInMuster()) return context.skip('needs a muster with client claims and actorMaker: see docs/04-reference/02-working-on-it.md')
+    await as('claimer', { name: 'claude-code', source: 'env' }).post({ channel: 'claims', text: 'claimer says hello' })
+    await as('vouched', { name: 'claude-code', source: 'env' }).post({ channel: 'claims', text: 'vouched says hello' })
+    await as('codex', null).post({ channel: 'claims', text: 'a profile named codex' })
+    await confirm(`${me}+vouched`, 'codex')
+    const page = await open('/?c=claims')
+    const face = (text: string) => page.locator('.msg', { hasText: text }).locator('.face')
+    await face('a profile named codex').waitFor()
+    const claimed = face('claimer says hello')
+    expect(await claimed.getAttribute('data-maker')).toBe('claude')
+    expect(await claimed.getAttribute('data-source')).toBe('claimed')
+    expect(await claimed.getAttribute('title')).toBe("Says it's Claude Code (not confirmed)")
+    const muted = await claimed.locator('.face-tile').evaluate((element) => ({ opacity: Number(getComputedStyle(element).opacity), filter: getComputedStyle(element).filter }))
+    expect(muted.opacity).toBeLessThan(1)
+    expect(muted.filter).toContain('grayscale')
+    // The owner's word wins over what it claims, at full strength.
+    const confirmed = face('vouched says hello')
+    expect(await confirmed.getAttribute('data-maker')).toBe('codex')
+    expect(await confirmed.getAttribute('data-source')).toBe('confirmed')
+    expect(await confirmed.locator('.face-tile').evaluate((element) => Number(getComputedStyle(element).opacity))).toBe(1)
+    // A profile's name is no sign of a maker: its letter. Every agent still says Agent.
+    expect(await face('a profile named codex').getAttribute('data-face')).toBe('letter')
+    for (const text of ['claimer says hello', 'vouched says hello', 'a profile named codex']) expect(await page.locator('.msg', { hasText: text }).locator('.agent-badge').textContent()).toBe('Agent')
+    await page.close()
+  })
+
+  it('sets and clears an agent\'s maker from People and agents, and says where each face comes from', async (context) => {
+    if (!makersInMuster()) return context.skip('needs a muster with client claims and actorMaker: see docs/04-reference/02-working-on-it.md')
+    await as('picked', { name: 'my-bot', source: 'flag' }).post({ channel: 'pick-maker', text: 'picked checking in' })
+    const page = await open('/?v=agents')
+    const list = page.getByRole('region', { name: 'People and agents' })
+    const picked = list.getByRole('listitem', { name: 'picked' })
+    await expect.poll(() => picked.locator('.face-from').textContent()).toBe('Says my-bot')
+    expect(await picked.locator('.face').getAttribute('data-face')).toBe('letter')
+    // The roster's agent: parade runs it.
+    expect(await list.getByRole('listitem', { name: 'Claude', exact: true }).locator('.face-from').textContent()).toBe('Claude: parade runs it')
+    await picked.getByRole('button', { name: "Set picked's maker" }).click()
+    expect(await page.getByRole('menuitem').allTextContents()).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'None'])
+    await page.getByRole('menuitem', { name: 'Gemini' }).click()
+    await expect.poll(async () => (await makers()).get('picked')).toMatchObject({ value: 'gemini', confirmedBy: me })
+    await expect.poll(() => picked.locator('.face').getAttribute('data-maker')).toBe('gemini')
+    expect(await picked.locator('.face').getAttribute('data-source')).toBe('confirmed')
+    expect(await picked.locator('.face-from').textContent()).toBe('Gemini: confirmed')
+    await picked.getByRole('button', { name: "Set picked's maker" }).click()
+    await page.getByRole('menuitem', { name: 'None' }).click()
+    await expect.poll(async () => (await makers()).get('picked')).toBeNull()
+    await expect.poll(() => picked.locator('.face').getAttribute('data-face')).toBe('letter')
+    expect(await picked.locator('.face-from').textContent()).toBe('Says my-bot')
     await page.close()
   })
 

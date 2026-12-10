@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { Face, whoIs } from '../components/bits.tsx'
 import { agentRows } from '../lib/agents.ts'
 import { GLYPHS } from '../lib/glyphs.ts'
-import { faceOf, makerOf, makerOfProfile, MAKERS } from '../lib/maker.ts'
+import { clientOf, faceOf, identityOf, makerOf, MAKERS, sourceText } from '../lib/maker.ts'
 import { members, type Member } from '../lib/roster.ts'
 
 const ME = 'local:user:ada'
@@ -32,43 +32,84 @@ describe('a roster agent\'s maker', () => {
   })
 })
 
-describe('an agent parade doesn\'t start', () => {
-  it('has a maker only when its profile is exactly a maker\'s name', () => {
-    for (const maker of MAKERS) expect(makerOfProfile(maker)).toBe(maker)
-    expect(makerOfProfile('Codex')).toBeNull()
-    expect(makerOfProfile('codex-2')).toBeNull()
-    expect(makerOfProfile('reviewer')).toBeNull()
-    expect(makerOfProfile(null)).toBeNull()
+describe('the client an agent claims', () => {
+  it('stands for a maker by one map: Claude Code, Codex, Codex CLI, Gemini CLI, and anything Grok', () => {
+    expect(clientOf('claude-code')).toEqual({ maker: 'claude', name: 'Claude Code' })
+    expect(clientOf('codex')).toEqual({ maker: 'codex', name: 'Codex' })
+    expect(clientOf('codex-cli')).toEqual({ maker: 'codex', name: 'Codex CLI' })
+    expect(clientOf('gemini-cli')).toEqual({ maker: 'gemini', name: 'Gemini CLI' })
+    expect(clientOf('grok-cli')).toEqual({ maker: 'grok', name: 'grok-cli' })
+    expect(clientOf('Claude-Code')?.maker).toBe('claude')
   })
 
-  it('carries it from the roster to the People and agents list', () => {
+  it('stands for none when it is another client, a maker\'s bare name, or nothing', () => {
+    for (const client of ['claude', 'gemini', 'cursor', 'my-bot', '', null, undefined]) expect(clientOf(client)).toBeNull()
+  })
+})
+
+describe('where an agent\'s maker comes from', () => {
+  it('is what the owner confirmed first, then what parade runs, then what it claims, then nothing', () => {
+    expect(identityOf({ confirmed: 'gemini', roster: 'claude', client: 'codex' })).toEqual({ maker: 'gemini', source: 'confirmed', claim: 'codex' })
+    expect(identityOf({ roster: 'claude', client: 'codex' })).toEqual({ maker: 'claude', source: 'seen', claim: 'codex' })
+    expect(identityOf({ client: 'codex' })).toEqual({ maker: 'codex', source: 'claimed', claim: 'codex' })
+    expect(identityOf({ client: 'my-bot' })).toEqual({ maker: null, source: null, claim: 'my-bot' })
+    expect(identityOf({})).toEqual({ maker: null, source: null, claim: null })
+  })
+
+  it('takes a confirmed name parade draws no glyph for as none, and falls to what is seen or claimed', () => {
+    expect(identityOf({ confirmed: 'mistral', client: 'claude-code' })).toEqual({ maker: 'claude', source: 'claimed', claim: 'claude-code' })
+    expect(identityOf({ confirmed: 'mistral', roster: 'codex' })).toMatchObject({ maker: 'codex', source: 'seen' })
+  })
+
+  it('says what a claim is in the tooltip, and that a confirmation is the owner\'s', () => {
+    expect(sourceText({ source: 'claimed', claim: 'claude-code' })).toBe("Says it's Claude Code (not confirmed)")
+    expect(sourceText({ source: 'confirmed', claim: null })).toBe("Confirmed by the board's owner")
+    expect(sourceText({ source: 'seen', claim: null })).toBeNull()
+  })
+
+  it('reads a profile\'s name as no sign of a maker, from the roster to the People and agents list', () => {
     const all = members(ME, [
       { id: `${ME}+codex`, handle: 'codex', principal: ME, profile: 'codex' },
-      { id: `${ME}+reviewer`, handle: 'reviewer', principal: ME, profile: 'reviewer' },
+      { id: `${ME}+reviewer`, handle: 'reviewer', principal: ME, profile: 'reviewer', client: { name: 'claude-code' }, maker: null },
+      { id: `${ME}+vouched`, handle: 'vouched', principal: ME, profile: 'vouched', client: { name: 'claude-code' }, maker: { value: 'codex' } },
+      { id: `${ME}+claude`, handle: 'claude', principal: ME, profile: 'claude', client: null, maker: { value: 'grok' } },
     ])
-    expect(all.map((member) => [member.name, member.kind, member.maker])).toEqual([
-      ['ada', 'person', null],
-      ['Claude', 'agent', 'claude'],
-      ['codex', 'connected', 'codex'],
-      ['reviewer', 'connected', null],
+    expect(all.map((member) => [member.name, member.kind, member.maker, member.source])).toEqual([
+      ['ada', 'person', null, null],
+      ['Claude', 'agent', 'grok', 'confirmed'],
+      ['codex', 'connected', null, null],
+      ['reviewer', 'connected', 'claude', 'claimed'],
+      ['vouched', 'connected', 'codex', 'confirmed'],
     ])
     const rows = agentRows({ members: all, people: [], heard: () => null, working: () => null, tasks: [], now: 0 })
-    expect(rows.map((row) => [row.name, row.maker])).toEqual([['Claude', 'claude'], ['codex', 'codex'], ['reviewer', null], ['ada', null]])
+    expect(rows.map((row) => [row.name, row.maker, row.source, row.claim])).toEqual([
+      ['Claude', 'grok', 'confirmed', null],
+      ['codex', null, null, null],
+      ['reviewer', 'claude', 'claimed', 'claude-code'],
+      ['vouched', 'codex', 'confirmed', 'claude-code'],
+      ['ada', null, null, null],
+    ])
   })
 
-  it('is given the same maker in a message, before the roster has seen it', () => {
-    const all = members(ME)
-    expect(whoIs({ principal: 'local:user:zed', profile: 'codex' }, all).maker).toBe('codex')
-    expect(whoIs({ principal: ME, profile: 'scout' }, all).maker).toBeNull()
-    expect(whoIs({ principal: ME, profile: 'claude' }, all).maker).toBe('claude')
+  it('gives a roster agent its seen maker when muster says nothing of it', () => {
+    expect(members(ME).find((member) => member.kind === 'agent')).toMatchObject({ maker: 'claude', source: 'seen' })
+  })
+
+  it('is the member\'s in a message, and nothing for an agent not yet among the members', () => {
+    const all = members(ME, [{ id: `${ME}+helper`, handle: 'helper', principal: ME, profile: 'helper', client: { name: 'codex' } }])
+    expect(whoIs({ principal: ME, profile: 'helper' }, all)).toMatchObject({ maker: 'codex', source: 'claimed', claim: 'codex' })
+    expect(whoIs({ principal: 'local:user:zed', profile: 'codex' }, all)).toMatchObject({ maker: null, source: null })
+    expect(whoIs({ principal: ME, profile: 'claude' }, all)).toMatchObject({ maker: 'claude', source: 'seen' })
     expect(whoIs({ principal: ME, profile: null }, all).maker).toBeNull()
   })
 })
 
 describe('which face someone gets', () => {
   it('is the maker\'s glyph for an agent with one, and a letter for anyone else', () => {
-    for (const maker of MAKERS) expect(faceOf({ name: 'x', kind: 'agent', maker })).toEqual({ kind: 'glyph', maker })
-    expect(faceOf({ name: 'codex', kind: 'connected', maker: 'codex' })).toEqual({ kind: 'glyph', maker: 'codex' })
+    for (const maker of MAKERS) expect(faceOf({ name: 'x', kind: 'agent', maker })).toEqual({ kind: 'glyph', maker, muted: false })
+    expect(faceOf({ name: 'codex', kind: 'connected', maker: 'codex', source: 'confirmed' })).toEqual({ kind: 'glyph', maker: 'codex', muted: false })
+    // Only what an agent claims is muted.
+    expect(faceOf({ name: 'x', kind: 'connected', maker: 'codex', source: 'claimed' })).toEqual({ kind: 'glyph', maker: 'codex', muted: true })
     expect(faceOf({ name: 'reviewer', kind: 'agent', maker: null })).toEqual({ kind: 'letter', letter: 'R', tinted: true })
     expect(faceOf({ name: 'alice', kind: 'person', maker: null })).toEqual({ kind: 'letter', letter: 'A', tinted: false })
     // A person never gets a glyph, whatever they are called.
@@ -83,7 +124,7 @@ describe('which face someone gets', () => {
 })
 
 describe('the face, drawn', () => {
-  const draw = (person: Pick<Member, 'name' | 'colour' | 'kind' | 'maker'>, title?: string) => renderToStaticMarkup(createElement(Face, { person, title }))
+  const draw = (person: Pick<Member, 'name' | 'colour' | 'kind' | 'maker'> & Partial<Pick<Member, 'source' | 'claim'>>, title?: string) => renderToStaticMarkup(createElement(Face, { person, title }))
 
   it('draws each maker\'s glyph as a mask on its tile, with no letter', () => {
     for (const maker of MAKERS) {
@@ -95,9 +136,33 @@ describe('the face, drawn', () => {
     }
   })
 
-  it('draws a connected agent named codex with Codex\'s glyph', () => {
+  it('draws a connected agent named codex that claims nothing as its letter: a name is no sign', () => {
     const codex = members(ME, [{ id: `${ME}+codex`, handle: 'codex', principal: ME, profile: 'codex' }]).find((member) => member.kind === 'connected')!
-    expect(draw(codex)).toContain('data-maker="codex"')
+    expect(draw(codex)).toContain('data-face="letter"')
+    expect(draw(codex)).not.toContain('data-maker')
+  })
+
+  it('draws a claimed maker muted, saying what it claims, and a seen or confirmed one at full strength', () => {
+    const claimed = draw({ name: 'helper', colour: '#123456', kind: 'connected', maker: 'claude', source: 'claimed', claim: 'claude-code' })
+    expect(claimed).toContain('data-source="claimed"')
+    expect(claimed).toContain('data-muted=""')
+    expect(claimed).toContain('grayscale')
+    expect(claimed).toContain('title="Says it&#x27;s Claude Code (not confirmed)"')
+    expect(claimed).not.toContain('aria-hidden')
+    const confirmed = draw({ name: 'helper', colour: '#123456', kind: 'connected', maker: 'claude', source: 'confirmed', claim: 'claude-code' })
+    expect(confirmed).toContain('data-source="confirmed"')
+    expect(confirmed).not.toContain('data-muted')
+    expect(confirmed).not.toContain('grayscale')
+    const seen = draw({ name: 'Claude', colour: '#e8935a', kind: 'agent', maker: 'claude' })
+    expect(seen).toContain('data-source="seen"')
+    expect(seen).not.toContain('title=')
+    // A title of the page's own comes first, and the claim after it.
+    expect(draw({ name: 'helper', colour: null, kind: 'connected', maker: 'codex', source: 'claimed', claim: 'codex' }, 'helper is working')).toContain('title="helper is working. Says it&#x27;s Codex (not confirmed)"')
+  })
+
+  it('draws what an agent claims as text, whatever it says', () => {
+    const html = draw({ name: 'x', colour: null, kind: 'connected', maker: 'grok', source: 'claimed', claim: 'grok"><img src=x>' })
+    expect(html).not.toContain('<img')
   })
 
   it('draws an agent with no maker as its letter in its tint, and a person as their letter on the solid face', () => {

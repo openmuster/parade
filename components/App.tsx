@@ -569,6 +569,10 @@ export function App() {
               onChannel={(to) => go({ channel: to, thread: null, board: false })}
               onThread={(to, thread) => (to ? openThread(to, thread) : go({ channel: null, thread, board: false }))}
               onMention={(to, name) => { prefillMention(me, to, name); go({ channel: to, thread: null, board: false }) }}
+              onMaker={async (actor, maker) => {
+                const answer = await act({ do: 'maker', actor, maker })
+                if (answer) toast(maker ? `Confirmed as ${maker}` : 'Cleared: it shows what is seen or claimed')
+              }}
             />
           )}
         </section>
