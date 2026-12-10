@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils'
-import { Avatar, AvatarFallback } from '@keystoneui/react/avatar'
+import { Avatar, AvatarBadge, AvatarFallback } from '@keystoneui/react/avatar'
 import type { By } from '@openmuster/muster'
 import type { Member } from '@/lib/roster'
 import { GLYPHS } from '@/lib/glyphs'
@@ -40,7 +40,8 @@ export function whoIsId(id: string, members: Member[]): Person {
  * Someone's face. An agent with a maker: its maker's glyph on its maker's tile. Any other agent: the first letter
  * of its name in its own tint. A person: the first letter on the one solid face. `busy` rings it in its tint.
  */
-export function Face({ person, busy = false, title }: { person: Pick<Person, 'name' | 'colour' | 'maker'> & { kind: Member['kind'] }; busy?: boolean; title?: string }) {
+/** `dot`: a presence mark on the face's corner (Keystone's AvatarBadge): green while it works, grey while it rests. */
+export function Face({ person, busy = false, title, dot }: { person: Pick<Person, 'name' | 'colour' | 'maker'> & { kind: Member['kind'] }; busy?: boolean; title?: string; dot?: 'on' | 'off' }) {
   const agent = person.kind !== 'person'
   const face = faceOf(person)
   const glyph = face.kind === 'glyph' ? GLYPHS[face.maker] : null
@@ -64,6 +65,7 @@ export function Face({ person, busy = false, title }: { person: Pick<Person, 'na
           {face.kind === 'letter' ? face.letter : null}
         </AvatarFallback>
       )}
+      {dot && <AvatarBadge className={cn('ring-sidebar', dot === 'on' ? 'bg-success' : 'bg-faint')} data-dot={dot} />}
     </Avatar>
   )
 }

@@ -39,6 +39,7 @@ import { Agents, prefillMention } from './Agents'
 import { ListBar, Threads } from './Threads'
 import { Files } from './Files'
 import { ViewLinks } from './ViewLinks'
+import { AgentsAtHand } from './AgentsAtHand'
 import { UnreadBell, UnreadCount, UnreadDivider, useUnread } from './Unread'
 import { Channels } from './Channels'
 import { useWorking } from './Working'
@@ -533,6 +534,8 @@ export function App() {
           <Sidebar collapsible="none" className="w-full rounded-xl border max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-1.5 max-md:px-2.5 max-md:py-1.5">
             <SidebarHeader className="max-md:contents">
               <span className="flex h-8 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={22} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
+              {/* Who you can call on, first: the agents, each with whether it is at work, and a way to all of them. */}
+              <AgentsAtHand agents={snapshot.members.filter((member) => member.kind !== 'person')} busy={busy} current={listing === 'agents'} onOpen={() => go({ channel, thread: null, board: false, list: 'agents' })} />
             </SidebarHeader>
             <SidebarContent className="max-md:contents">
               <SidebarGroup className="py-0 max-md:order-2 max-md:contents">
@@ -556,9 +559,6 @@ export function App() {
             )}
             <SidebarFooter className="flex-row flex-wrap items-center gap-2 border-t max-md:order-2 max-md:flex-nowrap max-md:border-t-0 max-md:p-0">
               <UnreadBell {...unread.bell} />
-              {snapshot.members.filter((member) => member.kind !== 'person').map((member) => (
-                <Face key={member.id} person={member} busy={busy(member.id)} title={`${member.name}${busy(member.id) ? ' is working' : ''}`} />
-              ))}
               <Face person={snapshot.me} title={`You: ${snapshot.me.name}`} />
             </SidebarFooter>
           </Sidebar>

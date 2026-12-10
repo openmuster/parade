@@ -16,7 +16,7 @@ const many = (count: number): string => (count > 99 ? '99+' : String(count))
  */
 export function ViewLinks({ current, counts = {}, asking = 0, onGo }: { current: List | null; counts?: Partial<Record<List, number>>; asking?: number; onGo: (list: List) => void }) {
   return (
-    <SidebarMenu className="max-md:flex-row max-md:gap-1.5">
+    <SidebarMenu className="max-md:w-auto max-md:flex-row max-md:gap-1.5">
       {LISTS.map((list) => {
         const Icon = ICONS[list]
         const count = counts[list] ?? 0
