@@ -64,7 +64,8 @@ export async function agentList(team: Board, env: Env = process.env): Promise<{ 
   const state = await readState(team, env)
   const index = state ? await involvement(team, state.key, state.me) : null
   const { actors } = await team.actors()
-  const { tasks } = await team.taskList({ state: 'claimed', latest: true, limit: TASKS })
+  // Every state, for each agent's queue: what it holds, what waits for it, what it just finished.
+  const { tasks } = await team.taskList({ state: 'all', latest: true, limit: TASKS })
   const dir = activityDir(env)
   const rows = agentRows({
     members: members(principal, actors),

@@ -1482,10 +1482,14 @@ describe('threads, activity and agents', () => {
     const job = await team.taskCreate({ channel: 'agents-here', text: 'Hold this task', for: 'claude' })
     await team.as('claude').taskClaim({ id: job.task.id })
     await team.as('claude').reply({ to: root.id, text: 'still here' })
+    const next = await team.taskCreate({ channel: 'agents-here', text: 'Then this one', for: 'claude' })
     const page = await open('/?v=agents')
     const claude = page.getByRole('listitem', { name: 'Claude' })
     await expect.poll(() => claude.textContent()).toContain('in #agents-here')
-    expect(await claude.textContent()).toContain(`Holds #${job.task.id}: Hold this task`)
+    // Its queue: what it holds, being done, and what waits for it.
+    const queue = claude.getByRole('group', { name: 'Claude\'s tasks' })
+    expect(await queue.getByRole('button', { name: `#${job.task.id}: Hold this task, being done` }).count()).toBe(1)
+    expect(await queue.getByRole('button', { name: `#${next.task.id}: Then this one, waiting` }).count()).toBe(1)
     // One list, the agents first: each agent says so at its end, and you say "you".
     const list = page.getByRole('region', { name: 'People and agents' })
     expect(await claude.locator('.role').textContent()).toBe('Agent')
@@ -1545,7 +1549,7 @@ describe('threads, activity and agents', () => {
     // Yours, under a profile of its own: an agent, and no "via" you.
     expect(await helper.locator('.role').textContent()).toBe('Agent')
     expect(await helper.textContent()).not.toContain('via ')
-    expect(await helper.textContent()).toContain(`Holds #${job.task.id}: Look at the logs`)
+    expect(await helper.getByRole('group', { name: 'helper\'s tasks' }).getByRole('button', { name: `#${job.task.id}: Look at the logs, being done` }).count()).toBe(1)
     // Parade doesn't run it: no "working now", and it is listed once.
     expect(await helper.locator('.working-now').count()).toBe(0)
     expect(await page.getByRole('listitem', { name: 'helper' }).count()).toBe(1)

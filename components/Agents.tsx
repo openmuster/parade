@@ -16,6 +16,7 @@ import { Connect } from './Connect'
 import { ListState } from './Threads'
 import { AgentTag } from '@/components/parade/chip'
 import { useBoardRead } from '@/hooks/use-board-read'
+import { AgentQueue } from '@/components/AgentQueue'
 
 /** How often the list is read again while open, for who is listening. */
 const PRESENCE_EVERY = 15_000
@@ -117,11 +118,13 @@ export function Agents(props: {
                       <ItemDescription className="text-xs">
                         {row.last ? <>Last heard <time dateTime={row.last.at}>{ago(row.last.at)}</time>{ago(row.last.at) === 'now' ? '' : ' ago'} in <span className="font-mono">#{row.last.channel}</span></> : 'Not heard from yet'}
                       </ItemDescription>
-                      {row.task && (
+                      {/* An agent's held task is the first in its queue, below; a person has no queue. */}
+                      {!agent && row.task && (
                         <button type="button" className="task-held min-w-0 truncate text-left text-sm text-foreground hover:underline" onClick={() => props.onThread(row.task!.channel, row.task!.id)}>
                           Holds #{row.task.id}: {titleOf(row.task.text)}
                         </button>
                       )}
+                      {agent && <AgentQueue name={row.name} items={row.queue} running={row.working !== null} onThread={props.onThread} />}
                       {(row.last || (name && where)) && (
                         <span className="flex flex-wrap gap-1.5 pt-1">
                           {row.last && (
