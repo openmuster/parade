@@ -202,7 +202,7 @@ export function Board(props: {
           createPortal(
             <DragOverlay dropAnimation={null} zIndex={200}>
               {dragging !== null && byId.get(dragging) && (
-                <div className="task-card w-[244px] rotate-[-2deg] cursor-grabbing rounded-lg border border-line-strong bg-card p-2.5 shadow-xl" data-drag-preview="">
+                <div className="task-card w-[244px] rotate-[-2deg] cursor-grabbing rounded-lg border border-line-strong bg-card p-2.5 ring-1 ring-line-strong" data-drag-preview="">
                   <CardBody task={byId.get(dragging)!} members={members} asks={props.questions.includes(dragging)} />
                 </div>
               )}

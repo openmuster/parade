@@ -135,10 +135,11 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
   }
   const empty = (!text.trim() && files.length === 0) || storing > 0
 
+  // Its corners follow the panel's: the panel's radius less the 10px it sits in from the panel's edge.
   return (
     <div
       className={cn(
-        'composer relative mx-2.5 mb-2.5 flex flex-none flex-col rounded-xl border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
+        'composer relative mx-2.5 mb-2.5 flex flex-none flex-col rounded-[calc(var(--radius-xl)-0.625rem)] border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
         props.answer && 'border-warning/50 focus-within:border-warning focus-within:ring-warning',
         over && 'border-ring ring-1 ring-ring ring-inset',
       )}

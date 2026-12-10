@@ -2364,6 +2364,32 @@ describe('type, surfaces and edges', () => {
     await page.close()
   })
 
+  it('lifts a canvas card with a light edge, not a black shadow, and fits the composer\'s corners in its panel\'s', async () => {
+    // A visible black layer: Tailwind's unused ring and shadow layers are transparent, rgba(0, 0, 0, 0).
+    const black = /rgb\(0, 0, 0\)|rgba\(0, 0, 0, (?!0\))/
+    const file = await team.filePut({ name: 'lifted.txt', type: 'text/plain', data: Buffer.from('lifted').toString('base64') })
+    await team.post({ channel: 'surfaces', text: 'a card to lift', attachments: [file] })
+    const page = await open('/?c=surfaces')
+    // The composer's radius is its panel's less the gap between them, so the two curves share a centre.
+    const corners = await page.locator('.composer').first().evaluate((el) => {
+      const panel = el.closest('.panel')!
+      return { inner: parseFloat(getComputedStyle(el).borderBottomLeftRadius), outer: parseFloat(getComputedStyle(panel).borderBottomLeftRadius), gap: panel.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom - parseFloat(getComputedStyle(panel).borderBottomWidth) }
+    })
+    expect(Math.abs(corners.outer - corners.gap - corners.inner)).toBeLessThanOrEqual(1.5)
+    await page.getByRole('tab', { name: 'Canvas' }).first().click()
+    const card = page.locator('.card', { hasText: 'lifted.txt' })
+    await card.waitFor()
+    expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).not.toMatch(black)
+    const box = (await card.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + 40)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2 + 30, box.y + 60, { steps: 4 })
+    await expect.poll(() => card.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(/rgba?\(255, 255, 255/)
+    expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).not.toMatch(black)
+    await page.mouse.up()
+    await page.close()
+  })
+
   it('had no script errors', () => {
     expect(problems.slice(before)).toEqual([])
   })
