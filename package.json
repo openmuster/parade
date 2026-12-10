@@ -12,6 +12,7 @@
     "dev:web": "NEXT_TELEMETRY_DISABLED=1 next dev -H 127.0.0.1",
     "host": "node host.ts",
     "seed": "node scripts/seed.ts",
+    "seed:worst": "node scripts/seed-worst.ts",
     "build": "NEXT_TELEMETRY_DISABLED=1 next build",
     "start": "node scripts/dev.ts --prod",
     "typecheck": "tsc --noEmit",
