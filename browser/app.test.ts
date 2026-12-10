@@ -116,6 +116,10 @@ describe('the page', () => {
     await page.locator('.msg.row', { hasText: 'landed live' }).getByRole('button', { name: 'Copy' }).click()
     expect(page.url()).not.toMatch(/t=/)
     await expect.poll(() => page.locator('.msg', { hasText: 'landed live' }).locator('.by b').textContent()).toBe('Claude')
+    // A row is a button, but its message's words can be selected and copied; its own controls' labels can't.
+    const userSelect = (el: Element) => getComputedStyle(el).userSelect
+    expect(await page.locator('.msg.row', { hasText: 'landed live' }).evaluate(userSelect)).not.toBe('none')
+    expect(await page.locator('.msg.row', { hasText: 'landed live' }).getByRole('button', { name: 'Copy' }).evaluate(userSelect)).toBe('none')
 
     await page.locator('.msg.row', { hasText: 'landed live' }).click()
     await page.waitForURL(new RegExp(`t=${root.id}`))

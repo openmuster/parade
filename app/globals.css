@@ -171,8 +171,11 @@
   /* A phone: no grey flash over what is tapped (every control has its own press state), no pull-to-refresh or
      rubber band behind the app's own scrollers, and no font inflation when it is turned sideways. */
   html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
-  /* A control's words aren't selected by a long press, and a tap on one never waits for a double tap. */
-  button, [role='button'], [role='tab'], [role='option'], [role='menuitem'] { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  /* A tap on a control never waits for a double tap. */
+  button, [role='button'], [role='tab'], [role='option'], [role='menuitem'] { touch-action: manipulation; }
+  /* A control's words aren't selected by a long press. Not a channel's message rows: a row is a button that opens
+     its thread, but what it holds is a message, and its words are there to be selected and copied. */
+  button, [role='button']:not(.row), [role='tab'], [role='option'], [role='menuitem'] { -webkit-user-select: none; user-select: none; }
   body { @apply overflow-hidden bg-background font-sans text-sm text-foreground antialiased; }
   /* A text box on a touch screen stays at 16px, or iOS zooms the page into it when it takes the focus. */
   @media (pointer: coarse) {
