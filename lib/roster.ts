@@ -1,5 +1,5 @@
 import { config, type Agent } from '../parade.config.ts'
-import { makerOf, makerOfProfile, type Maker } from './maker.ts'
+import { identityOf, makerOf, type FaceSource, type Maker } from './maker.ts'
 import { tint } from './tint.ts'
 
 export type { Agent }
@@ -20,11 +20,18 @@ export const byAgent = (by: { profile: string | null }): boolean => agentFor(by.
  * (one joined through `mu connect`, or another principal's) that has written on the board. Only `agent` is
  * the roster's: what parade runs, wakes or trusts asks for that kind and no other. `handle`, for `connected`
  * only: what a person types to name it. `maker`: an agent's maker, for its face (lib/maker.ts); a person's is null.
+ * `source`: where that maker comes from (seen, confirmed or claimed), and `claim`: the client it says it runs in.
  */
-export type Member = { id: string; profile: string | null; name: string; colour: string | null; kind: 'person' | 'agent' | 'connected'; maker: Maker | null; handle?: string }
+export type Member = { id: string; profile: string | null; name: string; colour: string | null; kind: 'person' | 'agent' | 'connected'; maker: Maker | null; source: FaceSource | null; claim: string | null; handle?: string }
 
-/** An actor as muster's `actors()` lists it. */
-export type Actor = { id: string; handle: string; principal: string; profile: string | null }
+/**
+ * An actor as muster's `actors()` lists it. `client`: what it says it is; `maker`: what the board's owner confirmed.
+ * A muster from before them lists neither: both read as null.
+ */
+export type Actor = { id: string; handle: string; principal: string; profile: string | null; client?: { name: string } | null; maker?: { value: string } | null }
+
+/** What is known of an actor's maker: what the owner confirmed and what it claims, from `actors()`. */
+const said = (actor: Actor | undefined) => ({ confirmed: actor?.maker?.value ?? null, client: actor?.client?.name ?? null })
 
 const tail = (principal: string): string => principal.split(':').at(-1) ?? principal
 
@@ -35,8 +42,12 @@ const tail = (principal: string): string => principal.split(':').at(-1) ?? princ
  * else's too, by its whole ID, which muster records as written.
  */
 export function members(principal: string, actors: readonly Actor[] = []): Member[] {
-  const person: Member = { id: principal, profile: null, name: tail(principal), colour: null, kind: 'person', maker: null }
-  const roster = config.agents.map((agent): Member => ({ id: actorId(principal, agent.profile), profile: agent.profile, name: agent.name, colour: agent.colour, kind: 'agent', maker: makerOf(agent) }))
+  const person: Member = { id: principal, profile: null, name: tail(principal), colour: null, kind: 'person', maker: null, source: null, claim: null }
+  const byId = new Map(actors.map((actor) => [actor.id, actor]))
+  const roster = config.agents.map((agent): Member => {
+    const id = actorId(principal, agent.profile)
+    return { id, profile: agent.profile, name: agent.name, colour: agent.colour, kind: 'agent', ...identityOf({ ...said(byId.get(id)), roster: makerOf(agent) }) }
+  })
   const known = new Set([person.id, ...roster.map((member) => member.id)])
   const others = actors.filter((actor): actor is Actor & { profile: string } => actor.profile !== null && !known.has(actor.id))
   // Every handle the person types today, as toBoard reads them (letter case aside).
@@ -49,7 +60,7 @@ export function members(principal: string, actors: readonly Actor[] = []): Membe
   const connected = others.map((actor, index): Member => {
     const qualified = whose[index] ?? null
     const handle = qualified === null ? bare[index]! : whoseCount(qualified) === 1 ? qualified : `@[${actor.id}]`
-    return { id: actor.id, profile: actor.profile, name: actor.profile, colour: tint(actor.id), kind: 'connected', maker: makerOfProfile(actor.profile), handle }
+    return { id: actor.id, profile: actor.profile, name: actor.profile, colour: tint(actor.id), kind: 'connected', ...identityOf(said(actor)), handle }
   })
   return [person, ...roster, ...connected]
 }
