@@ -64,8 +64,10 @@ export async function agentList(team: Board, env: Env = process.env): Promise<{ 
   const state = await readState(team, env)
   const index = state ? await involvement(team, state.key, state.me) : null
   const { actors } = await team.actors()
-  // Every state, for each agent's queue: what it holds, what waits for it, what it just finished.
-  const { tasks } = await team.taskList({ state: 'all', latest: true, limit: TASKS })
+  // Each agent's queue: the open tasks (held, or waiting for someone) and, apart, the last finished, so a busy
+  // day of finished work never pushes an open task out of the page muster sends.
+  const [open, done] = await Promise.all([team.taskList({ state: 'open', latest: true, limit: TASKS }), team.taskList({ state: 'completed', latest: true, limit: TASKS })])
+  const tasks = [...open.tasks, ...done.tasks]
   const dir = activityDir(env)
   const rows = agentRows({
     members: members(principal, actors),
