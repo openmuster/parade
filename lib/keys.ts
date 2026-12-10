@@ -105,6 +105,19 @@ export const SHORTCUTS: { title: string; rows: Shortcut[] }[] = [
   },
 ]
 
+/**
+ * The composer's own keys, for the sheet: the composer reads them itself, so they map to no page command.
+ * Enter only ever replies; answering a question takes the command key with it, or the button.
+ */
+export const WRITING: { title: string; rows: Pick<Shortcut, 'what' | 'strokes'>[] } = {
+  title: 'Writing',
+  rows: [
+    { what: 'Send, as a reply', strokes: [{ key: 'Enter', label: '↵' }] },
+    { what: 'A new line', strokes: [{ key: 'Enter', label: '↵', shift: true }] },
+    { what: 'Answer the question and unblock the task', strokes: [{ key: 'Enter', label: '↵', mod: true }] },
+  ],
+}
+
 /** A stroke as a press, on a Mac or not. */
 export const pressOf = (stroke: Stroke, mac: boolean): Press => ({ key: stroke.key, meta: !!stroke.mod && mac, ctrl: !!stroke.mod && !mac, alt: !!stroke.alt, shift: !!stroke.shift })
 

@@ -66,26 +66,30 @@ export function Channels(props: { paths: string[]; current: string | null; unrea
         const shown = shownIn(node, folded, props.current)
         const paths = pathsOf(node)
         const id = `group-${node.name}`
+        // Folded, what it says unread is what its badge counts: the channels hidden, not the one open, which stays shown.
+        const hidden = sum(paths.filter((path) => path !== props.current).map(props.unread))
         return (
-          <li key={`group:${node.name}`} className="flex-none max-md:flex max-md:items-center max-md:gap-1" role="group" aria-label={node.name}>
+          <li key={`group:${node.name}`} className="flex-none">
+            <div className="max-md:flex max-md:items-center max-md:gap-1" role="group" aria-label={node.name}>
             <Button
               variant="ghost"
               className={cn(line, 'gap-1 text-xs font-medium tracking-wide aria-expanded:bg-transparent')}
               aria-expanded={open}
-              aria-controls={id}
-              aria-label={`${node.name}, ${paths.length} ${paths.length === 1 ? 'channel' : 'channels'}${open ? '' : unreadLabel(sum(paths.map(props.unread)))}`}
+              aria-controls={shown.length > 0 ? id : undefined}
+              aria-label={`${node.name}, ${paths.length} ${paths.length === 1 ? 'channel' : 'channels'}${open ? '' : unreadLabel(hidden)}`}
               title={open ? `Fold ${node.name}` : `Show the channels in ${node.name}`}
               onClick={() => toggle(node.name)}
             >
               <ChevronRight className={cn('size-3.5 transition-transform duration-150 ease-out', open && 'rotate-90')} aria-hidden />
               <span className="min-w-0 flex-1 truncate text-left">{node.name}</span>
-              {!open && <UnreadBadge unread={sum(paths.filter((path) => path !== props.current).map(props.unread))} />}
+              {!open && <UnreadBadge unread={hidden} />}
             </Button>
             {shown.length > 0 && (
               <ul id={id} className="m-0 ml-3 flex list-none flex-col gap-0.5 border-l p-0 pl-1 max-md:m-0 max-md:flex-row max-md:items-center max-md:gap-1 max-md:border-l-0 max-md:p-0">
                 {shown.map((entry) => <li key={entry.path} className="flex-none">{channel(entry, true)}</li>)}
               </ul>
             )}
+            </div>
           </li>
         )
       })}

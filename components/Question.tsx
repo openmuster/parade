@@ -28,6 +28,7 @@ export function QuestionBanner({ task, by, members }: { task: Task; by: string; 
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <b className="font-semibold" style={who.colour ? { color: who.colour } : undefined}>{who.name}</b>{' '}
+          {who.via && <><span className="text-muted-foreground">via {who.via}</span>{' '}</>}
           <span className="text-muted-foreground">is waiting for your answer on #{task.id}</span>
         </span>
         {task.hold?.reason && <p className="m-0 text-base break-words text-foreground">{task.hold.reason}</p>}

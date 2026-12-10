@@ -11,7 +11,7 @@ import { LIST_NAMES, listOf } from '@/lib/follow'
 import { shown as whatToShow, type Page, type Shown } from '@/lib/preview'
 import type { Snapshot } from '@/lib/snapshot'
 import { landing, presetDay, sayLanding, type Preset } from '@/lib/jump'
-import { initial, MAX_PAGES, pagesOf, reduce, sendKey, sendRequest, THREAD_PAGE, viewKey, type Pending } from '@/lib/store'
+import { answering, asReply, initial, MAX_PAGES, pagesOf, reduce, sendKey, sendRequest, THREAD_PAGE, viewKey, type Pending } from '@/lib/store'
 import { toBoard } from '@/lib/text'
 import { channelTree, railOrder } from '@/lib/channel-tree'
 import { cn } from '@/lib/utils'
@@ -168,7 +168,11 @@ export function App() {
         // A jump lands only in its channel's list: going anywhere else leaves it.
         setJump((now) => (now && listsThreads(view) && view.channel === now.channel ? now : null))
       }
-      if (was?.thread !== view.thread) setSide('thread')
+      // A thread opened or closed shows the thread, or the channel: on a phone that is the Chat tab, whatever was open.
+      if (was?.thread !== view.thread) {
+        setSide('thread')
+        if (matchMedia('(width < 48rem)').matches) setTab('chat')
+      }
       // A thread closed (×, Escape, Back): the focus goes back to its row in the channel, when it was lost with the drawer.
       const closed = was?.thread ?? null
       if (closed !== null && view.thread === null)
@@ -252,9 +256,20 @@ export function App() {
     if (reply) requestAnimationFrame(() => document.getElementById(`m${reply}`)?.scrollIntoView({ block: 'center' }))
   }
   // What had the focus when a thread was opened (its row, a card, a file), to give it back when it closes.
+  // From the palette, the focus is in it: what had it before the palette opened is what gets it back.
   const opener = useRef<HTMLElement | null>(null)
+  const lastFocus = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const note = (event: FocusEvent) => {
+      const el = event.target
+      if (el instanceof HTMLElement && !el.closest('[role=dialog], aside.drawer')) lastFocus.current = el
+    }
+    addEventListener('focusin', note)
+    return () => removeEventListener('focusin', note)
+  }, [])
   const opening = () => {
-    const el = document.activeElement
+    const now = document.activeElement
+    const el = now instanceof HTMLElement && now.closest('[role=dialog]') ? lastFocus.current : now
     opener.current = el instanceof HTMLElement && el !== document.body && !el.closest('aside.drawer') ? el : null
   }
   /** Opens a thread in the drawer, over its channel: lib/drawer.ts. */
@@ -404,13 +419,16 @@ export function App() {
       if (current.current) await load(current.current)
       dispatch({ type: 'sent', key: entry.key })
     } catch (error) {
-      dispatch({ type: 'refused', key: entry.key, error: (error as Error).message })
+      dispatch({ type: 'refused', key: entry.key, error: (error as Error).message, ...(error instanceof Refused ? { reason: error.reason } : {}) })
     }
   }
 
-  /** To the channel (`thread` null) or a thread. `answer`: it answers the thread's task and unblocks it, in one write. */
-  const send = async (thread: number | null, text: string, attachments: Attachment[], answer = false) => {
-    const entry: Pending = { key: sendKey(), thread, channel: channel ?? 'lobby', text, body: toBoard(text, members), attachments, ...(answer && thread ? { answer: true } : {}) }
+  /**
+   * To the channel (`thread` null) or a thread. `asked`: it answers the thread's task, the question that block
+   * asked (its place in the log), and unblocks it, in one write.
+   */
+  const send = async (thread: number | null, text: string, attachments: Attachment[], asked?: number) => {
+    const entry: Pending = { key: sendKey(), thread, channel: channel ?? 'lobby', text, body: toBoard(text, members), attachments, ...(asked !== undefined && thread ? { answer: true, asked } : {}) }
     if (thread === null) stuck.current = true
     dispatch({ type: 'sending', pending: entry })
     await deliver(entry)
@@ -419,6 +437,19 @@ export function App() {
   const retry = async (entry: Pending) => {
     dispatch({ type: 'retry', key: entry.key })
     await deliver(entry)
+  }
+  /** An answer refused as no longer asked, sent as a plain reply instead. */
+  const sendAsReply = async (entry: Pending) => {
+    dispatch({ type: 'dismiss', key: entry.key })
+    const reply = asReply(entry, sendKey())
+    dispatch({ type: 'sending', pending: reply })
+    await deliver(reply)
+  }
+  // Words of a refused answer, let go: back in the thread's composer, not lost.
+  const [restore, setRestore] = useState<{ thread: number; text: string; n: number } | null>(null)
+  const discard = (entry: Pending) => {
+    dispatch({ type: 'dismiss', key: entry.key })
+    if (entry.answer && entry.reason === 'not_asking' && entry.thread) setRestore((now) => ({ thread: entry.thread!, text: entry.text, n: (now?.n ?? 0) + 1 }))
   }
 
   // A channel made, or one already there by that name: either way, open it.
@@ -598,7 +629,7 @@ export function App() {
                   ))}
                 </>
               )}
-              <PendingList pending={pending} me={snapshot.me} onRetry={(entry) => void retry(entry)} onDiscard={(entry) => dispatch({ type: 'dismiss', key: entry.key })} />
+              <PendingList pending={pending} me={snapshot.me} onRetry={(entry) => void retry(entry)} onReply={(entry) => void sendAsReply(entry)} onDiscard={discard} />
             </div>
             <Composer key={`c${channel}${listing ? '-list' : ''}`} draft={draftKey(me, channel, null)} placeholder={`Message #${where}`} members={members} onSend={(text, attachments) => void send(null, text, attachments)} />
           </>
@@ -616,6 +647,8 @@ export function App() {
           members={members}
           me={snapshot.me}
           asked={asked}
+          canAnswer={!!asked && !answering(state.pending, open.message.id)}
+          restore={restore?.thread === open.message.id ? restore : null}
           working={working}
           pending={replying}
           divider={unread.divider}
@@ -625,9 +658,10 @@ export function App() {
           react={(id, emoji, remove) => void act({ do: 'react', id, emoji, remove })}
           markUnread={unread.markUnread}
           onSend={(text, attachments) => void send(open.message.id, text, attachments)}
-          onAnswer={(text) => void send(open.message.id, text, [], true)}
+          onAnswer={(text) => asked && void send(open.message.id, text, [], asked.seq)}
           onRetry={(entry) => void retry(entry)}
-          onDiscard={(entry) => dispatch({ type: 'dismiss', key: entry.key })}
+          onReply={(entry) => void sendAsReply(entry)}
+          onDiscard={discard}
           onMove={(to) => void moveTask(open.message.id, to)}
           onCancel={() => void act({ do: 'task-cancel', id: open.message.id })}
           onPreview={() => showTab('preview')}
@@ -664,7 +698,11 @@ export function App() {
         me={me}
         channel={channel}
         onList={(list) => (list === 'date' ? setChoosing(new Date().toISOString()) : go(list === 'files' ? { channel, thread: null, board: false, files: true } : { channel, thread: null, board: false, list }))}
-        onGo={(to) => (to.thread ? goTo(withThread(view, channel, to.channel, to.thread), to.reply) : go({ channel: to.channel, thread: null, board: false }))}
+        onGo={(to) => {
+          if (!to.thread) return go({ channel: to.channel, thread: null, board: false })
+          opening()
+          goTo(withThread(view, channel, to.channel, to.thread), to.reply)
+        }}
       />
       <KeySheet open={keys.sheet} onOpenChange={keys.setSheet} />
       {channel && <JumpToDate channel={channel} from={choosing} onOpenChange={(open) => { if (!open) setChoosing(null) }} onJump={jumpTo} />}

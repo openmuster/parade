@@ -2,13 +2,14 @@ import type { Attachment, Board, Message } from '@openmuster/muster'
 import { channelPath } from './channel.ts'
 import { isColumn, type Column } from './columns.ts'
 import { byPerson } from './message.ts'
+import { stillAsked } from './questions.ts'
 import { moveTask } from './tasks.ts'
 
 /** A write the page may ask for. Anything else, or a field of the wrong kind, is refused before the board sees it. */
 export type Act =
   | { do: 'post'; channel: string; text: string; attachments?: Attachment[]; idempotencyKey?: string }
   | { do: 'reply'; to: number; text: string; attachments?: Attachment[]; idempotencyKey?: string }
-  | { do: 'answer'; id: number; text: string; idempotencyKey?: string }
+  | { do: 'answer'; id: number; text: string; asked?: number; idempotencyKey?: string }
   | { do: 'react'; id: number; emoji: string; remove?: boolean }
   | { do: 'preview'; id: number; url: string | null }
   | { do: 'task'; id: number; to: Column }
@@ -108,8 +109,11 @@ async function deleteOwn(team: Board, message: number): Promise<Message> {
 /**
  * Answers a task held for an answer: the reply and the unblock in one write (muster's `answer`). One that is no
  * longer held that way is refused, so the words aren't lost as a reply nobody unblocked for: send them as one.
+ * `asked`: the block it answers, by its place in the log. When a newer question has replaced that one, the answer
+ * is refused too, so a late try can't release a question it was never written for.
  */
-async function answer(team: Board, task: number, text: string, key: { idempotencyKey?: string }) {
+async function answer(team: Board, task: number, text: string, asked: number | undefined, key: { idempotencyKey?: string }) {
+  if (asked !== undefined && !(await stillAsked(team, task, asked))) throw new Refusal('not_asking', `#${task} asks something new since. Send it as a reply instead.`)
   const answered = await team.taskAnswer({ ids: [task], text, ...key })
   const skipped = answered.skipped.find((entry) => entry.id === task)
   if (skipped) throw new Refusal('not_asking', `#${task} isn't waiting for an answer any more. Send it as a reply instead.`)
@@ -125,7 +129,7 @@ export async function act(team: Board, body: unknown): Promise<unknown> {
     case 'reply':
       return team.reply({ to: id(ask.to, 'to'), text: text(ask.text, 'text'), attachments: files(ask.attachments), ...sendKey(ask.idempotencyKey) })
     case 'answer':
-      return answer(team, id(ask.id, 'id'), text(ask.text, 'text'), sendKey(ask.idempotencyKey))
+      return answer(team, id(ask.id, 'id'), text(ask.text, 'text'), ask.asked === undefined ? undefined : id(ask.asked, 'asked'), sendKey(ask.idempotencyKey))
     case 'react':
       return team.react({ id: id(ask.id, 'id'), emoji: text(ask.emoji, 'emoji'), ...(ask.remove === true ? { remove: true } : {}) })
     case 'preview':

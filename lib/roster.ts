@@ -48,7 +48,7 @@ export function members(principal: string, actors: readonly Actor[] = []): Membe
   const connected = others.map((actor, index): Member => {
     const qualified = whose[index] ?? null
     const handle = qualified === null ? bare[index]! : whoseCount(qualified) === 1 ? qualified : `@[${actor.id}]`
-    return { id: actor.id, profile: actor.profile, name: actor.profile, colour: tint(actor.profile), kind: 'connected', handle }
+    return { id: actor.id, profile: actor.profile, name: actor.profile, colour: tint(actor.id), kind: 'connected', handle }
   })
   return [person, ...roster, ...connected]
 }

@@ -23,10 +23,10 @@ import { Unsent } from './Unsent'
 import { WorkingCard } from './Working'
 
 /** Sends on their way, and those refused with Try again: under the list or the thread they were written in. */
-export function PendingList(props: { pending: Pending[]; me: Member; onRetry: (entry: Pending) => void; onDiscard: (entry: Pending) => void }) {
+export function PendingList(props: { pending: Pending[]; me: Member; onRetry: (entry: Pending) => void; onReply: (entry: Pending) => void; onDiscard: (entry: Pending) => void }) {
   return props.pending.map((entry) =>
     entry.error ? (
-      <Unsent key={entry.key} entry={entry} onRetry={() => props.onRetry(entry)} onDiscard={() => props.onDiscard(entry)} />
+      <Unsent key={entry.key} entry={entry} onRetry={() => props.onRetry(entry)} onReply={() => props.onReply(entry)} onDiscard={() => props.onDiscard(entry)} />
     ) : (
       <div key={entry.key} className="msg grid grid-cols-[var(--avatar)_minmax(0,1fr)] gap-3 p-2.5 opacity-50">
         <Face person={props.me} />
@@ -51,7 +51,11 @@ export function ThreadDrawer(props: {
   cursor: number
   members: Member[]
   me: Member
+  /** The question the thread's task asks you, for its banner. `canAnswer`: no answer to it is on its way. */
   asked: Asking | null
+  canAnswer: boolean
+  /** Words handed back to the composer: a refused answer, let go. */
+  restore: { text: string; n: number } | null
   working: Working[]
   pending: Pending[]
   /** The reply where "New" starts, as the page's unread marks have it. */
@@ -64,6 +68,7 @@ export function ThreadDrawer(props: {
   onSend: (text: string, attachments: Attachment[]) => void
   onAnswer: (text: string) => void
   onRetry: (entry: Pending) => void
+  onReply: (entry: Pending) => void
   onDiscard: (entry: Pending) => void
   onMove: (to: Column) => void
   onCancel: () => void
@@ -95,9 +100,10 @@ export function ThreadDrawer(props: {
   }, [])
 
   const days = dayStarts([open.message, ...open.replies])
-  const placeholder = props.asked ? `Answer ${whoIsId(props.asked.by, members).name}…` : 'Reply…'
+  const placeholder = props.asked && props.canAnswer ? `Answer ${whoIsId(props.asked.by, members).name}…` : 'Reply…'
   return (
-    <aside ref={self} className={cn('panel drawer flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[22px] border bg-card', 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:[grid-area:2/1/3/2] max-md:rounded-[18px]')} aria-label={`Thread in #${channel}`} data-thread-open={id}>
+    // Focusable itself (not in the tab order), so a click on a message's text keeps the focus in it, and Escape closes it.
+    <aside ref={self} tabIndex={-1} className={cn('panel drawer flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[22px] border bg-card outline-none', 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:[grid-area:2/1/3/2] max-md:rounded-[18px]')} aria-label={`Thread in #${channel}`} data-thread-open={id}>
       <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
         <Button variant="ghost" size="icon" className={cn(iconButton, 'md:hidden')} aria-label={`Back to #${channel}`} onClick={props.onClose}><ChevronLeft /></Button>
         <h2 tabIndex={-1} className="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-sm outline-none">
@@ -122,7 +128,7 @@ export function ThreadDrawer(props: {
           </Fragment>
         ))}
         {props.working.map((entry) => <WorkingCard key={entry.profile} working={entry} members={members} />)}
-        <PendingList pending={props.pending} me={props.me} onRetry={props.onRetry} onDiscard={props.onDiscard} />
+        <PendingList pending={props.pending} me={props.me} onRetry={props.onRetry} onReply={props.onReply} onDiscard={props.onDiscard} />
       </div>
       <Composer
         key={`t${id}`}
@@ -130,7 +136,8 @@ export function ThreadDrawer(props: {
         placeholder={placeholder}
         members={members}
         onSend={(text, attachments) => { stuck.current = true; props.onSend(text, attachments) }}
-        answer={props.asked ? { onAnswer: (text) => { stuck.current = true; props.onAnswer(text) } } : undefined}
+        restore={props.restore}
+        answer={props.asked && props.canAnswer ? { onAnswer: (text) => { stuck.current = true; props.onAnswer(text) } } : undefined}
       />
     </aside>
   )

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { board } from '@openmuster/muster'
-import { commandFor, isTyping, pressOf, SHORTCUTS, step, stillOpen, strokeLabel, withNews, type Press, type Where } from '../lib/keys.ts'
+import { commandFor, isTyping, pressOf, SHORTCUTS, step, stillOpen, strokeLabel, withNews, WRITING, type Press, type Where } from '../lib/keys.ts'
 import { channelMarks, type Reads } from '../lib/reads.ts'
 import { handle } from '../lib/reads-store.ts'
 
@@ -150,6 +150,15 @@ describe('the sheet', () => {
         expect(row.strokes.map((stroke) => commandFor(pressOf(stroke, where.mac), { ...where, ...row.where })), row.what).toEqual(row.commands)
       }
     }
+  })
+  it('lists the composer\'s own keys apart, none of them a page command while you write, in a thread or not', () => {
+    for (const where of [mac, pc]) {
+      for (const inThread of [false, true]) {
+        for (const row of WRITING.rows) expect(row.strokes.map((stroke) => commandFor(pressOf(stroke, where.mac), { ...where, typing: true, inThread })), row.what).toEqual(row.strokes.map(() => null))
+      }
+    }
+    expect(strokeLabel(WRITING.rows[2]!.strokes[0]!, true)).toBe('⌘↵')
+    expect(strokeLabel(WRITING.rows[2]!.strokes[0]!, false)).toBe('Ctrl+↵')
   })
   it('names keys the way each computer does', () => {
     expect(strokeLabel({ key: 'k', label: 'K', mod: true }, true)).toBe('⌘K')

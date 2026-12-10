@@ -16,9 +16,9 @@ describe('who wrote something', () => {
   })
 
   it('shows any other profile as an agent, named by it, in its own stable tint', () => {
-    expect(whoIs({ principal: ME, profile: 'scout' }, members)).toMatchObject({ name: 'scout', colour: tint('scout'), kind: 'agent', via: null, profile: 'scout' })
-    // Another principal's agent says whose it is.
-    expect(whoIs({ principal: 'local:user:zed', profile: 'scout' }, members)).toMatchObject({ name: 'scout', kind: 'agent', via: 'zed' })
+    expect(whoIs({ principal: ME, profile: 'scout' }, members)).toMatchObject({ name: 'scout', colour: tint(`${ME}+scout`), kind: 'agent', via: null, profile: 'scout' })
+    // Another principal's agent says whose it is, and is coloured by its own whole ID, not by the name it shares.
+    expect(whoIs({ principal: 'local:user:zed', profile: 'scout' }, members)).toMatchObject({ name: 'scout', colour: tint('local:user:zed+scout'), kind: 'agent', via: 'zed' })
   })
 
   it('shows a principal without a profile as a person', () => {

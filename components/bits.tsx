@@ -25,7 +25,8 @@ export function whoIs(by: By, members: Member[]): Person {
   const owner = members.find((member) => member.kind === 'person')?.id
   const via = by.principal === owner ? null : lastPart(by.principal)
   if (known) return { id, name: known.name, via: known.kind === 'person' ? null : via, colour: known.colour, kind: known.kind === 'person' ? 'person' : 'agent', profile: known.profile }
-  if (by.profile) return { id, name: by.profile, via, colour: tint(by.profile), kind: 'agent', profile: by.profile }
+  // Its colour and picture are its whole ID's: two principals' agents of the same name are told apart.
+  if (by.profile) return { id, name: by.profile, via, colour: tint(id), kind: 'agent', profile: by.profile }
   return { id, name: lastPart(by.principal), via: null, colour: null, kind: 'person', profile: null }
 }
 
@@ -35,10 +36,12 @@ export function whoIsId(id: string, members: Member[]): Person {
   return whoIs({ principal, profile: profile ?? null }, members)
 }
 
-export function Face({ person, busy = false, title }: { person: Pick<Person, 'name' | 'colour'> & { kind: Member['kind']; profile?: string | null }; busy?: boolean; title?: string }) {
-  // Any agent, the roster's or one parade doesn't start: a picture of its own, from its profile. Only a person is a solid face.
+export function Face({ person, busy = false, title }: { person: Pick<Person, 'name' | 'colour'> & { kind: Member['kind']; profile?: string | null; id?: string }; busy?: boolean; title?: string }) {
+  // Any agent, the roster's or one parade doesn't start: a picture of its own, from its whole ID (its principal
+  // and profile). Only a person is a solid face.
   const agent = person.kind !== 'person'
-  const Picture = GLYPH_ICONS[glyph(person.profile ?? person.name)]
+  const picked = glyph(person.id ?? person.profile ?? person.name)
+  const Picture = GLYPH_ICONS[picked]
   return (
     <Avatar
       className={cn('face size-(--avatar)', busy && 'before:absolute before:-inset-[3px] before:rounded-full before:border-[1.5px] before:border-(--tint) before:animate-pulse-ring')}
@@ -49,7 +52,7 @@ export function Face({ person, busy = false, title }: { person: Pick<Person, 'na
     >
       {/* Who it is by colour and picture: a person is the one solid face, an agent its picture in its own tint. */}
       <AvatarFallback className={cn('text-xs font-semibold', agent ? 'bg-[color-mix(in_srgb,var(--tint)_16%,transparent)] text-(--tint)' : 'bg-person text-black')}>
-        {agent ? <Picture size={15} strokeWidth={2.2} data-glyph={glyph(person.profile ?? person.name)} /> : person.name.slice(0, 1).toUpperCase()}
+        {agent ? <Picture size={15} strokeWidth={2.2} data-glyph={picked} /> : person.name.slice(0, 1).toUpperCase()}
       </AvatarFallback>
     </Avatar>
   )

@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { commandFor, isTyping, onMac, SHORTCUTS, step, stillOpen, strokeLabel, withNews, type Command } from '@/lib/keys'
+import { commandFor, isTyping, onMac, SHORTCUTS, step, stillOpen, strokeLabel, withNews, WRITING, type Command } from '@/lib/keys'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 // By role, as ui-sdk's popups carry one; a native dialog, or anything modal, too.
@@ -102,6 +102,8 @@ export function useKeys(actions: KeyActions) {
       case 'close':
         return thread ? closeThread() : closePane()
       case 'close-thread':
+        // Not while its composer holds files, attached or on their way: they would go with it.
+        if (document.querySelector('aside.drawer [data-holding]')) return
         return closeThread()
       case 'back':
         return history.back()
@@ -140,7 +142,7 @@ export function KeySheet(props: { open: boolean; onOpenChange: (open: boolean) =
           <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogDescription>In a text box only {mac ? '⌘K and ⌘/' : 'Ctrl+K and Ctrl+/'} work, and Escape in a thread: every other key there is yours.</DialogDescription>
         </DialogHeader>
-        {SHORTCUTS.map((group) => (
+        {[...SHORTCUTS, WRITING].map((group) => (
           <section key={group.title} className="grid gap-1.5">
             <h3 className="text-xs font-medium text-muted-foreground">{group.title}</h3>
             <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5">

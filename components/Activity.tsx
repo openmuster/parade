@@ -61,7 +61,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                         <span className="row-span-3"><Face person={who} /></span>
                         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                           <MessageCircleQuestionMark className="size-3.5 flex-none text-warn" aria-hidden />
-                          <span className="min-w-0 flex-1 truncate"><b className="font-semibold text-foreground">{who.name}</b> asks in <span className="font-mono">#{question.channel}</span> · #{question.id} {question.title}</span>
+                          <span className="min-w-0 flex-1 truncate"><b className="font-semibold text-foreground">{who.name}</b>{who.via ? ` via ${who.via}` : ''} asks in <span className="font-mono">#{question.channel}</span> · #{question.id} {question.title}</span>
                           <time className="flex-none" dateTime={question.at}>{ago(question.at)}</time>
                         </span>
                         {/* The board's words, drawn as text. */}
