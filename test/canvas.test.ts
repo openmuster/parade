@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { wheelFactor, zoomAt } from '../lib/canvas.ts'
+import { wheelFactor, wheelPixels, zoomAt } from '../lib/canvas.ts'
 
 // The canvas in the pane: zooming keeps what is under the pointer where it is.
 describe('zooming the canvas', () => {
@@ -25,5 +25,13 @@ describe('zooming the canvas', () => {
     // A trackpad pinch sends many small deltas; a mouse wheel a few big ones, held to the same step.
     expect(wheelFactor(1)).toBeLessThan(wheelFactor(-1))
     expect(wheelFactor(400)).toBeCloseTo(wheelFactor(10))
+  })
+})
+
+describe('panning the canvas with the wheel', () => {
+  it('counts a wheel in lines or pages as pixels', () => {
+    expect(wheelPixels(3, 0, 600)).toBe(3)
+    expect(wheelPixels(3, 1, 600)).toBe(48)
+    expect(wheelPixels(1, 2, 600)).toBe(600)
   })
 })

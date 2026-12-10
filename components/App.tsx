@@ -305,6 +305,8 @@ export function App() {
   }, [snapshot, open])
   const showing: Shown = pinned ?? (page ? whatToShow(messages, page) : { kind: 'none' })
   const items = useMemo(() => (page ? itemsOf(messages, page) : []), [messages, page])
+  // Keyed by it, so each board reads its own layout before its first paint.
+  const canvasName = open ? `t${open.message.id}` : `c${channel}`
   const busy = (id: string): boolean => messages.some((message) => message.reactions.eyes?.includes(id))
   // Sends under the channel's list, and under the open thread, apart.
   const pending = state.pending.filter((entry) => entry.thread === null && entry.channel === channel)
@@ -711,7 +713,7 @@ export function App() {
               />
             </TabsContent>
             <TabsContent value="canvas" className="flex min-h-0 flex-col">
-              <Canvas items={items} name={open ? `t${open.message.id}` : `c${channel}`} />
+              <Canvas key={canvasName} items={items} name={canvasName} />
             </TabsContent>
           </Tabs>
         </section>

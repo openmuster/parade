@@ -1464,6 +1464,56 @@ describe('layout: the split, days, pictures and the feed', () => {
     await page.close()
   })
 
+  it('moves a canvas card with a plain main button only, keeps it on release, and batches a ctrl-wheel into a zoom about the pointer', async () => {
+    const file = await team.filePut({ name: 'notes.txt', type: 'text/plain', data: Buffer.from('notes').toString('base64') })
+    await team.post({ channel: 'canvas-play', text: 'a file to move', attachments: [file] })
+    const page = await open('/?c=canvas-play')
+    await page.getByRole('tab', { name: 'Canvas' }).first().click()
+    const card = page.locator('.card', { hasText: 'notes.txt' })
+    await card.waitFor()
+    const kept = () => page.evaluate(() => localStorage.getItem('parade.canvas.ccanvas-play'))
+    const at = async () => (await card.boundingBox())!
+    const start = await at()
+    const grip = { x: start.x + start.width / 2, y: start.y + 40 }
+    // A ctrl-click is a Mac's right click, for a menu: the card stays.
+    await page.mouse.move(grip.x, grip.y)
+    await page.keyboard.down('Control')
+    await page.mouse.down()
+    await page.mouse.move(grip.x + 80, grip.y + 40, { steps: 4 })
+    await page.mouse.up()
+    await page.keyboard.up('Control')
+    expect(Math.round((await at()).x)).toBe(Math.round(start.x))
+    // The main button carries it; nothing is kept until it is let go.
+    await page.mouse.move(grip.x, grip.y)
+    await page.mouse.down()
+    await page.mouse.move(grip.x + 80, grip.y + 40, { steps: 4 })
+    // By its middle: a held card is lifted a little larger.
+    const middle = (box: { x: number; width: number }) => box.x + box.width / 2
+    await expect.poll(async () => Math.round(middle(await at()) - middle(start))).toBe(80)
+    expect((await at()).width).toBeGreaterThan(start.width)
+    expect(await kept()).toBeNull()
+    await page.mouse.up()
+    await expect.poll(kept).not.toBeNull()
+    await expect.poll(async () => Math.round((await at()).width)).toBe(Math.round(start.width))
+    // A ctrl-wheel (a pinch on a trackpad) zooms the board about the pointer, and the page keeps its own size.
+    await page.evaluate(() => window.addEventListener('wheel', (event) => { (window as unknown as { zoomed: boolean }).zoomed = !event.defaultPrevented }))
+    const before = await at()
+    const pointer = { x: before.x + 20, y: before.y + 20 }
+    await page.mouse.move(pointer.x, pointer.y)
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -100)
+    await page.keyboard.up('Control')
+    await expect.poll(() => page.locator('[data-zoom] output').textContent()).not.toBe('100%')
+    const after = await at()
+    expect(after.width).toBeGreaterThan(before.width)
+    // Under the pointer is still the same spot on the card.
+    const factor = after.width / before.width
+    expect(Math.abs(after.x - (pointer.x - (pointer.x - before.x) * factor))).toBeLessThan(2)
+    expect(Math.abs(after.y - (pointer.y - (pointer.y - before.y) * factor))).toBeLessThan(2)
+    expect(await page.evaluate(() => (window as unknown as { zoomed: boolean }).zoomed)).toBe(false)
+    await page.close()
+  })
+
   it('names the day above a thread and a channel\'s list, as the reader\'s clock counts it', async () => {
     const root = await team.post({ channel: 'days', text: 'a thread written today' })
     await team.reply({ to: root.id, text: 'and a reply the same day' })
