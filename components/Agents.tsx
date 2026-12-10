@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AtSign, Hash } from 'lucide-react'
+import { AtSign, ChevronDown, Hash } from 'lucide-react'
 import { isHere, type AgentRow } from '@/lib/agents'
 import { browserStore, draftKey, keepDraft, readDraft } from '@/lib/drafts'
 import type { Member } from '@/lib/roster'
@@ -10,6 +10,8 @@ import { handle } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { clientOf, MAKERS, type Maker } from '@/lib/maker'
 import { ago, Face } from './bits'
 import { Connect } from './Connect'
 import { ListState, useBoardRead } from './Threads'
@@ -35,6 +37,43 @@ const whose = (row: AgentRow, me: string | undefined): string | null => {
   return principal && principal !== me ? (principal.split(':').at(-1) ?? principal) : null
 }
 
+const MAKER_NAMES: Record<Maker, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok' }
+
+/** Where an agent's face comes from, in a few words: what parade runs, what the owner confirmed, or what it says. */
+function faceFrom(row: AgentRow): string {
+  if (row.source === 'seen') return `${MAKER_NAMES[row.maker!]}: parade runs it`
+  if (row.source === 'confirmed') return row.maker ? `${MAKER_NAMES[row.maker]}: confirmed` : 'Confirmed: no glyph for it'
+  const claimed = clientOf(row.claim)
+  if (row.source === 'claimed') return `Says ${claimed?.name ?? row.claim}: not confirmed`
+  return row.claim ? `Says ${row.claim}` : 'No maker'
+}
+
+/**
+ * Sets or clears an agent's maker in muster, as the board's owner: a menu of the makers the page draws, and None,
+ * which clears what was confirmed so the face shows what is seen or claimed again.
+ */
+function MakerMenu({ row, onMaker }: { row: AgentRow; onMaker: (actor: string, maker: Maker | null) => void }) {
+  const confirmed = row.source === 'confirmed' ? row.maker : null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" size="xs" className="maker-menu rounded-full text-muted-foreground" aria-label={`Set ${row.name}'s maker`} />}>
+        <span className="face-from" data-source={row.source ?? 'none'}>{faceFrom(row)}</span> <ChevronDown data-icon="inline-end" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-44">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Who made it</DropdownMenuLabel>
+          {MAKERS.map((maker) => (
+            <DropdownMenuItem key={maker} value={maker} onSelect={() => onMaker(row.id, maker)} aria-checked={confirmed === maker}>
+              {MAKER_NAMES[maker]}{confirmed === maker ? ' (confirmed)' : ''}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuItem value="none" onSelect={() => onMaker(row.id, null)}>None</DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 /**
  * Everyone on the board, in one list: the agents (the roster's, then any other that has written: one of yours
  * writing under a profile of its own, one joined with `mu connect`, another principal's), then the people, you
@@ -52,6 +91,8 @@ export function Agents(props: {
   onChannel: (channel: string) => void
   onThread: (channel: string | null, thread: number) => void
   onMention: (channel: string, name: string) => void
+  /** Confirms an agent's maker in muster, or clears it with null. */
+  onMaker: (actor: string, maker: Maker | null) => void
 }) {
   // Whether someone listens isn't on the board's log, so nothing moves the cursor for it: read again now and then.
   const [tick, setTick] = useState(0)
@@ -84,7 +125,7 @@ export function Agents(props: {
                 return (
                   <li key={row.id} className="agent-row grid grid-cols-[var(--avatar)_minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-lg p-2.5" aria-label={row.name} data-kind={agent ? 'agent' : 'person'}>
                     <span className="relative row-span-3 self-start">
-                      <Face person={{ name: row.name, colour: row.colour, kind: row.kind, maker: row.maker }} busy={row.working !== null} />
+                      <Face person={{ name: row.name, colour: row.colour, kind: row.kind, maker: row.maker, source: row.source, claim: row.claim }} busy={row.working !== null} />
                       <span
                         className={cn('presence-dot absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-card', here ? 'bg-live' : 'bg-faint')}
                         data-here={here ? '' : undefined}
@@ -124,6 +165,7 @@ export function Agents(props: {
                       </button>
                     )}
                     <span className="col-span-2 col-start-2 flex flex-wrap gap-1.5 pt-1">
+                      {agent && <MakerMenu row={row} onMaker={props.onMaker} />}
                       {row.last && (
                         <Button variant="outline" size="xs" className="rounded-full text-muted-foreground" onClick={() => props.onChannel(row.last!.channel)}>
                           <Hash data-icon="inline-start" /> Open #{row.last.channel}

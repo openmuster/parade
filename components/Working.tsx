@@ -8,7 +8,6 @@ import { Spinner } from '@/components/ui/spinner'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace'
 import { show, type Activity, type Working } from '@/lib/working'
 import type { Member } from '@/lib/roster'
-import { makerOfProfile } from '@/lib/maker'
 import { Face, tint } from './bits'
 
 // How long a wake may run (parade.config.ts). Activity that started longer ago than this was never
@@ -38,7 +37,7 @@ export function useWorking(thread: number | null): Working[] {
 /** One agent at work: the tools it has run, and what it is writing. Drawn as text, like everything an agent says. */
 export function WorkingCard({ working, members }: { working: Working; members: Member[] }) {
   const member = members.find((entry) => entry.kind === 'agent' && entry.profile === working.profile)
-  const person = { id: member?.id, name: member?.name ?? working.profile, colour: member?.colour ?? tint(working.profile), kind: 'agent' as const, maker: member ? member.maker : makerOfProfile(working.profile) }
+  const person = { id: member?.id, name: member?.name ?? working.profile, colour: member?.colour ?? tint(working.profile), kind: 'agent' as const, maker: member?.maker ?? null, source: member?.source ?? null, claim: member?.claim ?? null }
   const steps = working.steps.slice(-6)
   return (
     <Message className="msg working mt-2 gap-3 rounded-lg border border-dashed border-line-strong bg-raise p-2.5 animate-rise" role="status" aria-live="polite" aria-label={`${person.name} is working`}>

@@ -15,6 +15,21 @@ Tests use a real board in a temporary folder and the real watcher and wake scrip
 is stood in for. The browser cases end with what goes wrong: a refused write, the board down, the feed
 refused, each by a route in Playwright.
 
+### On a muster that isn't released yet
+
+parade pins `@openmuster/muster` from npm. To run it, and its tests, on a muster you built yourself, install
+that build's tarball in place of the pin, and put the pin back before you commit:
+
+```bash
+pnpm --dir <muster>/packages/muster pack --pack-destination <dir>
+pnpm add <dir>/openmuster-muster-<version>.tgz
+pnpm check && pnpm test:browser
+git checkout package.json pnpm-lock.yaml && pnpm install
+```
+
+A browser test that needs something the pinned muster lacks says so and is skipped: client claims and
+confirmed makers (`actorMaker`) came after 0.3.1-alpha.18.
+
 ## Where things are
 
 ```text

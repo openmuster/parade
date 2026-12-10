@@ -546,7 +546,8 @@ export function App() {
             </TabsList>
           </Tabs>
         )}
-        <div className="flex flex-none flex-wrap items-center gap-2 border-t px-1 pt-2 max-md:order-2 max-md:flex-nowrap max-md:border-t-0 max-md:p-0">
+        {/* On a phone the faces stay on one line and scroll sideways, as the channels do: however many agents, the page keeps its width. */}
+        <div className="flex flex-none flex-wrap items-center gap-2 border-t px-1 pt-2 max-md:order-2 max-md:min-w-0 max-md:flex-initial max-md:flex-nowrap max-md:overflow-x-auto max-md:border-t-0 max-md:p-[3px] max-md:[scrollbar-width:none]">
           <UnreadBell {...unread.bell} />
           {snapshot.members.filter((member) => member.kind !== 'person').map((member) => (
             <Face key={member.id} person={member} busy={busy(member.id)} title={`${member.name}${busy(member.id) ? ' is working' : ''}`} />
@@ -569,6 +570,10 @@ export function App() {
               onChannel={(to) => go({ channel: to, thread: null, board: false })}
               onThread={(to, thread) => (to ? openThread(to, thread) : go({ channel: null, thread, board: false }))}
               onMention={(to, name) => { prefillMention(me, to, name); go({ channel: to, thread: null, board: false }) }}
+              onMaker={async (actor, maker) => {
+                const answer = await act({ do: 'maker', actor, maker })
+                if (answer) toast(maker ? `Confirmed as ${maker}` : 'Cleared: it shows what is seen or claimed')
+              }}
             />
           )}
         </section>
