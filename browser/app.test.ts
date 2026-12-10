@@ -831,7 +831,7 @@ describe('a message\'s own actions', () => {
     await page.close()
   })
 
-  it('marks the reply a link lands on for a reader who asked for less motion, and still fades in what arrives', async () => {
+  it('marks the reply a link lands on for a reader who asked for less motion, and draws it in place', async () => {
     const root = await team.post({ channel: 'dev', text: 'a calm thread' })
     const target = await team.reply({ to: root.id, text: 'landed here calmly' })
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
@@ -840,8 +840,8 @@ describe('a message\'s own actions', () => {
     const reply = page.locator(`#m${target.id}`)
     // The mark is drawn, not left out: a ring and a raised ground while it is lit.
     await expect.poll(() => reply.evaluate((el) => el.hasAttribute('data-lit') && getComputedStyle(el).boxShadow !== 'none' && getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)')).toBe(true)
-    // It just arrived, so it fades in, over a length a person sees rather than Keystone's 0.01ms.
-    expect(await reply.evaluate((el) => [getComputedStyle(el).animationName, getComputedStyle(el).animationDuration])).toEqual(['fade', '0.22s'])
+    // A message is drawn in place, even one that just arrived: opening a thread doesn't replay its replies rising in.
+    expect(await reply.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
     await page.close()
   })
 

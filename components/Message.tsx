@@ -184,9 +184,6 @@ function Deleting({ message, task, open, setOpen, change }: { message: Message; 
   )
 }
 
-/** How recent a message is, when it is first drawn, for it to rise in as having just arrived. */
-const ARRIVED = 8_000
-
 export function MessageView(props: {
   message: Message
   members: Member[]
@@ -208,9 +205,6 @@ export function MessageView(props: {
   unread?: (message: Message) => void
 }) {
   const { message, members, me, row, change } = props
-  // Whether it arrived just now, as the page was open, rather than being drawn with a list that was opened: fixed
-  // when it is first drawn, so it rises in once.
-  const [fresh] = useState(() => Date.now() - Date.parse(message.at) < ARRIVED)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const pictures = picturesOf(message.attachments)
@@ -318,7 +312,8 @@ export function MessageView(props: {
       </MessageContent>
     </>
   )
-  const shape = cn('msg gap-2.5 rounded-lg px-2.5 py-2', fresh && 'animate-rise')
+  // Drawn in place, never risen in: a list opened by a keystroke, or a send just confirmed, is there at once.
+  const shape = 'msg gap-2.5 rounded-lg px-2.5 py-2'
   // A message jumped to is marked for a moment, for every reader: it is where they landed. It comes at once and fades out.
   const litMark = 'data-lit:bg-raise data-lit:ring-1 data-lit:ring-inset data-lit:ring-line-strong data-lit:duration-0'
   // ⌥-click (Alt elsewhere) marks it unread from here, as in Slack; not on a link, a button or a box, which are their own.

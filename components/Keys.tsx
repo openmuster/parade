@@ -10,7 +10,7 @@ export function KeySheet(props: { open: boolean; onOpenChange: (open: boolean) =
   const mac = useMemo(() => (typeof navigator === 'undefined' ? true : onMac()), [])
   return (
     <Modal open={props.open} onOpenChange={props.onOpenChange}>
-      <ModalContent className="sm:max-w-md">
+      <ModalContent overlayClassName="keys-overlay" className="keys sm:max-w-md">
         <ModalHeader>
           <ModalTitle>Keyboard shortcuts</ModalTitle>
           <ModalDescription>In a text box only {mac ? '⌘K and ⌘/' : 'Ctrl+K and Ctrl+/'} work, and Escape in a thread: every other key there is yours.</ModalDescription>

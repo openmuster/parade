@@ -10,7 +10,9 @@ import type { Member } from '@/lib/roster'
 import type { Pending } from '@/lib/store'
 import type { Working } from '@/lib/working'
 import { cn } from '@/lib/utils'
+import { Bubble, BubbleContent } from '@keystoneui/react/bubble'
 import { Button } from '@keystoneui/react/button'
+import { Message as MessageShape, MessageAvatar, MessageContent, MessageHeader } from '@keystoneui/react/message'
 import { Spinner } from '@keystoneui/react/spinner'
 import { Face, whoIsId } from './bits'
 import { Composer } from './Composer'
@@ -29,10 +31,21 @@ export function PendingList(props: { pending: Pending[]; me: Member; onRetry: (e
     entry.error ? (
       <Unsent key={entry.key} entry={entry} onRetry={() => props.onRetry(entry)} onReply={() => props.onReply(entry)} onDiscard={() => props.onDiscard(entry)} />
     ) : (
-      <div key={entry.key} className="msg grid grid-cols-[var(--avatar)_minmax(0,1fr)] gap-3 p-2.5 opacity-50">
-        <Face person={props.me} />
-        <div className="body prose-message">{entry.text}</div>
-      </div>
+      // The shape the message will have once the board has it, dimmed: confirmed, it takes its place without a jump.
+      <MessageShape key={entry.key} align="end" aria-busy className="msg pending gap-2.5 rounded-lg px-2.5 py-2 opacity-50">
+        <MessageAvatar className="self-start bg-transparent">
+          <Face person={props.me} />
+        </MessageAvatar>
+        <MessageContent className="gap-1">
+          <MessageHeader className="items-baseline gap-x-1.5 px-1 group-data-[align=end]/message:flex-row-reverse" style={{ '--name': props.me.colour ?? undefined } as React.CSSProperties}>
+            <b className="text-sm font-semibold text-(--name,var(--foreground))">{props.me.name}</b>
+            <span>sending…</span>
+          </MessageHeader>
+          <Bubble align="end" variant="outline" className="max-w-[92%]">
+            <BubbleContent dir="auto" className="body prose-message">{entry.text}</BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </MessageShape>
     ),
   )
 }

@@ -205,7 +205,7 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
               key={item.key}
               data-key={item.key}
               className={cn(
-                'card absolute m-0 w-[260px] cursor-grab overflow-hidden rounded-lg border bg-card shadow-[0_8px_24px_rgb(0_0_0/0.45)] select-none animate-rise',
+                'card absolute m-0 w-[260px] cursor-grab overflow-hidden rounded-lg border bg-card shadow-[0_8px_24px_rgb(0_0_0/0.45)] select-none',
                 held === item.key && 'z-[2] cursor-grabbing border-line-strong shadow-[0_16px_40px_rgb(0_0_0/0.6)]',
               )}
               style={{ left: laid[item.key]!.x, top: laid[item.key]!.y }}

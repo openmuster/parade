@@ -240,5 +240,5 @@
   .animate-rise { animation: fade 220ms var(--ease); }
 }
 
-/* The palette opens on a keystroke many times a day: it is there at once, and gone at once. */
-.palette[data-slot='modal-content'], .palette-overlay { transition: none; }
+/* The palette and the shortcut sheet open on a keystroke many times a day: there at once, and gone at once. */
+.palette[data-slot='modal-content'], .palette-overlay, .keys[data-slot='modal-content'], .keys-overlay { transition: none; }
