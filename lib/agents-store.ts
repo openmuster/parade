@@ -3,9 +3,9 @@
 // works, and the tasks claimed on the board.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Board } from '@openmuster/muster'
+import { actorKind, type Board } from '@openmuster/muster'
 import { activityDir } from './activity.ts'
-import { agentRows, peopleOf, STALE, stillWorking, type AgentRow } from './agents.ts'
+import { agentRows, STALE, stillWorking, type AgentRow } from './agents.ts'
 import { involvement } from './follow-store.ts'
 import { refused } from './guard.ts'
 import { readState } from './reads-store.ts'
@@ -91,3 +91,10 @@ export async function handle(team: Board, request: Request, env: Env = process.e
     return failed(error)
   }
 }
+
+/**
+ * The people on the board, by muster's one rule for who is what (`actorKind`): not the board itself, not an
+ * inbound webhook, and not an agent, though each of those writes as some principal too.
+ */
+export const peopleOf = (actors: readonly { id: string; handle: string; principal: string; profile: string | null }[]): { id: string; handle: string }[] =>
+  actors.filter((actor) => actorKind(actor) === 'person').map((actor) => ({ id: actor.id, handle: actor.handle }))
