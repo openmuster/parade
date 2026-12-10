@@ -189,10 +189,6 @@
   /* An agent's draft, with a caret that blinks while it is being written. */
   .typing::after { content: ''; display: inline-block; width: 7px; height: 1em; margin-left: 2px; vertical-align: -2px; background: var(--muted-foreground); animation: var(--animate-blink); }
 
-  /* A card that is being moved: where it would land, while a copy follows the pointer. */
-  [data-slot='task-board-card'][data-dragging] { opacity: 0.35; outline: 1.5px dashed var(--line-strong); outline-offset: -1.5px; }
-  [data-slot='task-board-card'][data-drag-preview] { box-shadow: 0 16px 40px rgb(0 0 0 / 0.6); border-color: var(--line-strong); rotate: 1.5deg; }
-  [data-slot='task-board-card'][aria-selected='true']:not([data-dragging]) { outline: 2px solid var(--primary); outline-offset: -2px; }
 }
 
 /* A narrow desktop or a tablet: the channels' names still fit, in a narrower rail. */
