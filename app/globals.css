@@ -176,7 +176,7 @@
 @layer components {
   /* What a message says is text, laid out as written. Its code, links and mentions are drawn by Text.tsx. */
   .prose-message { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .prose-message code:not([data-slot]) { font: 13px/1.4 var(--font-mono); background: var(--raise); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; }
+  .prose-message :not(pre) > code:not([data-slot]) { font: 13px/1.4 var(--font-mono); background: var(--raise); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; }
   .prose-message a { color: var(--link); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--link) 35%, transparent); text-underline-offset: 3px; }
 
   /* The canvas's dotted ground. */

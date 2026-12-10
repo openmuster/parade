@@ -89,6 +89,8 @@ describe('the page', () => {
     await page.getByText('landed live').waitFor()
     // Fenced code is coloured once its language loads: wait for that, then look again.
     await page.locator('.msg [data-slot=code-block-content] span[style]').first().waitFor()
+    // The block's own code isn't drawn as inline code: no box of its own inside the block.
+    expect(await page.locator('.msg [data-slot=code-block-content] > code').first().evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px')
     expect(await page.locator('.body img, .body b').count()).toBe(0)
     expect(await page.title()).toMatch(/^(\(\d+\) |\* )?parade$/)
     // Copying the code doesn't open the thread its row stands for.
