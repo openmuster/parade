@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { channelPath } from '@/lib/channel'
+import { channelPath, PATH_MAX } from '@/lib/channel'
 import { focusField } from '@/lib/dialog-focus'
 import { useJudged } from '@/hooks/use-judged'
 import { cn } from '@/lib/utils'
@@ -50,7 +50,7 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor={id}>Name</FieldLabel>
-                <Input id={id} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="design/posters" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={wrong} />
+                <Input id={id} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="design/posters" maxLength={PATH_MAX + 1} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={wrong} />
                 {wrong ? (
                   <FieldError>Lowercase letters, numbers, &quot;.&quot;, &quot;_&quot; and &quot;-&quot;, each part starting with a letter or number. &quot;/&quot; puts one channel under another.</FieldError>
                 ) : (

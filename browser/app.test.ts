@@ -2243,6 +2243,57 @@ describe('keys, touch and a way in', () => {
   })
 })
 
+describe('long names and words', () => {
+  let before = 0
+  beforeAll(() => {
+    before = problems.length
+  })
+
+  it('keeps a long file name\'s end and gives the whole of it on hover, in the channel\'s files', async () => {
+    const name = `quarterly-planning-notes-with-a-name-that-goes-on-and-on-${'x'.repeat(60)}-final-v12.pdf`
+    const file = await team.filePut({ name, type: 'application/pdf', data: Buffer.from('%PDF').toString('base64') })
+    await team.post({ channel: 'long-files', text: 'the notes', attachments: [file] })
+    const page = await open('/?c=long-files&v=files', { width: 390, height: 800 })
+    const title = page.getByRole('list', { name: 'Files in #long-files' }).locator('[data-slot=attachment-title]')
+    await expect.poll(() => title.getAttribute('title')).toBe(name)
+    // Cut in the middle: the version and the extension still show.
+    const tail = await title.evaluate((el) => { const box = el.getBoundingClientRect(); const last = [...el.querySelectorAll('span')].at(-1)!; const end = last.getBoundingClientRect(); return { text: last.textContent, inside: end.right <= box.right + 0.5 && end.width >= last.scrollWidth - 0.5 } })
+    expect(tail).toEqual({ text: '.pdf', inside: true })
+    await page.close()
+  })
+
+  it('keeps a thread row\'s name and time clear of its unread pill', async () => {
+    const page = await open('/?c=long-unread', { width: 390, height: 800 })
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some((entry) => entry.name.includes('/api/reads')))).toBe(true)
+    const root = await team.as('a-long-agent-profile-name').post({ channel: 'long-unread', text: `look @[${me}]` })
+    for (let n = 0; n < 12; n++) await team.as('claude').reply({ to: root.id, text: `reply ${n}` })
+    const row = page.locator('[data-unread]', { hasText: 'look' })
+    await expect.poll(() => row.locator('.unread').textContent()).toBe('@ new · 12 replies')
+    const overlaps = await row.evaluate((el) => {
+      const pill = el.querySelector('.unread')!.getBoundingClientRect()
+      return [...el.querySelectorAll('.by > *')].filter((child) => { const box = child.getBoundingClientRect(); return box.width > 0 && box.right > pill.left && box.left < pill.right && box.bottom > pill.top && box.top < pill.bottom }).map((child) => child.textContent)
+    })
+    expect(overlaps).toEqual([])
+    await page.close()
+  })
+
+  it('wraps a long reason the board can\'t be read, rather than cutting it off', async () => {
+    await team.post({ channel: 'long-blocked', text: 'here before the board went down' })
+    const page = await open('/?c=long-blocked', { width: 390, height: 800 })
+    const why = 'The board didn\'t answer: the folder it lives in could not be opened, and nothing was read from it.'
+    await page.route((at) => at.pathname === '/api/snapshot', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { reason: 'unreachable', message: why } }) }))
+    await team.post({ channel: 'long-blocked', text: 'posted while it was down' })
+    const alert = page.getByRole('alert').filter({ hasText: why })
+    await alert.waitFor({ timeout: 20_000 })
+    expect(await alert.locator('span').evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height > 40)).toBe(true)
+    await page.close()
+  })
+
+  it('had no script errors', () => {
+    expect(problems.slice(before)).toEqual([])
+  })
+})
+
 describe('when things go wrong', () => {
   // Script errors in these cases are their own: the check at the end of the first block has run by now.
   let before = 0

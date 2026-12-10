@@ -108,10 +108,10 @@ function FollowedRow({ row, members, onOpen }: { row: ThreadRow; members: Member
         onClick={() => onOpen(row.channel, row.thread)}
       >
         <span className="row-span-3"><Face person={who} /></span>
-        <span className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="font-mono">#{row.channel}</span>
+        <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <span className="min-w-0 truncate font-mono" title={`#${row.channel}`}>#{row.channel}</span>
           {row.unread > 0 && (
-            <span className={cn('unread rounded-full px-2 py-px font-medium', row.mentions ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary')}>
+            <span className={cn('unread flex-none rounded-full px-2 py-px font-medium', row.mentions ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary')}>
               {row.mentions ? '@ ' : ''}{many(row.unread)} new
             </span>
           )}

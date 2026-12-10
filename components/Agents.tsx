@@ -157,7 +157,7 @@ export function Agents(props: {
                         )}
                       </ItemTitle>
                       <ItemDescription className="text-xs">
-                        {row.last ? <>Last heard <time dateTime={row.last.at}>{ago(row.last.at)}</time>{ago(row.last.at) === 'now' ? '' : ' ago'} in <span className="font-mono">#{row.last.channel}</span></> : 'Not heard from yet'}
+                        {row.last ? <>Last heard <time dateTime={row.last.at}>{ago(row.last.at)}</time>{ago(row.last.at) === 'now' ? '' : ' ago'} in <span className="font-mono wrap-anywhere">#{row.last.channel}</span></> : 'Not heard from yet'}
                       </ItemDescription>
                       {/* An agent's held task is the first in its queue, below; a person has no queue. */}
                       {!agent && row.task && (

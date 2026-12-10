@@ -45,7 +45,8 @@ export function withWhom(task: Pick<Task, 'claim' | 'for'>, members: Member[]): 
 
 function State({ task, members }: { task: Task; members: Member[] }) {
   const with_ = withWhom(task, members)
-  return <Chip className="chip state" data-state={task.state}>{task.state}{with_ ? ` · ${with_}` : ''}</Chip>
+  const words = `${task.state}${with_ ? ` · ${with_}` : ''}`
+  return <Chip className="chip state" data-state={task.state} title={words}><span>{words}</span></Chip>
 }
 
 function Reactions({ message, me, members, react }: { message: Message; me: string; members: Member[]; react?: (emoji: string, remove: boolean) => void }) {
@@ -235,11 +236,11 @@ export function MessageView(props: {
         <Face person={person} />
       </MessageAvatar>
       <MessageContent className="gap-1">
-        <MessageHeader className="by items-baseline gap-x-1.5 px-1 group-data-[align=end]/message:flex-row-reverse" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>
+        <MessageHeader className="by items-baseline gap-x-1.5 px-1 group-data-[align=end]/message:flex-row-reverse group-data-unread/unread:pe-36" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>
           <b className="text-sm font-semibold text-(--name,var(--foreground))">{person.name}</b>
           {person.kind === 'agent' && <AgentTag className="agent-badge self-center" />}
           {person.via && <span>via {person.via}</span>}
-          <time dateTime={message.at} title={new Date(message.at).toLocaleString()}>{ago(message.at)}</time>
+          <time className="tabular-nums" dateTime={message.at} title={new Date(message.at).toLocaleString()}>{ago(message.at)}</time>
           {message.editedAt && <span>edited</span>}
           {props.react && !message.deleted && <ReactPicker message={message} me={me} react={props.react} />}
           {!row && !message.deleted && <MessageMenu message={message} mine={mine} onEdit={() => setEditing(true)} onDelete={() => setDeleting(true)} onUnread={props.unread && (() => props.unread!(message))} />}

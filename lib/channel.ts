@@ -4,7 +4,7 @@
 /** One part of a path: starts with a lowercase letter or a digit, then those, `_`, `.` or `-`. */
 const SEGMENT = /^[a-z0-9][a-z0-9_.-]*$/
 /** muster's own limit on a path. */
-const PATH_MAX = 2048
+export const PATH_MAX = 2048
 
 /** The path a channel is kept under (`db/storage`), or null when the board would refuse it. A leading `#` is how people write one. */
 export function channelPath(input: string): string | null {

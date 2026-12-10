@@ -737,7 +737,7 @@ export function App() {
       {/* What is on screen stays as it was read; this says it may be behind, until a read lands again. */}
       {state.blocked && (
         <div role="alert" className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-4">
-          <span className="max-w-full truncate rounded-full border border-warn/40 bg-card px-3 py-1 text-sm text-warn shadow-lg">
+          <span className="max-w-full rounded-2xl border border-warn/40 bg-card px-3 py-1 text-center text-sm text-pretty text-warn shadow-lg">
             parade can&apos;t read the board: {state.blocked.message}{UNFIXABLE.has(state.blocked.reason) ? '' : ' Trying again…'}
           </span>
         </div>

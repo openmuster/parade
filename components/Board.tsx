@@ -288,10 +288,10 @@ function CardBody({ task, members, asks }: { task: TaskListing; members: Member[
   return (
     <>
       <div className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', asks && 'text-warning-text')}>
-        <span className="font-mono">#{task.id}</span>
-        {task.labels.ref && <span className="text-foreground">{task.labels.ref}</span>}
+        <span className="shrink-0 font-mono">#{task.id}</span>
+        {task.labels.ref && <span className="min-w-0 truncate text-foreground" title={task.labels.ref}>{task.labels.ref}</span>}
         <span className="flex-1" />
-        <time dateTime={task.at} title={new Date(task.at).toLocaleString()}>{ago(task.at)}</time>
+        <time className="shrink-0" dateTime={task.at} title={new Date(task.at).toLocaleString()}>{ago(task.at)}</time>
       </div>
       {brief.title && <p className="task-title line-clamp-2 text-sm font-medium break-words">{brief.title}</p>}
       {brief.body.length > 0 && <p className="task-body line-clamp-3 text-xs break-words whitespace-pre-line text-muted-foreground">{brief.body.filter((line) => line !== '').join('\n')}</p>}
@@ -299,7 +299,7 @@ function CardBody({ task, members, asks }: { task: TaskListing; members: Member[
         <div className="flex flex-wrap items-center gap-1">
           {with_ && <Chip><Hand /> <span>{with_}</span></Chip>}
           {asks ? <NeedsAnswer /> : task.hold && task.hold.kind !== 'backlog' && <Chip data-state="blocked"><span>{task.hold.kind === 'needs_input' ? 'on hold' : holdWords(task.hold.kind)}</span></Chip>}
-          {task.state === 'waiting' && task.needs.length > 0 && <Chip><Link2 /> <span>waits on {task.needs.map((need) => `#${need}`).join(' ')}</span></Chip>}
+          {task.state === 'waiting' && task.needs.length > 0 && <Chip title={`waits on ${task.needs.map((need) => `#${need}`).join(' ')}`}><Link2 /> <span>waits on {task.needs.map((need) => `#${need}`).join(' ')}</span></Chip>}
           {task.rounds > 0 && <Chip><RotateCcw /> <span>round {task.rounds + 1}</span></Chip>}
           {outcome && <span className={cn('w-full truncate text-xs', asks ? 'text-foreground' : 'text-muted-foreground')} title={outcome}><ArrowRight className="mr-1 inline size-3" />{outcome}</span>}
         </div>

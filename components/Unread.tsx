@@ -48,7 +48,7 @@ export function UnreadCount({ unread, children }: { unread: ThreadUnread | undef
   const replies = unread?.replies ?? 0
   const text = !unread ? '' : unread.root ? (replies ? `new · ${replies} ${replies === 1 ? 'reply' : 'replies'}` : 'new') : `${many(replies)} new ${replies === 1 ? 'reply' : 'replies'}`
   return (
-    <div className="relative" data-unread={unread ? '' : undefined}>
+    <div className="group/unread relative" data-unread={unread ? '' : undefined}>
       {children}
       {unread && (
         <span className={cn('unread pointer-events-none absolute top-2.5 right-2.5 rounded-full px-2 py-px text-xs font-medium', unread.mentions ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary')}>
