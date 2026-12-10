@@ -63,7 +63,8 @@
   --raise: var(--muted);
   --hover: var(--accent);
   --line-strong: oklch(1 0 0 / 16%);
-  --faint: oklch(0.552 0.016 285.938);
+  /* Placeholders are the only label a box has: 4.5:1 or better on every surface, below muted-foreground. */
+  --faint: oklch(0.65 0.016 285.938);
   --warn: var(--warning-text);
   --live: var(--success-text);
   --person: oklch(0.967 0.001 286.375);
@@ -187,7 +188,8 @@
   /* What a message says is text, laid out as written. Its code, links and mentions are drawn by Text.tsx. */
   .prose-message { white-space: pre-wrap; overflow-wrap: anywhere; }
   .prose-message :not(pre) > code:not([data-slot]) { font: 13px/1.4 var(--font-mono); background: var(--raise); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; }
-  .prose-message a { color: var(--link); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--link) 35%, transparent); text-underline-offset: 3px; }
+  .prose-message a { color: var(--link); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--link) 35%, transparent); text-decoration-thickness: 0.09em; text-underline-offset: 0.2em; text-decoration-skip-ink: auto; transition: text-decoration-color 150ms var(--ease); }
+  @media (hover: hover) { .prose-message a:hover { text-decoration-color: currentColor; } }
 
   /* The canvas's dotted ground. */
   .dots { background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 22px 22px; }

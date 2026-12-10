@@ -239,7 +239,7 @@ function ColumnView(props: { column: Column; count: number; fades: boolean; lift
       <div role="listbox" aria-labelledby={id} className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
         {props.children}
         {props.count === 0 && (
-          <div className="flex min-h-16 items-center justify-center rounded-lg border border-dashed text-xs text-faint" aria-hidden>
+          <div className="flex min-h-16 items-center justify-center rounded-lg border border-dashed text-xs text-muted-foreground" aria-hidden>
             {props.lifting && !props.fades ? 'Drop here' : 'Nothing here'}
           </div>
         )}
