@@ -5,9 +5,9 @@ import { tint } from '../lib/tint.ts'
 
 const ME = 'local:user:ada'
 const members: Member[] = [
-  { id: ME, profile: null, name: 'ada', colour: null, kind: 'person' },
+  { id: ME, profile: null, name: 'ada', colour: null, kind: 'person', maker: null },
   // An agent in parade.config.ts: its own name and colour.
-  { id: `${ME}+claude`, profile: 'claude', name: 'Claude', colour: '#ff00aa', kind: 'agent' },
+  { id: `${ME}+claude`, profile: 'claude', name: 'Claude', colour: '#ff00aa', kind: 'agent', maker: 'claude' },
 ]
 
 describe('who wrote something', () => {

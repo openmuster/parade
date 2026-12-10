@@ -3,6 +3,7 @@
 // each, when and where they were last heard, whether one of the roster's is working now (its activity file, as
 // the thread shows it: lib/working.ts), and the task it holds. Pure, and tested plainly.
 
+import type { Maker } from './maker.ts'
 import type { Member } from './roster.ts'
 import { show, type Activity, type Working } from './working.ts'
 
@@ -11,7 +12,7 @@ export type Heard = { id: number; channel: string; thread: number; at: string }
 
 /**
  * One row in the People and agents list. `kind`: `agent` for the roster's, `connected` for an agent parade doesn't
- * start; the page shows both as agents. `profile`: what an agent writes as, which picks its picture. `mention`:
+ * start; the page shows both as agents. `profile`: what an agent writes as. `maker`: an agent's maker, for its face. `mention`:
  * whether the composer can name them (a member of this page, not you). `working`: only ever for the roster's,
  * whose wakes parade runs. `presence`: what muster's `actors()` says of anyone: `listening` while they have a
  * wait open, else when they last called the board; null for someone muster hasn't heard from since it started
@@ -23,6 +24,7 @@ export type AgentRow = {
   profile: string | null
   kind: 'agent' | 'connected' | 'person'
   colour: string | null
+  maker: Maker | null
   you: boolean
   mention: boolean
   last: Heard | null
@@ -101,12 +103,12 @@ export function agentRows(given: {
     const seen = given.seen?.(id)
     return seen && (seen.waiting || seen.seen) ? { listening: seen.waiting, seen: seen.seen } : null
   }
-  const row = (id: string, name: string, profile: string | null, kind: AgentRow['kind'], colour: string | null, working: AgentRow['working'], mention: boolean): AgentRow => ({
-    id, name, profile, kind, colour, you: id === me.id, mention, last: given.heard(id), working, presence: presenceOf(id), task: heldBy(given.tasks, id, given.now),
+  const row = (id: string, name: string, profile: string | null, kind: AgentRow['kind'], colour: string | null, maker: Maker | null, working: AgentRow['working'], mention: boolean): AgentRow => ({
+    id, name, profile, kind, colour, maker, you: id === me.id, mention, last: given.heard(id), working, presence: presenceOf(id), task: heldBy(given.tasks, id, given.now),
   })
-  const agents = given.members.filter((member) => member.kind === 'agent').map((member) => row(member.id, member.name, member.profile, 'agent', member.colour, given.working(member.profile!), true))
+  const agents = given.members.filter((member) => member.kind === 'agent').map((member) => row(member.id, member.name, member.profile, 'agent', member.colour, member.maker, given.working(member.profile!), true))
   // Parade doesn't run these, so it never asks whether they are working.
-  const connected = given.members.filter((member) => member.kind === 'connected').map((member) => row(member.id, member.name, member.profile, 'connected', member.colour, null, true))
-  const people = [{ id: me.id, handle: me.name }, ...given.people.filter((person) => person.id !== me.id)].map((person) => row(person.id, person.id === me.id ? me.name : person.handle, null, 'person', null, null, false))
+  const connected = given.members.filter((member) => member.kind === 'connected').map((member) => row(member.id, member.name, member.profile, 'connected', member.colour, member.maker, null, true))
+  const people = [{ id: me.id, handle: me.name }, ...given.people.filter((person) => person.id !== me.id)].map((person) => row(person.id, person.id === me.id ? me.name : person.handle, null, 'person', null, null, null, false))
   return [...agents, ...connected, ...people]
 }

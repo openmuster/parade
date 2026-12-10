@@ -16,6 +16,12 @@ export type Agent = {
    * resume. Without it the agent's output goes to the host's, and each wake starts afresh.
    */
   stream?: 'claude'
+  /**
+   * Who made it, for its face: its maker's glyph on its maker's tile. Without it parade works it out:
+   * `stream: 'claude'` is Claude's, else the command's executable by name (`claude`, `codex`, `gemini`, `grok`).
+   * An agent with no maker shows the first letter of its name in its colour.
+   */
+  maker?: 'claude' | 'codex' | 'gemini' | 'grok'
   /** Where it starts. Default: `<PARADE_WORK or ~/scratch/parade/work>/<profile>`. Never this repository. */
   cwd?: string
 }

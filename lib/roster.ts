@@ -1,4 +1,5 @@
 import { config, type Agent } from '../parade.config.ts'
+import { makerOf, makerOfProfile, type Maker } from './maker.ts'
 import { tint } from './tint.ts'
 
 export type { Agent }
@@ -18,9 +19,9 @@ export const byAgent = (by: { profile: string | null }): boolean => agentFor(by.
  * board's owner; `agent`, one of the roster's, which parade starts; `connected`, an agent parade doesn't start
  * (one joined through `mu connect`, or another principal's) that has written on the board. Only `agent` is
  * the roster's: what parade runs, wakes or trusts asks for that kind and no other. `handle`, for `connected`
- * only: what a person types to name it.
+ * only: what a person types to name it. `maker`: an agent's maker, for its face (lib/maker.ts); a person's is null.
  */
-export type Member = { id: string; profile: string | null; name: string; colour: string | null; kind: 'person' | 'agent' | 'connected'; handle?: string }
+export type Member = { id: string; profile: string | null; name: string; colour: string | null; kind: 'person' | 'agent' | 'connected'; maker: Maker | null; handle?: string }
 
 /** An actor as muster's `actors()` lists it. */
 export type Actor = { id: string; handle: string; principal: string; profile: string | null }
@@ -34,8 +35,8 @@ const tail = (principal: string): string => principal.split(':').at(-1) ?? princ
  * else's too, by its whole ID, which muster records as written.
  */
 export function members(principal: string, actors: readonly Actor[] = []): Member[] {
-  const person: Member = { id: principal, profile: null, name: tail(principal), colour: null, kind: 'person' }
-  const roster = config.agents.map((agent): Member => ({ id: actorId(principal, agent.profile), profile: agent.profile, name: agent.name, colour: agent.colour, kind: 'agent' }))
+  const person: Member = { id: principal, profile: null, name: tail(principal), colour: null, kind: 'person', maker: null }
+  const roster = config.agents.map((agent): Member => ({ id: actorId(principal, agent.profile), profile: agent.profile, name: agent.name, colour: agent.colour, kind: 'agent', maker: makerOf(agent) }))
   const known = new Set([person.id, ...roster.map((member) => member.id)])
   const others = actors.filter((actor): actor is Actor & { profile: string } => actor.profile !== null && !known.has(actor.id))
   // Every handle the person types today, as toBoard reads them (letter case aside).
@@ -48,7 +49,7 @@ export function members(principal: string, actors: readonly Actor[] = []): Membe
   const connected = others.map((actor, index): Member => {
     const qualified = whose[index] ?? null
     const handle = qualified === null ? bare[index]! : whoseCount(qualified) === 1 ? qualified : `@[${actor.id}]`
-    return { id: actor.id, profile: actor.profile, name: actor.profile, colour: tint(actor.id), kind: 'connected', handle }
+    return { id: actor.id, profile: actor.profile, name: actor.profile, colour: tint(actor.id), kind: 'connected', maker: makerOfProfile(actor.profile), handle }
   })
   return [person, ...roster, ...connected]
 }

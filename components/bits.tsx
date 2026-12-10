@@ -1,16 +1,15 @@
-import { Atom, Bot, Brain, Compass, Cpu, Hammer, Rocket, Sparkle, Telescope, Wand, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import type { By } from '@openmuster/muster'
 import type { Member } from '@/lib/roster'
-import { glyph, tint, TINTS, type Glyph } from '@/lib/tint'
+import { GLYPHS } from '@/lib/glyphs'
+import { faceOf, makerOfProfile, type Maker } from '@/lib/maker'
+import { tint, TINTS } from '@/lib/tint'
 
 export { tint }
 
-/** `via`: whose an agent is, when it isn't the board owner's own. `profile`: what an agent writes as, which picks its picture. */
-export type Person = { id: string; name: string; via: string | null; colour: string | null; kind: 'person' | 'agent'; profile: string | null }
-
-const GLYPH_ICONS: Record<Glyph, LucideIcon> = { sparkle: Sparkle, bot: Bot, cpu: Cpu, compass: Compass, wand: Wand, rocket: Rocket, atom: Atom, telescope: Telescope, hammer: Hammer, brain: Brain }
+/** `via`: whose an agent is, when it isn't the board owner's own. `profile`: what an agent writes as. `maker`: an agent's maker, which picks its face. */
+export type Person = { id: string; name: string; via: string | null; colour: string | null; kind: 'person' | 'agent'; profile: string | null; maker: Maker | null }
 
 const lastPart = (principal: string): string => principal.split(':').at(-1) ?? principal
 
@@ -24,10 +23,11 @@ export function whoIs(by: By, members: Member[]): Person {
   const known = members.find((member) => member.id === id)
   const owner = members.find((member) => member.kind === 'person')?.id
   const via = by.principal === owner ? null : lastPart(by.principal)
-  if (known) return { id, name: known.name, via: known.kind === 'person' ? null : via, colour: known.colour, kind: known.kind === 'person' ? 'person' : 'agent', profile: known.profile }
-  // Its colour and picture are its whole ID's: two principals' agents of the same name are told apart.
-  if (by.profile) return { id, name: by.profile, via, colour: tint(id), kind: 'agent', profile: by.profile }
-  return { id, name: lastPart(by.principal), via: null, colour: null, kind: 'person', profile: null }
+  if (known) return { id, name: known.name, via: known.kind === 'person' ? null : via, colour: known.colour, kind: known.kind === 'person' ? 'person' : 'agent', profile: known.profile, maker: known.maker }
+  // Its colour is its whole ID's: two principals' agents of the same name are told apart. Its maker, as for any
+  // agent parade doesn't start, only from a profile that is exactly a maker's name.
+  if (by.profile) return { id, name: by.profile, via, colour: tint(id), kind: 'agent', profile: by.profile, maker: makerOfProfile(by.profile) }
+  return { id, name: lastPart(by.principal), via: null, colour: null, kind: 'person', profile: null, maker: null }
 }
 
 /** Who an actor ID names: for a mention. */
@@ -36,24 +36,34 @@ export function whoIsId(id: string, members: Member[]): Person {
   return whoIs({ principal, profile: profile ?? null }, members)
 }
 
-export function Face({ person, busy = false, title }: { person: Pick<Person, 'name' | 'colour'> & { kind: Member['kind']; profile?: string | null; id?: string }; busy?: boolean; title?: string }) {
-  // Any agent, the roster's or one parade doesn't start: a picture of its own, from its whole ID (its principal
-  // and profile). Only a person is a solid face.
+/**
+ * Someone's face. An agent with a maker: its maker's glyph on its maker's tile. Any other agent: the first letter
+ * of its name in its own tint. A person: the first letter on the one solid face. `busy` rings it in its tint.
+ */
+export function Face({ person, busy = false, title }: { person: Pick<Person, 'name' | 'colour' | 'maker'> & { kind: Member['kind'] }; busy?: boolean; title?: string }) {
   const agent = person.kind !== 'person'
-  const picked = glyph(person.id ?? person.profile ?? person.name)
-  const Picture = GLYPH_ICONS[picked]
+  const face = faceOf(person)
+  const glyph = face.kind === 'glyph' ? GLYPHS[face.maker] : null
   return (
     <Avatar
       className={cn('face size-(--avatar)', busy && 'before:absolute before:-inset-[3px] before:rounded-full before:border-[1.5px] before:border-(--tint) before:animate-pulse-ring')}
       data-busy={busy ? '' : undefined}
+      data-face={face.kind}
+      data-maker={face.kind === 'glyph' ? face.maker : undefined}
       style={agent ? ({ '--tint': person.colour ?? TINTS[0] } as React.CSSProperties) : undefined}
       title={title}
       aria-hidden={title ? undefined : true}
     >
-      {/* Who it is by colour and picture: a person is the one solid face, an agent its picture in its own tint. */}
-      <AvatarFallback className={cn('text-xs font-semibold', agent ? 'bg-[color-mix(in_srgb,var(--tint)_16%,transparent)] text-(--tint)' : 'bg-person text-black')}>
-        {agent ? <Picture size={15} strokeWidth={2.2} data-glyph={picked} /> : person.name.slice(0, 1).toUpperCase()}
-      </AvatarFallback>
+      {glyph ? (
+        <AvatarFallback style={{ backgroundColor: glyph.tile }}>
+          {/* The glyph is a mask, so it takes the maker's colour whatever the file paints it. */}
+          <span className="glyph size-full" style={{ backgroundColor: glyph.glyph, maskImage: `url(${glyph.file})`, maskSize: glyph.size, maskPosition: 'center', maskRepeat: 'no-repeat' }} />
+        </AvatarFallback>
+      ) : (
+        <AvatarFallback className={cn('text-xs font-semibold', agent ? 'bg-[color-mix(in_srgb,var(--tint)_16%,transparent)] text-(--tint)' : 'bg-person text-black')}>
+          {face.kind === 'letter' ? face.letter : null}
+        </AvatarFallback>
+      )}
     </Avatar>
   )
 }

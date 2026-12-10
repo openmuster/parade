@@ -84,7 +84,7 @@ export function Agents(props: {
                 return (
                   <li key={row.id} className="agent-row grid grid-cols-[var(--avatar)_minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-lg p-2.5" aria-label={row.name} data-kind={agent ? 'agent' : 'person'}>
                     <span className="relative row-span-3 self-start">
-                      <Face person={{ id: row.id, name: row.name, colour: row.colour, kind: row.kind, profile: row.profile }} busy={row.working !== null} />
+                      <Face person={{ name: row.name, colour: row.colour, kind: row.kind, maker: row.maker }} busy={row.working !== null} />
                       <span
                         className={cn('presence-dot absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-card', here ? 'bg-live' : 'bg-faint')}
                         data-here={here ? '' : undefined}
