@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { board, type Board } from '@openmuster/muster'
 import { activityDir, activityFile, recorder } from '../lib/activity.ts'
-import { agentRows, heldBy, HERE_FOR, isHere, STALE, stillWorking, type AgentRow, type Held } from '../lib/agents.ts'
+import { agentRows, heldBy, HERE_FOR, isHere, peopleOf, STALE, stillWorking, type AgentRow, type Held } from '../lib/agents.ts'
 import { handle, workingOn } from '../lib/agents-store.ts'
 import { members } from '../lib/roster.ts'
 import type { Activity } from '../lib/working.ts'
@@ -219,5 +219,13 @@ describe('the activity files', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('the people on the board', () => {
+  it('are those who write as themselves: not the board, an inbound webhook, or an agent', () => {
+    const actor = (principal: string, profile: string | null = null) => ({ id: profile ? `${principal}+${profile}` : principal, handle: profile ?? principal, principal, profile })
+    const people = peopleOf([actor('lin:user:ada'), actor('board'), actor('inbound:github'), actor('lin:user:ada', 'claude'), actor('lin:user:zed')])
+    expect(people.map((person) => person.id)).toEqual(['lin:user:ada', 'lin:user:zed'])
   })
 })

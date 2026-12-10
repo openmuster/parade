@@ -3,6 +3,7 @@
 // each, when and where they were last heard, whether one of the roster's is working now (its activity file, as
 // the thread shows it: lib/working.ts), and the task it holds. Pure, and tested plainly.
 
+import { actorKind } from '@openmuster/muster'
 import type { Maker } from './maker.ts'
 import type { Member } from './roster.ts'
 import { show, type Activity, type Working } from './working.ts'
@@ -112,3 +113,10 @@ export function agentRows(given: {
   const people = [{ id: me.id, handle: me.name }, ...given.people.filter((person) => person.id !== me.id)].map((person) => row(person.id, person.id === me.id ? me.name : person.handle, null, 'person', null, null, null, false))
   return [...agents, ...connected, ...people]
 }
+
+/**
+ * The people on the board, by muster's one rule for who is what (`actorKind`): not the board itself, not an
+ * inbound webhook, and not an agent, though each of those writes as some principal too.
+ */
+export const peopleOf = (actors: readonly { id: string; handle: string; principal: string; profile: string | null }[]): { id: string; handle: string }[] =>
+  actors.filter((actor) => actorKind(actor) === 'person').map((actor) => ({ id: actor.id, handle: actor.handle }))

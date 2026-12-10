@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Board } from '@openmuster/muster'
 import { activityDir } from './activity.ts'
-import { agentRows, STALE, stillWorking, type AgentRow } from './agents.ts'
+import { agentRows, peopleOf, STALE, stillWorking, type AgentRow } from './agents.ts'
 import { involvement } from './follow-store.ts'
 import { refused } from './guard.ts'
 import { readState } from './reads-store.ts'
@@ -68,7 +68,7 @@ export async function agentList(team: Board, env: Env = process.env): Promise<{ 
   const dir = activityDir(env)
   const rows = agentRows({
     members: members(principal, actors),
-    people: actors.filter((actor) => actor.profile === null).map((actor) => ({ id: actor.id, handle: actor.handle })),
+    people: peopleOf(actors),
     heard: (id) => index?.heard.get(id)?.at(-1) ?? null,
     working: (profile) => workingOn(dir, profile),
     seen: (id) => {
