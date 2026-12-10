@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { board } from '@openmuster/muster'
-import { commandFor, isTyping, pressOf, SHORTCUTS, step, stillOpen, strokeLabel, withNews, type Press, type Where } from '../lib/keys.ts'
+import { commandFor, isTyping, pressOf, SHORTCUTS, step, stillOpen, strokeLabel, withNews, WRITING, type Press, type Where } from '../lib/keys.ts'
 import { channelMarks, type Reads } from '../lib/reads.ts'
 import { handle } from '../lib/reads-store.ts'
 
@@ -48,13 +48,18 @@ describe('a key press', () => {
     expect(commandFor(press('Escape'), mac)).toBe('mark-read')
     expect(commandFor(press('Escape', { meta: true }), mac)).toBeNull()
   })
+  it('closes the thread with Escape from its composer, where the focus goes when it opens, and only there', () => {
+    expect(commandFor(press('Escape'), { ...typing(mac), inThread: true })).toBe('close-thread')
+    expect(commandFor(press('Escape'), typing(mac))).toBeNull()
+    expect(commandFor(press('Escape', { shift: true }), { ...typing(mac), inThread: true })).toBeNull()
+  })
   it('steps through the channels with something new with ⌥⇧↑ and ⌥⇧↓', () => {
     expect(commandFor(press('ArrowUp', { alt: true, shift: true }), mac)).toBe('unread-back')
     expect(commandFor(press('ArrowDown', { alt: true, shift: true }), pc)).toBe('unread-next')
     expect(commandFor(press('ArrowDown', { alt: true, shift: true }), typing(mac))).toBeNull()
   })
   it('does nothing else while typing, and nothing at all over a dialog or a menu', () => {
-    for (const key of [press('ArrowUp', { alt: true }), press('.', { meta: true }), press('[', { meta: true }), press('F6'), press('Escape')]) {
+    for (const key of [press('ArrowUp', { alt: true }), press('.', { meta: true }), press('[', { meta: true }), press('F6')]) {
       expect(commandFor(key, { ...typing(mac), inThread: true })).toBeNull()
     }
     for (const key of [press('k', { meta: true }), press('/', { meta: true }), press('/'), press('Escape')]) {
@@ -145,6 +150,15 @@ describe('the sheet', () => {
         expect(row.strokes.map((stroke) => commandFor(pressOf(stroke, where.mac), { ...where, ...row.where })), row.what).toEqual(row.commands)
       }
     }
+  })
+  it('lists the composer\'s own keys apart, none of them a page command while you write, in a thread or not', () => {
+    for (const where of [mac, pc]) {
+      for (const inThread of [false, true]) {
+        for (const row of WRITING.rows) expect(row.strokes.map((stroke) => commandFor(pressOf(stroke, where.mac), { ...where, typing: true, inThread })), row.what).toEqual(row.strokes.map(() => null))
+      }
+    }
+    expect(strokeLabel(WRITING.rows[2]!.strokes[0]!, true)).toBe('⌘↵')
+    expect(strokeLabel(WRITING.rows[2]!.strokes[0]!, false)).toBe('Ctrl+↵')
   })
   it('names keys the way each computer does', () => {
     expect(strokeLabel({ key: 'k', label: 'K', mod: true }, true)).toBe('⌘K')

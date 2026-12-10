@@ -2,17 +2,33 @@ import type { Attachment } from '@openmuster/muster'
 import type { Snapshot } from './snapshot.ts'
 
 /**
- * A write the page has sent and the board hasn't answered yet, or refused. `key` is also the send's
+ * A write the page has sent and the board hasn't answered yet, or refused. `answer`: it answers the thread's task
+ * and unblocks it (no files: muster's answer carries none), `asked` the question it answers (its block's place in
+ * the log). `reason`: the board's word for a refusal (`not_asking`: no longer the question it was written for). `key` is also the send's
  * idempotency key on the board, and `body` the text exactly as sent: a retry sends the same request under
  * the same key, so it lands once even when the first try did land and only its answer was lost.
  */
-export type Pending = { key: string; thread: number | null; channel: string; text: string; body: string; attachments: Attachment[]; error?: string }
+export type Pending = { key: string; thread: number | null; channel: string; text: string; body: string; attachments: Attachment[]; error?: string; reason?: string; answer?: boolean; asked?: number }
 
 /** What the page asks the board for a pending send, the first time and every time again: the same request under the same key. */
 export const sendRequest = (entry: Pending) =>
-  entry.thread
+  entry.answer && entry.thread
+    ? { do: 'answer' as const, id: entry.thread, text: entry.body, ...(entry.asked === undefined ? {} : { asked: entry.asked }), idempotencyKey: entry.key }
+    : entry.thread
     ? { do: 'reply' as const, to: entry.thread, text: entry.body, attachments: entry.attachments, idempotencyKey: entry.key }
     : { do: 'post' as const, channel: entry.channel, text: entry.body, attachments: entry.attachments, idempotencyKey: entry.key }
+
+/**
+ * A refused answer, sent instead as a plain reply: the same words, under a key of its own, since the board may
+ * have written the answer's key already. Nothing is unblocked by it.
+ */
+export const asReply = (entry: Pending, key: string): Pending => {
+  const { error: _, reason: __, answer: ___, asked: ____, ...reply } = entry
+  return { ...reply, key }
+}
+
+/** Whether an answer to a thread's task is on its way, or refused and not yet let go: the composer leaves answering until then. */
+export const answering = (pending: Pending[], thread: number): boolean => pending.some((entry) => entry.thread === thread && entry.answer)
 
 /** A new send's key: random, since a page reloaded or open twice must never reuse one. Works without a secure context, unlike `randomUUID`. */
 export const sendKey = (): string => `send-${Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
@@ -34,7 +50,7 @@ export type Action =
   | { type: 'live'; live: boolean }
   | { type: 'sending'; pending: Pending }
   | { type: 'sent'; key: string }
-  | { type: 'refused'; key: string; error: string }
+  | { type: 'refused'; key: string; error: string; reason?: string }
   | { type: 'retry'; key: string }
   | { type: 'dismiss'; key: string }
 
@@ -84,12 +100,12 @@ export function reduce(state: State, action: Action): State {
     case 'dismiss':
       return { ...state, pending: state.pending.filter((entry) => entry.key !== action.key) }
     case 'refused':
-      return { ...state, pending: state.pending.map((entry) => (entry.key === action.key ? { ...entry, error: action.error } : entry)) }
+      return { ...state, pending: state.pending.map((entry) => (entry.key === action.key ? { ...entry, error: action.error, ...(action.reason ? { reason: action.reason } : {}) } : entry)) }
     case 'retry':
       // Back to sending: the same entry, under the same key, without the reason it failed.
       return { ...state, pending: state.pending.map((entry) => {
         if (entry.key !== action.key) return entry
-        const { error: _, ...again } = entry
+        const { error: _, reason: __, ...again } = entry
         return again
       }) }
   }

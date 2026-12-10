@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, AtSign, Paperclip, X } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUp, AtSign, CornerDownLeft, Paperclip, X } from 'lucide-react'
 import type { Attachment } from '@openmuster/muster'
 import { Refused, store } from '@/lib/client'
 import { browserStore, keepDraft, readDraft } from '@/lib/drafts'
 import { FILE_MAX, FILES_PER_MESSAGE } from '@/lib/files'
 import type { Member } from '@/lib/roster'
+import { onMac } from '@/lib/keys'
 import { handle } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -19,7 +20,13 @@ export function mentionAt(text: string, caret: number): { from: number; word: st
   return match ? { from: caret - match[2]!.length - 1, word: match[2]!.toLowerCase() } : null
 }
 
-export function Composer(props: { placeholder: string; members: Member[]; draft: string; onSend: (text: string, attachments: Attachment[]) => void }) {
+/**
+ * Where you write. Enter sends, everywhere: a reply, never more. In a thread whose task asks you something
+ * (`answer`), ⌘Enter (Ctrl+Enter off a Mac), or Answer and unblock, replies and unblocks the task in one write,
+ * so text typed before the question came in is never sent as an answer by the key it was going to be sent with.
+ * An answer carries no files. `restore`: words handed back (a refused answer, let go), put after what is there.
+ */
+export function Composer(props: { placeholder: string; members: Member[]; draft: string; onSend: (text: string, attachments: Attachment[]) => void; answer?: { onAnswer: (text: string) => void }; restore?: { text: string; n: number } | null }) {
   const { members, draft } = props
   const person = members.find((member) => member.kind === 'person')!
   // The page remounts the composer for each channel and thread: what was typed there and left comes back.
@@ -55,6 +62,15 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
       place.current = null
     }
   }, [text])
+  const restored = useRef(props.restore?.n ?? 0)
+  useEffect(() => {
+    const back = props.restore
+    if (!back || back.n === restored.current) return
+    restored.current = back.n
+    setText((now) => (now.trim() ? `${now.trimEnd()}\n${back.text}` : back.text))
+    area.current?.focus()
+  }, [props.restore])
+  const mac = useMemo(() => (typeof navigator === 'undefined' ? true : onMac()), [])
   // Every change is kept as it is made, and sending empties it: a tab closed mid-sentence loses nothing.
   useEffect(() => keepDraft(browserStore(), draft, text), [draft, text])
   useEffect(() => {
@@ -99,10 +115,22 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
     setFiles([])
     setCaret(0)
   }
+  // An answer is words only: muster's answer carries no files.
+  const answerable = !!props.answer && files.length === 0 && storing === 0
+  const answer = () => {
+    const body = text.trim()
+    if (!body || !answerable) return
+    props.answer!.onAnswer(body)
+    setText('')
+    setCaret(0)
+  }
 
   return (
     <div
-      className={cn('composer relative mx-2.5 mb-2.5 flex-none rounded-[20px] border bg-raise px-3 pt-2.5 pb-1.5 transition-colors duration-100 focus-within:border-line-strong', over && 'border-primary focus-within:border-primary')}
+      className={cn('composer relative mx-2.5 mb-2.5 flex-none rounded-[20px] border bg-raise px-3 pt-2.5 pb-1.5 transition-colors duration-100 focus-within:border-line-strong', props.answer && 'border-warn/40 focus-within:border-warn/70', over && 'border-primary focus-within:border-primary')}
+      data-answering={props.answer ? '' : undefined}
+      // Files attached, or on their way: the thread around it doesn't close on Escape (components/Keys.tsx).
+      data-holding={files.length > 0 || storing > 0 ? '' : undefined}
       onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setOver(true) } }}
       onDragLeave={() => setOver(false)}
       onDrop={(event) => { event.preventDefault(); setOver(false); void add([...event.dataTransfer.files]) }}
@@ -170,7 +198,9 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           }
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()
-            send()
+            if (event.metaKey || event.ctrlKey) {
+              if (props.answer) answer()
+            } else send()
           }
         }}
       />
@@ -194,7 +224,23 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           }}
         ><AtSign /></Button>
         <span className="min-w-0 flex-1 truncate pl-1 text-xs text-warn" role="status">{problem || (storing > 0 ? 'storing…' : '')}</span>
-        <Button size="icon" className="rounded-full active:scale-[0.92] disabled:opacity-30" aria-label="Send" disabled={(!text.trim() && files.length === 0) || storing > 0} onClick={send}><ArrowUp strokeWidth={2.5} /></Button>
+        {props.answer ? (
+          <>
+            <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground disabled:opacity-30" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={(!text.trim() && files.length === 0) || storing > 0} onClick={send}><ArrowUp strokeWidth={2.5} /></Button>
+            <Button
+              size="sm"
+              className="answer rounded-full active:scale-[0.96] disabled:opacity-30"
+              title={files.length > 0 ? 'An answer carries no files: reply with them first, then answer' : 'Reply and unblock the task, in one write'}
+              aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'}
+              disabled={!text.trim() || !answerable}
+              onClick={answer}
+            >
+              Answer and unblock <kbd className="font-sans text-xs opacity-80" aria-hidden>{mac ? '⌘' : 'Ctrl+'}<CornerDownLeft className="inline size-3" /></kbd>
+            </Button>
+          </>
+        ) : (
+          <Button size="icon" className="rounded-full active:scale-[0.92] disabled:opacity-30" aria-label="Send" disabled={(!text.trim() && files.length === 0) || storing > 0} onClick={send}><ArrowUp strokeWidth={2.5} /></Button>
+        )}
       </div>
     </div>
   )

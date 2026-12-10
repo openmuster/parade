@@ -8,7 +8,7 @@ export type Press = { key: string; meta: boolean; ctrl: boolean; alt: boolean; s
 /**
  * Where it happened. `typing`: in a text box, where a key is the writer's. `covered`: a dialog or a menu is
  * open, and has the keys. `mac`: ⌘ is the command key; elsewhere Ctrl is, and ⌘ (the Windows key) is nobody's.
- * `inThread`: a thread is open and the focus is in it.
+ * `inThread`: a thread is open in the drawer and the focus is in it, its composer included.
  */
 export type Where = { mac: boolean; typing: boolean; covered: boolean; inThread: boolean }
 
@@ -41,6 +41,9 @@ export function commandFor(press: Press, where: Where): Command | null {
   if (mod && !press.shift && press.key.toLowerCase() === 'k') return 'palette'
   // `/` with or without Shift: some layouts need it to type one, and with it a US one types `?`.
   if (mod && (press.key === '/' || press.key === '?')) return 'sheet'
+  // Escape closes the drawer from anywhere in it, its composer too: the focus goes there when it opens. A box
+  // that takes Escape itself (the `@` list, an edit) has handled it before this is asked.
+  if (press.key === 'Escape' && bare(press) && !press.shift && where.inThread) return 'close-thread'
   if (where.typing) return null
   if (press.key === '/' && bare(press)) return 'palette'
   if (mod && !press.shift) {
@@ -53,7 +56,7 @@ export function commandFor(press: Press, where: Where): Command | null {
     return press.key === 'ArrowUp' ? 'channel-back' : 'channel-next'
   }
   if (press.key === 'F6' && bare(press)) return press.shift ? 'area-back' : 'area-next'
-  if (press.key === 'Escape' && bare(press) && !press.shift) return where.inThread ? 'close-thread' : 'mark-read'
+  if (press.key === 'Escape' && bare(press) && !press.shift) return 'mark-read'
   return null
 }
 
@@ -85,14 +88,14 @@ export const SHORTCUTS: { title: string; rows: Shortcut[] }[] = [
       { what: 'Previous or next channel', strokes: [up, down], commands: ['channel-back', 'channel-next'] },
       { what: 'Previous or next channel with something new', strokes: [{ ...up, shift: true }, { ...down, shift: true }], commands: ['unread-back', 'unread-next'] },
       { what: 'Back or forward', strokes: [{ key: '[', label: '[', mod: true }, { key: ']', label: ']', mod: true }], commands: ['back', 'forward'] },
-      { what: 'Move between the channels, the list and the pane', strokes: [{ key: 'F6', label: 'F6' }, { key: 'F6', label: 'F6', shift: true }], commands: ['area-next', 'area-back'] },
+      { what: 'Move between the channels, the list, the thread and the pane', strokes: [{ key: 'F6', label: 'F6' }, { key: 'F6', label: 'F6', shift: true }], commands: ['area-next', 'area-back'] },
     ],
   },
   {
     title: 'Threads',
     rows: [
       { what: 'Close the thread, or the pane on a phone', strokes: [{ key: '.', label: '.', mod: true }], commands: ['close'] },
-      { what: 'Close the thread you are in', strokes: [{ key: 'Escape', label: 'Esc' }], commands: ['close-thread'], where: { inThread: true } },
+      { what: 'Close the thread you are in, from its composer too', strokes: [{ key: 'Escape', label: 'Esc' }], commands: ['close-thread'], where: { inThread: true } },
       { what: 'Mark this channel read, outside a thread', strokes: [{ key: 'Escape', label: 'Esc' }], commands: ['mark-read'] },
     ],
   },
@@ -101,6 +104,19 @@ export const SHORTCUTS: { title: string; rows: Shortcut[] }[] = [
     rows: [{ what: 'Keyboard shortcuts', strokes: [{ key: '/', label: '/', mod: true }], commands: ['sheet'] }],
   },
 ]
+
+/**
+ * The composer's own keys, for the sheet: the composer reads them itself, so they map to no page command.
+ * Enter only ever replies; answering a question takes the command key with it, or the button.
+ */
+export const WRITING: { title: string; rows: Pick<Shortcut, 'what' | 'strokes'>[] } = {
+  title: 'Writing',
+  rows: [
+    { what: 'Send, as a reply', strokes: [{ key: 'Enter', label: '↵' }] },
+    { what: 'A new line', strokes: [{ key: 'Enter', label: '↵', shift: true }] },
+    { what: 'Answer the question and unblock the task', strokes: [{ key: 'Enter', label: '↵', mod: true }] },
+  ],
+}
 
 /** A stroke as a press, on a Mac or not. */
 export const pressOf = (stroke: Stroke, mac: boolean): Press => ({ key: stroke.key, meta: !!stroke.mod && mac, ctrl: !!stroke.mod && !mac, alt: !!stroke.alt, shift: !!stroke.shift })

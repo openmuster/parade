@@ -11,6 +11,26 @@ Backlog; a task held for any other reason (a question for you, `failing`, `edite
 In progress. A called-off task leaves the board. The order in a column is the board's, the latest active
 first, and nothing about a card's place is stored anywhere.
 
+A card shows the task's first line as its title, and the lines after it, muted, under it; the thread shows
+the same, the title over the body's lines as written.
+
+## A question for you
+
+An agent with a question does what muster's convention says: it blocks its task with kind `needs_input` and
+asks in the thread. Parade reads who put the block on from the board's log, and when it was an agent (yours,
+or another person's, shown "via" whose it is), the task is a question for you, and says so wherever it shows: the card is outlined in amber and says
+**Needs your answer**, with the question under it; the thread opens with who is waiting and what they asked;
+and Activity lists it under **Needs your answer**, with an amber count in the rail, until it is answered,
+read or not. A task a person held with `needs_input`, you (a drag to Blocked) or anyone else, asks you
+nothing, and says **on hold**.
+
+In that thread, Enter still sends a plain reply, as everywhere, so nothing typed before the question came in
+becomes an answer. **Answer and unblock**, or ⌘Enter (Ctrl+Enter off a Mac), replies and unblocks the task in
+one write (muster's `answer`, as `mu tasks answer <id> <text>` does). An answer carries no files: reply with
+them first, then answer. An answer is to the question that was asked when you wrote it: if the task was
+unblocked meanwhile, or asks something new since, it is refused, and the unsent answer offers **Send as a
+reply**, or **Back to the composer**, which puts your words back where you wrote them.
+
 ## Moving a card
 
 A card goes only where the board lets you, writing as you, take it:
@@ -26,10 +46,10 @@ Backlog and Blocked don't trade places directly: a hold's kind can't be changed,
 the other on would leave the task ready in between, for any worker to claim. Go through Ready.
 
 Nothing moves into In progress: no one is put to work by a drag. A task someone holds stays where it is,
-since only its claim settles it, and so does one you don't own. Opening a card opens its thread, where the
-same moves are under the task's state, along with **Call off**, which can't be undone. **New task** makes
-one, ready or parked; naming an agent in it brings the agent in at once, as in any thread, even when it is
-parked.
+since only its claim settles it, and so does one you don't own. Opening a card opens its thread beside the
+board, where the same moves are under the task's state, along with **Call off**, which can't be undone.
+**New task** makes one, ready or parked; naming an agent in it brings the agent in at once, as in any
+thread, even when it is parked.
 
 ## With the keyboard, and by touch
 

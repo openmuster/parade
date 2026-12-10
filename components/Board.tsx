@@ -6,6 +6,7 @@ import type { TaskListing } from '@openmuster/muster'
 import type { TransferLists } from '@ui-sdk/core'
 import { canMove, type Column, COLUMN_NAMES, columnOf, COLUMNS, isColumn } from '@/lib/columns'
 import type { Member } from '@/lib/roster'
+import { briefOf, titleOf } from '@/lib/brief'
 import { plain, settled } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -16,8 +17,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { ago, whoIsId } from './bits'
 import { TaskBoardCard, TaskBoardColumn, TaskBoardRoot } from './board/parts'
 import { withWhom } from './Message'
+import { NeedsAnswer } from './Question'
 
-/** A brief as a card shows it: plain text, mentions by name. A card is one control, so nothing in it is a link. */
 /** Why a held task is held, in words: muster's kinds are words joined by underscores. */
 const holdWords = (kind: string): string => kind.replaceAll('_', ' ')
 
@@ -38,6 +39,8 @@ export function Board(props: {
   members: Member[]
   /** A move sent and not yet read back: shown where it is going. */
   moving: Moved | null
+  /** The tasks asking you something: lib/questions.ts. */
+  questions: number[]
   onMove: (move: Moved) => void
   onOpen: (id: number) => void
   onCreate: (text: string, backlog: boolean) => Promise<boolean>
@@ -80,7 +83,7 @@ export function Board(props: {
         order={[...COLUMNS]}
         accepts={accepts}
         disabled={locked}
-        label={(key) => { const task = byKey.get(key); return task ? `#${task.id} ${plain(settled(task.text, task.mentions), (id) => whoIsId(id, members).name).split('\n')[0]}` : undefined }}
+        label={(key) => { const task = byKey.get(key); return task ? `#${task.id} ${titleOf(plain(settled(task.text, task.mentions), (id) => whoIsId(id, members).name))}` : undefined }}
         listLabel={(list) => (isColumn(list) ? COLUMN_NAMES[list] : list)}
         onListsChange={(_, details) => {
           const task = byKey.get(details.key)
@@ -95,7 +98,7 @@ export function Board(props: {
       >
         {(state: { lists: TransferLists; moving: string | null }) =>
           COLUMNS.map((column) => (
-            <ColumnView key={column} column={column} keys={state.lists[column] ?? []} byKey={byKey} members={members} moving={state.moving} accepts={accepts} onAdd={CAN_ADD[column] ? () => setAdding(CAN_ADD[column]!) : undefined} />
+            <ColumnView key={column} column={column} keys={state.lists[column] ?? []} byKey={byKey} members={members} questions={props.questions} moving={state.moving} accepts={accepts} onAdd={CAN_ADD[column] ? () => setAdding(CAN_ADD[column]!) : undefined} />
           ))
         }
       </TaskBoardRoot>
@@ -104,7 +107,7 @@ export function Board(props: {
   )
 }
 
-function ColumnView(props: { column: Column; keys: string[]; byKey: Map<string, TaskListing>; members: Member[]; moving: string | null; accepts: (key: string, list: string) => boolean; onAdd?: () => void }) {
+function ColumnView(props: { column: Column; keys: string[]; byKey: Map<string, TaskListing>; members: Member[]; questions: number[]; moving: string | null; accepts: (key: string, list: string) => boolean; onAdd?: () => void }) {
   const id = useId()
   const { column, moving } = props
   const takes = moving !== null && props.accepts(moving, column)
@@ -123,21 +126,22 @@ function ColumnView(props: { column: Column; keys: string[]; byKey: Map<string, 
       >
         {props.keys.map((key) => {
           const task = props.byKey.get(key)
-          return task ? <Card key={key} task={task} members={props.members} /> : null
+          return task ? <Card key={key} task={task} members={props.members} asks={props.questions.includes(task.id)} /> : null
         })}
       </TaskBoardColumn>
     </section>
   )
 }
 
-function Card({ task, members }: { task: TaskListing; members: Member[] }) {
-  const brief = plain(settled(task.text, task.mentions), (id) => whoIsId(id, members).name).replace(/\n\s*\n+/g, '\n')
+function Card({ task, members, asks }: { task: TaskListing; members: Member[]; asks: boolean }) {
+  const brief = briefOf(plain(settled(task.text, task.mentions), (id) => whoIsId(id, members).name))
   const with_ = withWhom(task, members)
   const outcome = task.state === 'completed' ? task.result : task.state === 'failed' ? task.reason : task.state === 'blocked' ? task.hold?.reason : null
   return (
     <TaskBoardCard
       value={String(task.id)}
-      className="task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-lg border bg-raise p-2.5 text-left outline-none transition-[border-color,background-color] duration-100 hover:border-line-strong focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 data-locked:cursor-pointer"
+      className={cn('task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-lg border bg-raise p-2.5 text-left outline-none transition-[border-color,background-color] duration-100 hover:border-line-strong focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 data-locked:cursor-pointer', asks && 'border-warn/50 hover:border-warn/80')}
+      data-question={asks ? '' : undefined}
     >
       <div className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
         <span>#{task.id}</span>
@@ -145,14 +149,15 @@ function Card({ task, members }: { task: TaskListing; members: Member[] }) {
         <span className="flex-1" />
         <time dateTime={task.at} title={new Date(task.at).toLocaleString()}>{ago(task.at)}</time>
       </div>
-      <p className="line-clamp-3 text-sm break-words whitespace-pre-line">{brief}</p>
+      {brief.title && <p className="task-title line-clamp-2 text-sm font-medium break-words">{brief.title}</p>}
+      {brief.body.length > 0 && <p className="task-body line-clamp-3 text-xs break-words whitespace-pre-line text-muted-foreground">{brief.body.filter((line) => line !== '').join('\n')}</p>}
       {(with_ || task.hold || task.needs.length > 0 || task.rounds > 0 || outcome) && (
         <div className="flex flex-wrap items-center gap-1">
           {with_ && <Badge variant="chip"><Hand /> <span>{with_}</span></Badge>}
-          {task.hold && task.hold.kind !== 'backlog' && <Badge variant="chip" data-state="blocked"><span>{holdWords(task.hold.kind)}</span></Badge>}
+          {asks ? <NeedsAnswer /> : task.hold && task.hold.kind !== 'backlog' && <Badge variant="chip" data-state="blocked"><span>{task.hold.kind === 'needs_input' ? 'on hold' : holdWords(task.hold.kind)}</span></Badge>}
           {task.state === 'waiting' && task.needs.length > 0 && <Badge variant="chip"><Link2 /> <span>waits on {task.needs.map((need) => `#${need}`).join(' ')}</span></Badge>}
           {task.rounds > 0 && <Badge variant="chip"><RotateCcw /> <span>round {task.rounds + 1}</span></Badge>}
-          {outcome && <span className="w-full truncate text-xs text-muted-foreground" title={outcome}><ArrowRight className="mr-1 inline size-3" />{outcome}</span>}
+          {outcome && <span className={cn('w-full truncate text-xs', asks ? 'text-foreground' : 'text-muted-foreground')} title={outcome}><ArrowRight className="mr-1 inline size-3" />{outcome}</span>}
         </div>
       )}
     </TaskBoardCard>

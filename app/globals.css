@@ -41,7 +41,7 @@
   --person: #f4f4f5;
   --link: #8ab4ff;
 
-  --rail: 60px;
+  --rail: 232px;
   --tap: 40px;
   --avatar: 30px;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
@@ -52,12 +52,12 @@
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-heading: var(--font-sans);
 
-  /* parade's scale, smaller than Tailwind's: 15px reads as body text here. A phone input stays at 16px. */
+  /* parade's scale, smaller than Tailwind's: 14px reads as body text here. A phone input stays at 16px. */
   --text-xs: 12px;
   --text-xs--line-height: 1.4;
   --text-sm: 13px;
   --text-sm--line-height: 1.45;
-  --text-base: 15px;
+  --text-base: 14px;
   --text-base--line-height: 1.5;
   --text-field: 16px;
 
@@ -141,6 +141,15 @@
   [data-slot='task-board-card'][data-drag-preview] { box-shadow: 0 16px 40px rgb(0 0 0 / 0.6); border-color: var(--line-strong); rotate: 1.5deg; }
   /* Picked up with the keyboard: Space lifts it, and it shows lifted until it drops. */
   [data-slot='task-board-card'][aria-selected='true']:not([data-dragging]) { outline: 2px solid var(--primary); outline-offset: -2px; }
+}
+
+/* A narrow desktop or a tablet: the channels' names still fit, in a narrower rail. */
+@media (width < 72rem) {
+  :root { --rail: 196px; }
+}
+/* Narrower still, above a phone: the thread and the pane each keep their minimum, and long names end in "…". */
+@media (width < 56rem) {
+  :root { --rail: 136px; }
 }
 
 /* A phone: one pane at a time, and the rail lies along the top. Which pane is the page's `data-tab`. The

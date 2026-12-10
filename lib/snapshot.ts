@@ -1,4 +1,5 @@
 import type { Board, Message, Task, TaskListing, ThreadSummary } from '@openmuster/muster'
+import { asking, type Asking } from './questions.ts'
 import { members, type Member } from './roster.ts'
 import { pagesOf, THREAD_PAGE } from './store.ts'
 
@@ -33,6 +34,8 @@ export type Snapshot = {
   work: { port: number } | null
   /** The channel's tasks, the latest active last, when the board is asked for. `more`: some were left out. */
   tasks: { list: TaskListing[]; more: boolean } | null
+  /** Of the tasks on screen (the open one, the board's, the channel's threads'), those asking you something: lib/questions.ts. */
+  questions: Asking[]
 }
 
 /**
@@ -63,7 +66,8 @@ export async function snapshot(team: Board, view: View = {}, env: Record<string,
     tasks = { list: listed.tasks.map((task) => (task.text.length > BRIEF ? { ...task, text: `${task.text.slice(0, BRIEF - 1)}…` } : task)), more: listed.more }
   } else if (view.board) tasks = { list: [], more: false }
   const port = Number(env.PARADE_WORK_PORT)
-  return { cursor, me: all[0]!, members: all, channels: channels.map(({ path, threads: count }) => ({ path, threads: count })), channel, threads, pages, older, before, open, work: Number.isInteger(port) && port > 0 ? { port } : null, tasks }
+  const questions = await asking(team, [open?.task, ...(tasks?.list ?? []), ...threads.map((thread) => thread.task)])
+  return { cursor, me: all[0]!, members: all, channels: channels.map(({ path, threads: count }) => ({ path, threads: count })), channel, threads, pages, older, before, open, work: Number.isInteger(port) && port > 0 ? { port } : null, tasks, questions }
 }
 
 /**

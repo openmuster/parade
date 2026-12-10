@@ -47,7 +47,7 @@ type Sides = { thread: number; room: number }
  * left of the pane, whatever the columns are. Nothing animates the columns: a drag moves them as the
  * pointer does.
  */
-export function Resizer({ onChange }: { onChange: SetSplit }) {
+export function Resizer({ onChange, label }: { onChange: SetSplit; label: string }) {
   const self = useRef<HTMLDivElement>(null)
   const [sides, setSides] = useState<Sides>({ thread: 0, room: 0 })
   const drag = useRef<{ x: number; from: number; room: number; at: number } | null>(null)
@@ -89,10 +89,11 @@ export function Resizer({ onChange }: { onChange: SetSplit }) {
         ref={self}
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize the thread and the preview"
+        aria-label={label}
         aria-valuenow={sides.thread}
-        aria-valuemin={SIDE_MIN}
-        aria-valuemax={Math.max(SIDE_MIN, sides.room - SIDE_MIN)}
+        // Beside the thread the channel may be held narrower than a side's minimum: the range still holds where it is.
+        aria-valuemin={Math.min(SIDE_MIN, sides.thread)}
+        aria-valuemax={Math.max(SIDE_MIN, sides.thread, sides.room - SIDE_MIN)}
         tabIndex={0}
         title="Drag to resize. Double-click to reset."
         data-dragging={dragging ? '' : undefined}

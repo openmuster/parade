@@ -1,15 +1,18 @@
 'use client'
 
-import { AtSign, MessageSquareReply } from 'lucide-react'
+import { AtSign, MessageCircleQuestionMark, MessageSquareReply } from 'lucide-react'
 import type { ActivityItem } from '@/lib/follow'
+import type { Question } from '@/lib/questions'
 import type { Member } from '@/lib/roster'
+import { titleOf } from '@/lib/brief'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { ago, Face, whoIsId } from './bits'
 import { ListState, useBoardRead } from './Threads'
 
-export type ForMe = { cursor: number; items: ActivityItem[]; unread: number }
+export type ForMe = { cursor: number; items: ActivityItem[]; unread: number; questions: Question[] }
 
 /**
  * What is for you on the whole board, for the list and the rail's count: read again each time the page reads
@@ -19,7 +22,10 @@ export const useForMe = (cursor: number | null, again: unknown) => useBoardRead<
 
 const many = (count: number): string => (count > 99 ? '99+' : String(count))
 
-/** Mentions of you, and the answers in threads you follow, the newest first. Opening one opens its thread. */
+/**
+ * What agents are waiting on you to answer, anywhere on the board, first; then mentions of you, and the answers in
+ * threads you follow, the newest first. Opening one opens its thread, where what you write answers the question.
+ */
 export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof useForMe>; members: Member[]; onOpen: (channel: string, thread: number) => void }) {
   const { value, problem } = forMe
   const nameOf = (id: string) => whoIsId(id, members).name
@@ -28,7 +34,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2">
         {!value ? (
           <ListState problem={problem} />
-        ) : value.items.length === 0 ? (
+        ) : value.items.length === 0 && (value.questions ?? []).length === 0 ? (
           <Empty>
             <EmptyHeader>
               <EmptyTitle className="text-base font-semibold">Nothing for you yet</EmptyTitle>
@@ -36,6 +42,37 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
             </EmptyHeader>
           </Empty>
         ) : (
+          <>
+          {(value.questions ?? []).length > 0 && (
+            <section className="mb-3" aria-label="Needs your answer">
+              <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-wide text-warn uppercase">
+                Needs your answer <span className="font-normal">{value.questions.length}</span>
+              </h2>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {value.questions.map((question) => {
+                  const who = whoIsId(question.by, members)
+                  return (
+                    <li key={question.id}>
+                      <button
+                        type="button"
+                        className="question-item grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg border border-warn/30 bg-warn/[0.05] p-2.5 text-left hover:border-warn/60 focus-visible:border-warn/60 focus-visible:outline-none"
+                        onClick={() => onOpen(question.channel, question.id)}
+                      >
+                        <span className="row-span-3"><Face person={who} /></span>
+                        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                          <MessageCircleQuestionMark className="size-3.5 flex-none text-warn" aria-hidden />
+                          <span className="min-w-0 flex-1 truncate"><b className="font-semibold text-foreground">{who.name}</b>{who.via ? ` via ${who.via}` : ''} asks in <span className="font-mono">#{question.channel}</span> · #{question.id} {question.title}</span>
+                          <time className="flex-none" dateTime={question.at}>{ago(question.at)}</time>
+                        </span>
+                        {/* The board's words, drawn as text. */}
+                        <span className="line-clamp-2 text-base text-foreground">{question.question ?? 'Waiting for your answer'}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          )}
           <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label="What is for you">
             {value.items.map((item) => {
               const who = whoIsId(item.by, members)
@@ -54,7 +91,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                       <Icon className="size-3.5 flex-none" aria-hidden />
                       <span className="truncate">
                         {item.kind === 'mention' ? 'Mention' : 'Reply'} in <span className="font-mono">#{item.channel}</span>
-                        {item.root !== null && <> · {plain(item.root, nameOf)}</>}
+                        {item.root !== null && <> · {titleOf(plain(item.root, nameOf))}</>}
                       </span>
                       <time className="ml-auto flex-none" dateTime={item.at}>{ago(item.at)}</time>
                       {item.unread && (
@@ -63,7 +100,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                         </span>
                       )}
                     </span>
-                    <span className="text-sm"><b className={cn('font-semibold', !item.unread && 'font-medium')}>{who.name}</b></span>
+                    <span className="flex items-center gap-1.5 text-sm"><b className={cn('font-semibold', !item.unread && 'font-medium')}>{who.name}</b>{who.kind === 'agent' && <Badge variant="agent">Agent</Badge>}</span>
                     {/* The board's words, drawn as text: nothing a message says is markup. */}
                     <span className={cn('line-clamp-2 text-base', item.unread ? 'text-foreground' : 'text-muted-foreground')}>{plain(item.text, nameOf)}</span>
                   </button>
@@ -71,6 +108,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
               )
             })}
           </ul>
+          </>
         )}
       </div>
     </>

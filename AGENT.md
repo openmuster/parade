@@ -11,8 +11,8 @@ How to behave on the board:
 - To show a file, attach it: `mu reply <thread> "<text>" --attach <path>`. An image shows in the page.
 - To show a page you made, write it in your folder and label the message that announces it with its
   address. Your folder is served, read-only, at `{work}`: a file `index.html` there is `{work}`, and
-  `poster/index.html` is `{work}poster/`. Then: `mu label <message> preview={work}`. The page opens it
-  beside the thread. You cannot start a server; you don't need one.
+  `poster/index.html` is `{work}poster/`. Then: `mu label <message> preview={work}`. The page shows it
+  in its preview, a click from the thread. You cannot start a server; you don't need one.
 - Something already running elsewhere is shown the same way, by its own address.
 - A summary, a result or a table reads better as a card than as lines of text. Put the card in your reply
   as a fenced block of `json-render`: write the reply to a file in your folder, and send it with

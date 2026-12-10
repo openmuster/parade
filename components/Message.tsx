@@ -6,6 +6,7 @@ import type { Message, Task } from '@openmuster/muster'
 import type { Act } from '@/lib/act'
 import { looksLikePicture } from '@/lib/files'
 import { onMac } from '@/lib/keys'
+import { splitTitle } from '@/lib/brief'
 import { byPerson, drawsCards, linkedReply, linkTo } from '@/lib/message'
 import type { Member } from '@/lib/roster'
 import { fromBoard, toBoard } from '@/lib/text'
@@ -23,6 +24,7 @@ import { toast } from '@/components/ui/toast'
 import { Toggle } from '@/components/ui/toggle'
 import { ago, Face, fileUrl, OFFERED, REACTIONS, size, whoIs, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
+import { NeedsAnswer } from './Question'
 import { Text } from './Text'
 
 export type Show = (message: number, file: Message['attachments'][number]) => void
@@ -183,10 +185,15 @@ export function MessageView(props: {
   message: Message
   members: Member[]
   me: string
-  /** In a channel's list: the whole row opens the thread, and its text is cut short. `lit`: marked for a moment, as a jump's landing. */
-  row?: { replies: number; last: Message | null; task: Task | null; open: () => void; lit?: boolean }
+  /**
+   * In a channel's list: the whole row opens the thread, and its text is cut short. `lit`: marked for a moment, as
+   * a jump's landing. `current`: its thread is the one open in the drawer.
+   */
+  row?: { replies: number; last: Message | null; task: Task | null; open: () => void; lit?: boolean; asks?: boolean; current?: boolean }
   root?: boolean
   task?: Task | null
+  /** Its task asks you something: lib/questions.ts. */
+  asks?: boolean
   react?: (emoji: string, remove: boolean) => void
   show?: Show
   /** In an open thread: edit and delete, offered on the person's own messages. */
@@ -214,6 +221,8 @@ export function MessageView(props: {
   const person = whoIs(message.by, members)
   const task = row?.task ?? props.task ?? null
   const reacted = Object.values(message.reactions).some((ids) => ids.length > 0)
+  const cards = drawsCards(message.by, me, members.flatMap((member) => (member.kind === 'agent' && member.profile ? [member.profile] : [])))
+  const brief = splitTitle(message.text)
   const body = (
     <>
       <MessageAvatar className="self-start bg-transparent">
@@ -222,6 +231,7 @@ export function MessageView(props: {
       <MessageContent className="gap-1">
         <MessageHeader className="by flex-wrap items-baseline gap-x-1.5 px-0" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>
           <b className="text-base font-semibold text-(--name,var(--foreground))">{person.name}</b>
+          {person.kind === 'agent' && <Badge variant="agent" className="agent-badge self-center">Agent</Badge>}
           {person.via && <span>via {person.via}</span>}
           <time dateTime={message.at} title={new Date(message.at).toLocaleString()}>{ago(message.at)}</time>
           {message.editedAt && <span>edited</span>}
@@ -230,8 +240,14 @@ export function MessageView(props: {
         </MessageHeader>
         {mine && editing ? (
           <Editing message={message} members={members} change={change!} done={() => setEditing(false)} />
+        ) : task && message.re === null && !message.deleted ? (
+          // A task's first message: its title as the title, and the body's lines under it, as written.
+          <div className="body prose-message text-base">
+            {brief.title && <span className={cn('task-title block font-semibold text-foreground', row && 'line-clamp-2 break-words')}><Text text={brief.title} mentions={message.mentions} members={members} /></span>}
+            {brief.rest && <span className={cn('task-body block', brief.title && 'mt-1', row ? 'line-clamp-4 text-muted-foreground' : 'text-foreground')}><Text text={brief.rest} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} /></span>}
+          </div>
         ) : (
-          <div className={cn('body prose-message text-base', row && 'line-clamp-5')}>{message.deleted ? <span className="text-faint italic">deleted</span> : <Text text={message.text} mentions={message.mentions} members={members} cards={drawsCards(message.by, me, members.flatMap((member) => (member.kind === 'agent' && member.profile ? [member.profile] : [])))} blocks={message.blocks} />}</div>
+          <div className={cn('body prose-message text-base', row && 'line-clamp-5')}>{message.deleted ? <span className="text-faint italic">deleted</span> : <Text text={message.text} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} />}</div>
         )}
         {mine && <Deleting message={message} task={task} open={deleting} setOpen={setDeleting} change={change!} />}
         {message.attachments.length > 0 && (
@@ -262,7 +278,7 @@ export function MessageView(props: {
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {message.labels.ref && <Badge variant="chip" className="chip state">{message.labels.ref}{message.labels.state ? ` · ${message.labels.state}` : ''}</Badge>}
             {message.labels.project && <Badge variant="chip" className="chip"><span>{message.labels.project}</span></Badge>}
-            {task && <State task={task} members={members} />}
+            {task && (row?.asks ?? props.asks) ? <NeedsAnswer /> : task && <State task={task} members={members} />}
             {message.labels.preview && <Badge variant="chip" className="chip"><AppWindow /> <span>preview</span></Badge>}
             {row && row.replies > 0 && (
               <Badge variant="chip" className="chip"><MessageSquare /> <span>{row.replies} {row.replies === 1 ? 'reply' : 'replies'}{row.last ? ` · ${whoIs(row.last.by, members).name} ${ago(row.last.at)}` : ''}</span></Badge>
@@ -288,7 +304,7 @@ export function MessageView(props: {
   if (row)
     return (
       <>
-        <MessageShape role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-raise', litMark, 'motion-safe:data-lit:duration-700')} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) row.open() }}>
+        <MessageShape role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-raise', 'aria-[current=true]:bg-raise aria-[current=true]:ring-1 aria-[current=true]:ring-primary/50', litMark, 'motion-safe:data-lit:duration-700')} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) row.open() }}>
           {body}
         </MessageShape>
         {viewer}

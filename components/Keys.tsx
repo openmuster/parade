@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { commandFor, isTyping, onMac, SHORTCUTS, step, stillOpen, strokeLabel, withNews, type Command } from '@/lib/keys'
+import { commandFor, isTyping, onMac, SHORTCUTS, step, stillOpen, strokeLabel, withNews, WRITING, type Command } from '@/lib/keys'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 // By role, as ui-sdk's popups carry one; a native dialog, or anything modal, too.
@@ -14,10 +14,10 @@ const covered = (target: EventTarget | null): boolean => {
 }
 
 /**
- * The three places F6 moves between, in the page's order: the rail of channels, the list or thread, and the
- * pane beside it. Whichever are shown: on a phone only one is.
+ * The places F6 moves between, in the page's order: the rail of channels, the channel's list, and the thread's
+ * drawer or the pane beside it. Whichever are shown: on a phone only one is.
  */
-const AREAS = 'nav[aria-label="Channels and who is here"], section.stream, section.pane'
+const AREAS = 'nav[aria-label="Channels and who is here"], section.stream, aside.drawer, section.pane'
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex="0"]'
 const shown = (el: Element): boolean => el.getClientRects().length > 0
 
@@ -102,6 +102,8 @@ export function useKeys(actions: KeyActions) {
       case 'close':
         return thread ? closeThread() : closePane()
       case 'close-thread':
+        // Not while its composer holds files, attached or on their way: they would go with it.
+        if (document.querySelector('aside.drawer [data-holding]')) return
         return closeThread()
       case 'back':
         return history.back()
@@ -118,7 +120,7 @@ export function useKeys(actions: KeyActions) {
       if (event.defaultPrevented || event.isComposing) return
       const command = commandFor(
         { key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },
-        { mac, typing: isTyping(event.target), covered: covered(event.target), inThread: now.current.thread && !!document.activeElement?.closest('section.stream') },
+        { mac, typing: isTyping(event.target), covered: covered(event.target), inThread: now.current.thread && !!document.activeElement?.closest('aside.drawer') },
       )
       if (!command) return
       event.preventDefault()
@@ -138,9 +140,9 @@ export function KeySheet(props: { open: boolean; onOpenChange: (open: boolean) =
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogDescription>In a text box only {mac ? '⌘K and ⌘/' : 'Ctrl+K and Ctrl+/'} work: every other key there is yours.</DialogDescription>
+          <DialogDescription>In a text box only {mac ? '⌘K and ⌘/' : 'Ctrl+K and Ctrl+/'} work, and Escape in a thread: every other key there is yours.</DialogDescription>
         </DialogHeader>
-        {SHORTCUTS.map((group) => (
+        {[...SHORTCUTS, WRITING].map((group) => (
           <section key={group.title} className="grid gap-1.5">
             <h3 className="text-xs font-medium text-muted-foreground">{group.title}</h3>
             <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5">

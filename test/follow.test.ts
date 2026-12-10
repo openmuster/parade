@@ -229,7 +229,7 @@ describe('/api/for-me', () => {
 
   it('brings an agent\'s question to you wherever it was asked, and answers in your threads, unread until opened', async () => {
     await team.post({ channel: 'dev', text: 'start' })
-    expect(await get()).toEqual({ cursor: expect.any(Number), items: [], unread: 0 })
+    expect(await get()).toEqual({ cursor: expect.any(Number), items: [], unread: 0, questions: [] })
     const mine = await team.post({ channel: 'dev', text: 'my thread' })
     const elsewhere = await team.as('claude').post({ channel: 'deep/nested', text: 'working on it' })
     const asked = await team.as('claude').reply({ to: elsewhere.id, text: `which region, @[${me}]?` })

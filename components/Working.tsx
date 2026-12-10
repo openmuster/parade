@@ -3,10 +3,12 @@
 import { useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { Message, MessageAvatar, MessageContent, MessageHeader } from '@/components/ui/message'
+import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace'
 import { show, type Activity, type Working } from '@/lib/working'
 import type { Member } from '@/lib/roster'
+import { makerOfProfile } from '@/lib/maker'
 import { Face, tint } from './bits'
 
 // How long a wake may run (parade.config.ts). Activity that started longer ago than this was never
@@ -36,7 +38,7 @@ export function useWorking(thread: number | null): Working[] {
 /** One agent at work: the tools it has run, and what it is writing. Drawn as text, like everything an agent says. */
 export function WorkingCard({ working, members }: { working: Working; members: Member[] }) {
   const member = members.find((entry) => entry.kind === 'agent' && entry.profile === working.profile)
-  const person = { name: member?.name ?? working.profile, colour: member?.colour ?? tint(working.profile), kind: 'agent' as const }
+  const person = { id: member?.id, name: member?.name ?? working.profile, colour: member?.colour ?? tint(working.profile), kind: 'agent' as const, maker: member ? member.maker : makerOfProfile(working.profile) }
   const steps = working.steps.slice(-6)
   return (
     <Message className="msg working mt-2 gap-3 rounded-lg border border-dashed border-line-strong bg-raise p-2.5 animate-rise" role="status" aria-live="polite" aria-label={`${person.name} is working`}>
@@ -46,6 +48,7 @@ export function WorkingCard({ working, members }: { working: Working; members: M
       <MessageContent className="gap-1.5">
         <MessageHeader className="by flex-wrap items-baseline gap-x-1.5 px-0" style={{ '--name': person.colour } as React.CSSProperties}>
           <b className="text-base font-semibold text-(--name)">{person.name}</b>
+          <Badge variant="agent" className="self-center">Agent</Badge>
           <span>is working{working.resumed ? ', picking up where it left off' : ''}</span>
         </MessageHeader>
         <Trace className="gap-1.5">
