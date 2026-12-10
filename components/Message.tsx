@@ -250,7 +250,7 @@ export function MessageView(props: {
           <Editing message={message} members={members} change={change!} done={() => setEditing(false)} />
         ) : (
           <Bubble align={align} variant={align === 'end' ? 'outline' : 'muted'} className={cn(row ? 'max-w-[88%]' : 'max-w-[92%]', message.deleted && 'opacity-70')}>
-            <BubbleContent dir="auto" className="body prose-message">
+            <BubbleContent dir="auto" className="body prose-message max-w-prose-message">
               {message.deleted ? (
                 <span className="italic opacity-70">deleted</span>
               ) : task && message.re === null ? (

@@ -2332,6 +2332,43 @@ describe('what a tab and a screen reader are told', () => {
   })
 })
 
+describe('type, surfaces and edges', () => {
+  let before = 0
+  beforeAll(() => {
+    before = problems.length
+  })
+
+  it('draws an italic in Geist\'s own italic, never a slanted upright, and keeps a long message to a readable measure', async () => {
+    const long = 'a line that goes on '.repeat(40)
+    await team.post({ channel: 'measure', text: long })
+    const page = await open('/?c=measure', { width: 1920, height: 900 })
+    // The italic face is there to be had, and nothing is faked when a face is missing.
+    const faces = await page.evaluate(async () => {
+      const family = getComputedStyle(document.body).fontFamily
+      return { synthesis: getComputedStyle(document.body).fontSynthesis, styles: (await document.fonts.load(`italic 400 14px ${family}`)).map((face) => face.style) }
+    })
+    expect(faces.synthesis).toBe('none')
+    expect(faces.styles).toContain('italic')
+    // On a wide screen a message's lines stop at about 75 letters (38em of Geist), short of the column.
+    const body = page.locator('.prose-message', { hasText: 'a line that goes on' }).first()
+    const measure = await body.evaluate((el) => {
+      const probe = document.createElement('div')
+      probe.style.width = '38em'
+      el.append(probe)
+      const cap = probe.getBoundingClientRect().width
+      probe.remove()
+      return { cap, width: el.getBoundingClientRect().width, column: el.closest('section')!.getBoundingClientRect().width }
+    })
+    expect(measure.column).toBeGreaterThan(measure.cap + 100)
+    expect(measure.width).toBeLessThanOrEqual(measure.cap + 0.5)
+    await page.close()
+  })
+
+  it('had no script errors', () => {
+    expect(problems.slice(before)).toEqual([])
+  })
+})
+
 describe('when things go wrong', () => {
   // Script errors in these cases are their own: the check at the end of the first block has run by now.
   let before = 0
