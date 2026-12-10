@@ -33,7 +33,7 @@ export async function moveTask(team: Board, id: number, to: Column): Promise<{ t
   const { principal } = await team.whoami()
   const from = columnOf(task)
   if (!canMove(task, to, principal)) {
-    throw new Refusal('task_move', from === null ? 'This task was called off.' : `This task is in ${COLUMN_NAMES[from]}: it can't go to ${COLUMN_NAMES[to]} from here.`)
+    throw new Refusal('task_move', from === null ? 'This task was called off.' : `This task is in ${COLUMN_NAMES[from]}, so it can't go to ${COLUMN_NAMES[to]} from here.`)
   }
   switch (to) {
     case 'backlog':

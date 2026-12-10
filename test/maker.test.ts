@@ -122,6 +122,14 @@ describe('which face someone gets', () => {
     expect(faceOf({ name: '🦊fox', kind: 'agent', maker: null })).toMatchObject({ letter: '🦊' })
     expect(faceOf({ name: '', kind: 'agent', maker: null })).toMatchObject({ letter: '?' })
   })
+
+  it('takes a whole character, past leading spaces: an emoji sequence, a flag, a letter and its accent', () => {
+    expect(faceOf({ name: '👩‍💻dev', kind: 'agent', maker: null })).toMatchObject({ letter: '👩‍💻' })
+    expect(faceOf({ name: '🇷🇴ro', kind: 'agent', maker: null })).toMatchObject({ letter: '🇷🇴' })
+    expect(faceOf({ name: 'e\u0301mile', kind: 'person', maker: null })).toMatchObject({ letter: 'E\u0301' })
+    expect(faceOf({ name: '  alice', kind: 'person', maker: null })).toMatchObject({ letter: 'A' })
+    expect(faceOf({ name: '   ', kind: 'person', maker: null })).toMatchObject({ letter: '?' })
+  })
 })
 
 describe('the face, drawn', () => {

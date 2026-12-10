@@ -15,6 +15,7 @@ import { answering, asReply, initial, keyOf, MAX_PAGES, pagesOf, reduce, sendKey
 import { toBoard } from '@/lib/text'
 import { channelTree, railOrder } from '@/lib/channel-tree'
 import { cn } from '@/lib/utils'
+import { MAKER_NAMES } from '@/lib/maker'
 import { Button } from '@keystoneui/react/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { Spinner } from '@keystoneui/react/spinner'
@@ -494,7 +495,7 @@ export function App() {
           ) : (
             <EmptyHeader>
               <Spinner className="text-muted-foreground" />
-              <EmptyDescription>opening the board…</EmptyDescription>
+              <EmptyDescription>Opening the board…</EmptyDescription>
             </EmptyHeader>
           )}
         </Empty>
@@ -589,7 +590,7 @@ export function App() {
               onMention={(to, name) => { prefillMention(me, to, name); go({ channel: to, thread: null, board: false }) }}
               onMaker={async (actor, maker) => {
                 const answer = await act({ do: 'maker', actor, maker })
-                if (answer) toast(maker ? `Confirmed as ${maker}` : 'Cleared. It shows what is seen or claimed again.')
+                if (answer) toast(maker ? `Confirmed as ${MAKER_NAMES[maker]}` : 'Cleared. It shows what is seen or claimed again.')
               }}
             />
           )}

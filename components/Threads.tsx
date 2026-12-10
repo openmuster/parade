@@ -36,7 +36,7 @@ export function ListState({ problem }: { problem: string | null }) {
     <Empty>
       <EmptyHeader>
         {problem ? <EmptyTitle>This list can’t be read</EmptyTitle> : <Spinner className="text-muted-foreground" />}
-        <EmptyDescription>{problem ?? 'reading the board…'}</EmptyDescription>
+        <EmptyDescription>{problem ?? 'Reading the board…'}</EmptyDescription>
       </EmptyHeader>
     </Empty>
   )
@@ -158,7 +158,7 @@ export function FollowToggle({ thread, cursor }: { thread: number; cursor: numbe
     }
   }
   return (
-    <Button variant="outline" size="xs" className="text-muted-foreground aria-pressed:text-foreground" disabled={!known} aria-pressed={known ? following : undefined} title={following ? 'Leave this thread: it drops out of Threads' : 'Follow this thread: it shows in Threads'} onClick={() => void toggle()}>
+    <Button variant="outline" size="xs" className="text-muted-foreground aria-pressed:text-foreground" disabled={!known} aria-pressed={known ? following : undefined} title={following ? 'Leave this thread. It drops out of Threads.' : 'Follow this thread. It shows in Threads.'} onClick={() => void toggle()}>
       {/* Both words in one cell, as wide as "Following", so the button keeps its width when it is pressed. */}
       <span className="inline-grid">
         <span className={cn('[grid-area:1/1]', following && 'invisible')}>Follow</span>

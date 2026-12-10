@@ -12,7 +12,7 @@ import { Badge, BadgeDot } from '@keystoneui/react/badge'
 import { Button } from '@keystoneui/react/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@keystoneui/react/item'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@keystoneui/react/dropdown-menu'
-import { clientOf, MAKERS, type Maker } from '@/lib/maker'
+import { clientOf, MAKER_NAMES, MAKERS, type Maker } from '@/lib/maker'
 import { Ago, Face } from './bits'
 import { Connect } from './Connect'
 import { ListState } from './Threads'
@@ -41,14 +41,12 @@ const whose = (row: AgentRow, me: string | undefined): string | null => {
   return principal && principal !== me ? (principal.split(':').at(-1) ?? principal) : null
 }
 
-const MAKER_NAMES: Record<Maker, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok' }
-
 /** Where an agent's face comes from, in a few words: what parade runs, what the owner confirmed, or what it says. */
 function faceFrom(row: AgentRow): string {
-  if (row.source === 'seen') return `${MAKER_NAMES[row.maker!]}: parade runs it`
-  if (row.source === 'confirmed') return row.maker ? `${MAKER_NAMES[row.maker]}: confirmed` : 'Confirmed: no glyph for it'
+  if (row.source === 'seen') return `${MAKER_NAMES[row.maker!]} (parade runs it)`
+  if (row.source === 'confirmed') return row.maker ? `${MAKER_NAMES[row.maker]} (confirmed)` : 'Confirmed (no glyph for it)'
   const claimed = clientOf(row.claim)
-  if (row.source === 'claimed') return `Says ${claimed?.name ?? row.claim}: not confirmed`
+  if (row.source === 'claimed') return `Says ${claimed?.name ?? row.claim} (not confirmed)`
   return row.claim ? `Says ${row.claim}` : 'No maker'
 }
 
