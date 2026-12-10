@@ -723,6 +723,20 @@ describe('the page', () => {
       await page.close()
     })
 
+    it('judges a channel name left by Tab after the dialog was last closed with its close button', async () => {
+      const page = await open('/?c=dev')
+      await page.getByRole('button', { name: 'New channel' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+      await page.getByRole('dialog').waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: 'New channel' }).click()
+      const name = page.getByRole('textbox', { name: 'Name' })
+      await expect.poll(() => name.evaluate((el) => el === document.activeElement)).toBe(true)
+      await name.pressSequentially('Bad Name!')
+      await name.press('Tab')
+      await page.getByText(/Lowercase letters, numbers/).waitFor()
+      await page.close()
+    })
+
     it('opens a dialog by touch without focusing its field, so no keyboard comes up', async () => {
       const page = await open('/?c=dev', { width: 820, height: 1180 }, true)
       await page.getByRole('button', { name: 'New channel' }).tap()

@@ -12,7 +12,11 @@ export function useJudged() {
   const closing = useRef(false)
   return {
     judged,
-    setJudged,
+    /** Set on open and on a submit: a press on the close button before then is forgotten with it. */
+    setJudged: (now: boolean) => {
+      closing.current = false
+      setJudged(now)
+    },
     /** On the dialog: a press on its close button, which comes before the field's blur. */
     onPointerDownCapture: (event: PointerEvent) => {
       closing.current = event.target instanceof Element && !!event.target.closest('[data-slot="modal-close"]')
@@ -20,6 +24,7 @@ export function useJudged() {
     /** On the field. */
     onBlur: () => {
       if (!closing.current) setJudged(true)
+      closing.current = false
     },
   }
 }
