@@ -1,8 +1,4 @@
-/* Migration: ui-sdk and its shadcn layer go once the last ui-sdk part does (the board). */
-@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
 @import "@keystoneui/react/base.css";
 
 /* Keystone UI comes from npm, as source: Tailwind reads its classes from there. */
