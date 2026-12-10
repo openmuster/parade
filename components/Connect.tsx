@@ -123,10 +123,10 @@ export function Connect(props: { channels: string[]; here: string | null }) {
 
   return (
     <>
-      <Button variant="outline" size="xs" className="connect-agent text-muted-foreground" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="xs" className="connect-agent text-muted-foreground" onClick={() => { setJudged(false); setOpen(true) }}>
         <Plug data-icon="inline-start" /> Connect an agent
       </Button>
-      <Modal open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+      <Modal open={open} onOpenChange={(next) => (next ? (setJudged(false), setOpen(true)) : close())}>
         <ModalContent className="sm:max-w-lg" initialFocus={focusField(ids.name, ids.prompt)} onPointerDownCapture={onPointerDownCapture}>
           <ModalHeader>
             <ModalTitle>{made ? `Paste this into ${made.profile}` : 'Connect an agent'}</ModalTitle>

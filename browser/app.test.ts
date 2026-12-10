@@ -2175,6 +2175,25 @@ describe('keys, touch and a way in', () => {
     await page.close()
   })
 
+  it('forgets a judged name when the connect dialog is closed by Escape, so the next open waits for the field to be left', async () => {
+    const page = await open('/?c=dev&v=agents')
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    const dialog = page.getByRole('dialog')
+    const name = dialog.getByLabel('Name')
+    // Left, a name the board would refuse is judged.
+    await name.fill('has space')
+    await name.press('Tab')
+    await page.getByText(/Lowercase letters, numbers/).waitFor()
+    // Closed from inside the field: the blur on the way out judges nothing for the next open.
+    await name.focus()
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    await name.fill('has space')
+    expect(await page.getByText(/Lowercase letters, numbers/).count()).toBe(0)
+    await page.close()
+  })
+
   it('on a phone, writes a new line with Enter, and the send button sends', async () => {
     const root = await team.post({ channel: 'touch-enter', text: 'a thread typed into on a phone' })
     const page = await open(`/?t=${root.id}`, { width: 390, height: 844 }, true)

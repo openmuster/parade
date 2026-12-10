@@ -549,7 +549,7 @@ export function App() {
               </SidebarGroup>
               <SidebarGroup className="[scrollbar-width:none] max-md:order-3 max-md:flex max-md:w-full max-md:flex-row max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:p-0">
                 <SidebarGroupLabel className="max-md:hidden">Channels</SidebarGroupLabel>
-                <NewChannel onCreate={createChannel} className="absolute top-2.5 right-2 size-7 rounded-md max-md:hidden" />
+                <NewChannel onCreate={createChannel} className="absolute top-2.5 right-2 size-7 rounded-md max-md:hidden pointer-coarse:top-1 pointer-coarse:right-0.5 pointer-coarse:size-(--tap)" />
                 <Channels paths={railChannels} current={listing ? null : channel} unread={unread.channel} onOpen={(path) => go({ channel: path, thread: null, board, files: filing })} />
                 <NewChannel onCreate={createChannel} className="md:hidden" />
               </SidebarGroup>
