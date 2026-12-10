@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, AtSign, CornerDownLeft, Paperclip, X } from 'lucide-react'
 import type { Attachment } from '@openmuster/muster'
 import { Refused, store } from '@/lib/client'
@@ -11,6 +11,10 @@ import { onMac } from '@/lib/keys'
 import { handle } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Button } from '@keystoneui/react/button'
+import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList } from '@keystoneui/react/combobox'
+import { InputGroupTextarea } from '@keystoneui/react/input-group'
+import { Kbd } from '@keystoneui/react/kbd'
+import { caretPoint } from '@/components/kit/mention'
 import { Face, size } from './bits'
 import { Chip } from '@/components/parade/chip'
 
@@ -25,6 +29,9 @@ export function mentionAt(text: string, caret: number): { from: number; word: st
  * (`answer`), ⌘Enter (Ctrl+Enter off a Mac), or Answer and unblock, replies and unblocks the task in one write,
  * so text typed before the question came in is never sent as an answer by the key it was going to be sent with.
  * An answer carries no files. `restore`: words handed back (a refused answer, let go), put after what is there.
+ *
+ * An `@` opens Keystone's Combobox "Mentions" list at the `@`: Enter, Tab or a click puts the handle in the text,
+ * and Escape closes it and keeps what was typed.
  */
 export function Composer(props: { placeholder: string; members: Member[]; draft: string; onSend: (text: string, attachments: Attachment[]) => void; answer?: { onAnswer: (text: string) => void }; restore?: { text: string; n: number } | null }) {
   const { members, draft } = props
@@ -35,12 +42,14 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
   const [storing, setStoring] = useState(0)
   const [problem, setProblem] = useState('')
   const [caret, setCaret] = useState(0)
-  const [chosen, setChosen] = useState(0)
   const [shut, setShut] = useState(false)
   const [over, setOver] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const list = useId()
+  // Where the list opens: a mark at the `@` (components/kit/mention.tsx), and the member the keys are on.
+  const marker = useRef<HTMLSpanElement>(null)
+  const highlighted = useRef<Member | undefined>(undefined)
+  const [point, setPoint] = useState({ height: 0, left: 0, top: 0 })
   // Where the caret goes once a change this component made to the text is on screen: set in the same pass
   // as the text, so a key typed straight after lands behind it and not in the middle.
   const place = useRef<number | null>(null)
@@ -49,18 +58,17 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
   // Agents first: they are who a mention is usually for.
   const options = at ? [...members].sort((a, b) => Number(a.kind === 'person') - Number(b.kind === 'person')).filter((member) => handle(member, person).slice(1).includes(at.word) || member.name.toLowerCase().includes(at.word)) : []
   const open = options.length > 0
-  const active = Math.min(chosen, Math.max(0, options.length - 1))
+  const from = at?.from ?? null
+  useLayoutEffect(() => {
+    if (from !== null && area.current) setPoint(caretPoint(area.current, from))
+  }, [from])
 
   useLayoutEffect(() => {
     const el = area.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
-    if (place.current !== null) {
-      el.focus()
-      el.setSelectionRange(place.current, place.current)
-      place.current = null
-    }
+    if (!el || place.current === null) return
+    el.focus()
+    el.setSelectionRange(place.current, place.current)
+    place.current = null
   }, [text])
   const restored = useRef(props.restore?.n ?? 0)
   useEffect(() => {
@@ -124,10 +132,15 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
     setText('')
     setCaret(0)
   }
+  const empty = (!text.trim() && files.length === 0) || storing > 0
 
   return (
     <div
-      className={cn('composer relative mx-2.5 mb-2.5 flex-none rounded-[20px] border bg-raise px-3 pt-2.5 pb-1.5 transition-colors duration-100 focus-within:border-line-strong', props.answer && 'border-warn/40 focus-within:border-warn/70', over && 'border-primary focus-within:border-primary')}
+      className={cn(
+        'composer relative mx-2.5 mb-2.5 flex flex-none flex-col rounded-xl border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
+        props.answer && 'border-warning/50 focus-within:border-warning focus-within:ring-warning',
+        over && 'border-ring ring-1 ring-ring ring-inset',
+      )}
       data-answering={props.answer ? '' : undefined}
       // Files attached, or on their way: the thread around it doesn't close on Escape (components/Keys.tsx).
       data-holding={files.length > 0 || storing > 0 ? '' : undefined}
@@ -135,20 +148,8 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
       onDragLeave={() => setOver(false)}
       onDrop={(event) => { event.preventDefault(); setOver(false); void add([...event.dataTransfer.files]) }}
     >
-      {open && (
-        // The caret's `@word` drives this list, not a field of its own, so it stays a listbox the textarea controls.
-        <ul className="absolute inset-x-2 bottom-[calc(100%+6px)] z-10 m-0 list-none rounded-lg border border-line-strong bg-popover p-1 shadow-[0_12px_32px_rgb(0_0_0/0.5)] animate-rise" id={list} role="listbox" aria-label="People and agents">
-          {options.map((member, index) => (
-            <li key={member.id} id={`${list}-${index}`} role="option" aria-selected={index === active} className="flex cursor-pointer items-center gap-2.5 rounded-sm px-2 py-1.5 aria-selected:bg-accent" onMouseEnter={() => setChosen(index)} onMouseDown={(event) => { event.preventDefault(); pick(member) }}>
-              <Face person={member} />
-              <span>{member.name}</span>
-              <small className="ml-auto font-mono text-xs text-muted-foreground">{handle(member, person)}</small>
-            </li>
-          ))}
-        </ul>
-      )}
       {files.length > 0 && (
-        <div className="drafts mb-2 flex flex-wrap gap-1.5">
+        <div className="drafts flex flex-wrap gap-1.5 px-2.5 pt-2.5">
           {files.map((file) => (
             <Chip key={file.id} className="chip pr-1">
               <Paperclip /> <span>{file.name}</span> · {size(file.size)}
@@ -157,68 +158,95 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           ))}
         </div>
       )}
-      <textarea
-        ref={area}
-        rows={1}
-        className="block max-h-[40dvh] min-h-[26px] w-full resize-none border-0 bg-transparent p-0 text-field leading-[1.45] outline-none placeholder:text-faint"
-        value={text}
-        placeholder={props.placeholder}
-        aria-label={props.placeholder}
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={open ? list : undefined}
-        aria-activedescendant={open ? `${list}-${active}` : undefined}
-        aria-autocomplete="list"
-        onChange={(event) => { setText(event.target.value); setCaret(event.target.selectionStart); setShut(false); setChosen(0) }}
-        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-        onPaste={(event) => {
-          const pasted = [...event.clipboardData.files]
-          if (pasted.length > 0) {
-            event.preventDefault()
-            void add(pasted)
-          }
+      <Combobox
+        autoHighlight
+        filter={null}
+        inputValue={text}
+        items={options}
+        itemToStringLabel={(member: Member) => handle(member, person)}
+        open={open}
+        value={null}
+        onInputValueChange={(next, { reason }) => {
+          // Only typing changes the text: a pick inserts in onValueChange, and closing the list leaves it.
+          if (reason !== 'input-change') return
+          setText(next)
+          setCaret(area.current?.selectionStart ?? next.length)
+          setShut(false)
         }}
-        onKeyDown={(event) => {
-          if (open) {
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        onItemHighlighted={(member) => { highlighted.current = member as Member | undefined }}
+        onOpenChange={(now) => { if (!now) setShut(true) }}
+        onValueChange={(member) => { if (member) pick(member as Member) }}
+      >
+        <ComboboxInput
+          showTrigger={false}
+          className="w-full rounded-none border-0 bg-transparent shadow-none has-[[data-slot=input-group-control]:focus]:ring-0"
+          // A textarea that drives a list stays a combobox while the list is shut, as it was: Base UI only names it so open.
+          role="combobox"
+          aria-expanded={open}
+          aria-label={props.placeholder}
+          placeholder={props.placeholder}
+          render={<InputGroupTextarea ref={area} rows={1} className="max-h-[40dvh] min-h-9 px-3 pt-2.5 pb-1 text-field leading-[1.45] placeholder:text-faint md:pt-2.5 md:text-sm" />}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
+          onPaste={(event) => {
+            const pasted = [...event.clipboardData.files]
+            if (pasted.length > 0) {
               event.preventDefault()
-              setChosen((active + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length)
+              void add(pasted)
+            }
+          }}
+          onKeyDown={(event) => {
+            if (open) {
+              // The list has the keys: Enter picks (Combobox), Tab picks too, as in chat apps, and Escape closes it
+              // and keeps the text, without closing the thread around it.
+              if (event.key === 'Tab' && !event.shiftKey && highlighted.current) {
+                event.preventDefault()
+                pick(highlighted.current)
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                event.stopPropagation()
+                setShut(true)
+              }
               return
             }
-            if (event.key === 'Enter' || event.key === 'Tab') {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault()
-              pick(options[active]!)
-              return
+              if (event.metaKey || event.ctrlKey) {
+                if (props.answer) answer()
+              } else send()
             }
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              setShut(true)
-              return
-            }
-          }
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            if (event.metaKey || event.ctrlKey) {
-              if (props.answer) answer()
-            } else send()
-          }
-        }}
-      />
-      <div className="-ml-1.5 mt-1.5 flex items-center gap-1">
+          }}
+        />
+        <span aria-hidden className="pointer-events-none absolute w-px" ref={marker} style={{ height: point.height, left: point.left, top: point.top }} />
+        <ComboboxContent anchor={marker} side="top" className="w-72" aria-label="People and agents">
+          <ComboboxList>
+            {(member: Member) => (
+              <ComboboxItem key={member.id} value={member} className="h-auto py-1.5">
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                  <Face person={member} />
+                  <span className="min-w-0 flex-1 truncate">{member.name}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{handle(member, person)}</span>
+                </span>
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+      <div className="flex items-center gap-1 px-1.5 pb-1.5">
         <input ref={input} type="file" multiple hidden onChange={(event) => { void add([...(event.target.files ?? [])]); event.target.value = '' }} />
-        <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
+        <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
         <Button
           variant="ghost"
           size="icon-sm"
-          className="rounded-full text-muted-foreground"
+          className="text-muted-foreground"
           aria-label="Mention someone"
           onClick={() => {
             const el = area.current
             if (!el) return
-            const from = el.selectionStart
-            const gap = from > 0 && !/\s/.test(text[from - 1]!) ? ' ' : ''
-            place.current = from + gap.length + 1
-            setText(text.slice(0, from) + gap + '@' + text.slice(from))
+            const at = el.selectionStart
+            const gap = at > 0 && !/\s/.test(text[at - 1]!) ? ' ' : ''
+            place.current = at + gap.length + 1
+            setText(text.slice(0, at) + gap + '@' + text.slice(at))
             setCaret(place.current)
             setShut(false)
           }}
@@ -226,20 +254,20 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
         <span className="min-w-0 flex-1 truncate pl-1 text-xs text-warn" role="status">{problem || (storing > 0 ? 'storing…' : '')}</span>
         {props.answer ? (
           <>
-            <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground disabled:opacity-30" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={(!text.trim() && files.length === 0) || storing > 0} onClick={send}><ArrowUp strokeWidth={2.5} /></Button>
+            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={empty} onClick={send}><ArrowUp /></Button>
             <Button
               size="sm"
-              className="answer rounded-full active:scale-[0.96] disabled:opacity-30"
+              className="answer"
               title={files.length > 0 ? 'An answer carries no files: reply with them first, then answer' : 'Reply and unblock the task, in one write'}
               aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'}
               disabled={!text.trim() || !answerable}
               onClick={answer}
             >
-              Answer and unblock <kbd className="font-sans text-xs opacity-80" aria-hidden>{mac ? '⌘' : 'Ctrl+'}<CornerDownLeft className="inline size-3" /></kbd>
+              Answer and unblock <Kbd aria-hidden className="bg-primary-foreground/15 text-primary-foreground">{mac ? '⌘' : 'Ctrl'}<CornerDownLeft /></Kbd>
             </Button>
           </>
         ) : (
-          <Button size="icon" className="rounded-full active:scale-[0.92] disabled:opacity-30" aria-label="Send" disabled={(!text.trim() && files.length === 0) || storing > 0} onClick={send}><ArrowUp strokeWidth={2.5} /></Button>
+          <Button size="icon-sm" aria-label="Send" disabled={empty} onClick={send}><ArrowUp /></Button>
         )}
       </div>
     </div>
