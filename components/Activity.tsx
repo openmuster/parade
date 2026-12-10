@@ -56,7 +56,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                     <li key={question.id}>
                       <button
                         type="button"
-                        className="question-item grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg border border-warn/30 bg-warn/[0.05] p-2.5 text-left hover:border-warn/60 focus-visible:border-warn/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50"
+                        className="question-item grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg border border-warn/30 bg-warn/[0.05] p-2.5 text-left hover:border-warn/60 active:border-warn/60 active:delay-75 focus-visible:border-warn/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50"
                         onClick={() => onOpen(question.channel, question.id)}
                       >
                         <span className="row-span-3"><Face person={who} /></span>
@@ -82,7 +82,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                 <li key={`${item.kind}-${item.id}`}>
                   <button
                     type="button"
-                    className="activity-item grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg p-2.5 text-left hover:bg-raise focus-visible:bg-raise focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50"
+                    className="activity-item grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg p-2.5 text-left hover:bg-raise active:bg-raise active:delay-75 focus-visible:bg-raise focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50"
                     data-unread={item.unread ? '' : undefined}
                     data-kind={item.kind}
                     onClick={() => onOpen(item.channel, item.thread)}

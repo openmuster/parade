@@ -333,7 +333,7 @@ export function MessageView(props: {
   if (row)
     return (
       <>
-        <MessageShape align={align} role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-muted/40', 'aria-[current=true]:bg-muted/50 aria-[current=true]:ring-1 aria-[current=true]:ring-inset aria-[current=true]:ring-primary/40', litMark)} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); row.open() } }}>
+        <MessageShape align={align} role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-muted/40 hover:duration-0 active:bg-muted/50 active:duration-0 active:delay-75', 'aria-[current=true]:bg-muted/50 aria-[current=true]:ring-1 aria-[current=true]:ring-inset aria-[current=true]:ring-primary/40', litMark)} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); row.open() } }}>
           {body}
         </MessageShape>
         {viewer}

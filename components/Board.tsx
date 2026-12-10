@@ -266,7 +266,7 @@ function DraggableCard(props: { task: TaskListing; label: string; locked: boolea
       data-locked={props.locked ? '' : undefined}
       data-question={props.asks ? '' : undefined}
       className={cn(
-        'task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-lg border bg-card p-2.5 text-left outline-none select-none transition-[border-color,background-color,opacity] duration-(--duration-fast) ease-(--ease-ks-out) hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50 data-locked:cursor-pointer',
+        'task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-lg border bg-card p-2.5 text-left outline-none select-none transition-[opacity,background-color] duration-(--duration-fast) ease-(--ease-ks-out) hover:border-line-strong active:bg-raise active:duration-0 active:delay-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50 data-locked:cursor-pointer',
         props.dragging && 'opacity-40',
         props.asks && 'border-warning/50 hover:border-warning/80',
         props.lifted && 'border-ring ring-2 ring-ring/40',
