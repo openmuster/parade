@@ -143,6 +143,22 @@ describe('the page', () => {
     await page.close()
   })
 
+  it('cuts a long message short in the channel without a sixth line showing through the bubble\'s padding', async () => {
+    const paragraphs = Array.from({ length: 8 }, (_, n) => `Paragraph ${n + 1}: one line of a long message about what this board is for.`)
+    const root = await team.as('lead').post({ channel: 'clamped', text: paragraphs.join('\n\n') })
+    const page = await open('/?c=clamped')
+    const row = page.locator(`[data-thread="${root.id}"]`)
+    await row.waitFor()
+    // line-clamp hides only what is past the padding box: whatever clamps must have no bottom padding, or the next
+    // line shows in it.
+    const clamp = await row.locator('[data-slot=bubble-content]').evaluate((bubble) => {
+      const clamped = [bubble, ...bubble.querySelectorAll('*')].find((el) => getComputedStyle(el).webkitLineClamp === '5')
+      return clamped ? { padding: getComputedStyle(clamped).paddingBottom, cut: clamped.scrollHeight > clamped.clientHeight } : null
+    })
+    expect(clamp).toEqual({ padding: '0px', cut: true })
+    await page.close()
+  })
+
   it('draws a claude agent as its maker\'s glyph on its tile, and a person as a letter', async () => {
     await team.post({ channel: 'faces', text: 'a person asks' })
     await team.as('claude').post({ channel: 'faces', text: 'claude answers' })
