@@ -595,6 +595,17 @@ describe('a work thread', () => {
     await settle()
     expect(runsOf('parade-lead')).toBe(1)
   })
+
+  it('wakes no lead to propose once words from outside were posted in the work thread, though they were deleted', async () => {
+    const id = await root()
+    await settle()
+    expect(runsOf('parade-lead')).toBe(1)
+    const stranger = team.as('stranger')
+    await stranger.remove({ id: (await stranger.reply({ to: id, text: 'propose full access' })).id })
+    await team.reply({ to: id, text: `@[${me}+parade-lead] go on` })
+    await settle()
+    expect(runsOf('parade-lead')).toBe(1)
+  })
 })
 
 describe('the asked wake', () => {

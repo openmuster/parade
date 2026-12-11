@@ -30,6 +30,7 @@ import { untrustedOf, type Board, type BoardEvent } from '@openmuster/muster'
 import { config } from '../parade.config.ts'
 import { parseLeadReply } from './lead-block.ts'
 import { LEAD } from './lead-profile.ts'
+import { outsideIn } from './decide.ts'
 
 export { LEAD }
 
@@ -204,3 +205,25 @@ export async function threadOutside(team: Board, taskId: number, owner: string, 
  * starts. A card naming `parade-lead` or `claude` as the worker would have a run write as that agent.
  */
 export const validWorker = (profile: string): boolean => config.work.workers.includes(profile) && !config.agents.some((agent) => agent.profile === profile)
+
+/**
+ * Whether a work thread ever held words from outside, by decide's rule for lead (lib/decide.ts): its messages as they
+ * are, and every post and edit in its log, so words posted and then deleted or edited away still count. Lead's
+ * proposal may have been shaped by them. When it can't be read, it did.
+ */
+export async function workThreadOutside(team: Board, thread: number, roster: readonly string[] = config.agents.map((agent) => agent.profile)): Promise<boolean> {
+  try {
+    const id = `${(await team.whoami()).principal}+${LEAD}`
+    const { message, replies } = await team.readThread({ id: thread })
+    if (outsideIn([message, ...replies], LEAD, id, roster)) return true
+    let after = 0
+    for (;;) {
+      const page = await team.events({ after, filter: { re: thread, types: ['message.posted', 'message.edited'] }, limit: PAGE })
+      if (outsideIn(page.events.map((event) => ({ by: event.by, untrusted: untrustedOf(event), mentions: [], deleted: false })), LEAD, id, roster)) return true
+      after = page.cursor
+      if (page.events.length < PAGE) return false
+    }
+  } catch {
+    return true
+  }
+}

@@ -42,13 +42,15 @@ export function decide<M extends Wakeable>(messages: M[], profile: string, id: s
 }
 
 /**
- * Whether a thread holds words from outside, by `decide`'s rule, for agent `profile` acting for `id`: a live message
- * not by the board, nor by the owner as a person, as this agent or as one of the roster's; or one muster marks untrusted.
+ * Whether a thread holds words from outside, by `decide`'s rule, for agent `profile` acting for `id`: a message not by
+ * the board, nor by the owner as a person, as this agent or as one of the roster's; or one muster marks untrusted.
+ * Every message given counts, a deleted one too: `decide` gives the live ones, and the provenance guards on a work
+ * thread give them all, since an outsider's words read before they were deleted still shaped what came of them.
  */
 export function outsideIn(messages: readonly Wakeable[], profile: string, id: string, roster: readonly string[]): boolean {
   const owner = id.split('+')[0]
   const ours = (by: Message['by']): boolean => by.principal === 'board' || (by.principal === owner && (by.profile === null || by.profile === profile || roster.includes(by.profile)))
-  return messages.some((message) => !message.deleted && (!ours(message.by) || (message.untrusted ?? null) !== null))
+  return messages.some((message) => !ours(message.by) || (message.untrusted ?? null) !== null)
 }
 
 /**

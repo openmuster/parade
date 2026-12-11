@@ -16,11 +16,10 @@ import { CONTROL, CONTROL_BUT_NEWLINE, DURATION, HOST } from './card-rules.ts'
 import { allowedHosts, GUARDED, verifyCommand } from './run-args.ts'
 import { updateJob } from './job-write.ts'
 import { channelRefusal, muRefusal, secretsAtBase } from './start-refusals.ts'
-import { LEAD, validWorker } from './trust.ts'
+import { LEAD, validWorker, workThreadOutside } from './trust.ts'
 import { stagesOf } from './proposal.ts'
 import { claimWorkStart, releaseWorkStart, saveWorkThread, workThreadOf } from './work-thread.ts'
 import { workSlug } from './work-type.ts'
-import { outsideIn } from './decide.ts'
 
 type Env = Record<string, string | undefined>
 
@@ -417,17 +416,6 @@ export function proposedRefusal(here: string, card: Card, env: Env = process.env
   if (record.channel !== card.channel) return `the card is for #${card.channel}, and work thread #${card.thread} is in #${record.channel}: the work starts in its work thread's channel`
   if (record.started) return `the work in #${record.channel} was started already, from work thread #${card.thread}: nothing more starts from it`
   return null
-}
-
-/** Whether work thread `thread` holds words from outside, by decide's rule for lead. A thread that can't be read does. */
-async function workThreadOutside(board: Board, thread: number): Promise<boolean> {
-  try {
-    const id = `${(await board.whoami()).principal}+${LEAD}`
-    const { message, replies } = await board.readThread({ id: thread })
-    return outsideIn([message, ...replies], LEAD, id, config.agents.map((agent) => agent.profile))
-  } catch {
-    return true
-  }
 }
 
 /**

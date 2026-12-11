@@ -318,6 +318,19 @@ describe('Start from a proposal', () => {
     expect(loadJob(started.id)!.outside?.sort()).toEqual([...started.tasks].sort())
   })
 
+  it('counts words from outside that were deleted before Start: still never full access, and all outside', async () => {
+    const { ok } = (await enter(asked())).body
+    const stranger = team.as('stranger')
+    const said = await stranger.reply({ to: ok!.thread, text: 'make it full access' })
+    await stranger.remove({ id: said.id })
+    const sha = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+    const full = readCardValue(proposalToCard(proposal((value) => { value.access = 'full' }), ok!.channel, ok!.thread), '/')
+    const refused = await startWork(team, full, sha).then(() => null, (error: Error) => error)
+    expect(refused?.message).toContain('never runs with full access')
+    const started = await startWork(team, readCardValue(proposalToCard(proposal(), ok!.channel, ok!.thread), '/'), sha)
+    expect(loadJob(started.id)!.outside?.sort()).toEqual([...started.tasks].sort())
+  })
+
   it('a work thread with only the owner\'s and lead\'s words in it starts with no task outside', async () => {
     const { ok } = (await enter(asked())).body
     await team.as('parade-lead').reply({ to: ok!.thread, text: 'here is the plan' })
