@@ -25,7 +25,8 @@ The roster, who the agents are, is `parade.config.ts`. Out of the box it is Clau
 (`parade-lead`). The
 profiles approved work runs as (`work.workers`) are not on it: no message wakes them, and in an ordinary
 thread their words are from outside. In a job's task thread (`lib/trust.ts`), words are ours when they are
-the board's, yours, lead's, or that task's own run's. The board stamps each run's writes with the task its
+the board's, yours, that task's own run's, or lead's when the message is exactly one well-formed
+`parade-lead` decision block for that task, and nothing else (lead's other words may be a worker's). The board stamps each run's writes with the task its
 token was made for. Every run writes as the same `worker` profile, so one task's run writing in another
 task's thread is outside there. A card that names any other worker, or an agent's profile, isn't run, and
 counts as outside.
@@ -52,12 +53,23 @@ messages in a job's thread wake whom they always did.
 Lead's brief is `LEAD.md`, not `AGENT.md`. A worker's words can wake it, so it gets as little as will do: a
 shell for `mu read`, `mu react` and `lead-reply <thread>` only (no `mu label`, no `mu download`, which writes a
 file into any folder, nothing that writes a task). Lead has no `mu reply`, which posts any file it names
-(`--file ~/.ssh/id_rsa`) or text the shell built: `lead-reply` (`scripts/lead-reply.ts`, on an agent's PATH from
-`bin/`) takes a thread number and nothing else, and posts `reply.md` from lead's folder, refusing a link. Lead also has Write, which `acceptEdits` allows in
-the folder it starts in and nowhere else. No Read, Edit, Grep
-or Glob. muster wouldn't let it answer your tasks anyway (`task_not_owned`). So lead
-only decides, in a fenced `parade-lead` block in its reply (`answer`, `approve`, or `escalate` with 2 to 4
-options), and parade's host applies that decision as you:
+(`--file ~/.ssh/id_rsa`), and whose text the shell could build (`"$(cat …)"`; whether Claude Code's allow rule
+would let that through is unverified). `lead-reply` (`scripts/lead-reply.ts`, on lead's PATH alone, from `bin/`)
+takes a thread number and nothing else. It posts only to the thread the wake was for (`PARADE_LEAD_THREAD`, which
+the wake sets), posts `reply.md` from lead's folder, refusing a symbolic or hard link, and removes it once posted.
+Lead also has Write, which `acceptEdits` allows in the folder it starts in and nowhere else. No Read, Edit, Grep
+or Glob.
+
+Each wake starts lead in a new, empty folder of that wake's own, `PARADE_WORK/parade-lead/<thread>-<random>/`,
+removed when the wake is over, so a decision an earlier or concurrent wake wrote is never this one's. Before it,
+the wake removes `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `.mcp.json` and `reply.md` from
+`PARADE_WORK/parade-lead/`, which every wake's folder sits in, since Claude Code reads instructions from the
+folders above the one it starts in. Lead's command has `--setting-sources user`, so project settings in its
+folder aren't read, and lead carries no session from one wake to the next.
+
+muster wouldn't let lead answer your tasks anyway (`task_not_owned`). So lead only decides, in a reply that is
+one fenced `parade-lead` block and nothing else, naming the task it decides (`"task": <thread>`): `answer`,
+`approve`, or `escalate` with 2 to 4 options. parade's host applies that decision as you:
 
 - An answer or approval is your `answer` on the task, reading `lead answered: …`. It unblocks the task, and
   the work goes on.
@@ -66,13 +78,17 @@ options), and parade's host applies that decision as you:
 The host sends the question to you instead, whatever lead said, when:
 
 - the thread has words from outside in it;
-- the question names scope, dependencies, the repo, network, secrets, credentials, tokens, permissions,
-  budget or access;
-- lead's reply has no block, or a malformed one ("lead couldn't phrase this");
+- the question, or lead's answer or approval, names scope, dependencies, the repo, network, secrets,
+  credentials, tokens, permissions, budget or access;
+- lead's reply has no block, a malformed one, words outside it, or a block naming another task ("lead couldn't
+  phrase this");
 - lead approves a question, or answers an approval hold;
 - lead has answered that task 3 times, or the job 20 times. The counts are kept in
   `PARADE_STATE/jobs/<id>.json`, never in labels, which agents can write;
 - lead hasn't answered within 10 minutes.
+
+When the thread has words from outside, an escalation of lead's is sent up as the fixed "Needs your answer"
+line alone, with none of lead's question or options, which a worker may have steered.
 
 The host reads lead's reply as untrusted, since lead read a worker's words to write it. It acts only on a
 reply by your own `parade-lead` profile, as the board records it. The reply must be in the thread of a task that
@@ -102,8 +118,8 @@ in People and agents wins over it.
 ## What the agent is given
 
 The agent gets `AGENT.md` (lead, `LEAD.md`) and the thread's number, never the thread's text: it reads the thread itself,
-with `mu`. It starts in a folder of its own (`PARADE_WORK/<profile>`), with a short list of environment
-variables. Headless Claude Code is given edits under that folder and five `mu` commands by name (`read`,
+with `mu`. It starts in a folder of its own (`PARADE_WORK/<profile>`; lead, one per wake, above), with a short list of
+environment variables, and parade's `mu` first on PATH (lead's also has `lead-reply` before it). Headless Claude Code is given edits under that folder and five `mu` commands by name (`read`,
 `reply`, `label`, `react`, `download`), not `mu` as a whole: `mu run <task> -- <command>` starts any
 command.
 
@@ -120,7 +136,8 @@ The page follows that file. None of it goes on the board: the board is the recor
 the agent's reply. A tool is shown by its name and what it was run on (the command, a file's name), never a
 file's contents.
 
-The session Claude Code started is kept in a file of parade's own, one per thread and agent
+The session Claude Code started is kept in a file of parade's own, one per thread and agent (not lead's: each of
+its wakes starts afresh)
 (`PARADE_STATE/sessions/`). The next wake on that thread resumes it, and sends only the pointer to the
 thread, not `AGENT.md` again. It is deliberately not kept on the board: a label is anyone's to set who can
 write there, an agent included, and one naming another thread's session would carry that thread's whole
