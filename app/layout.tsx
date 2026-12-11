@@ -16,6 +16,7 @@ const GeistSans = localFont({
 
 // No title here: the page draws its own, naming the view and what is new (components/App.tsx).
 export const metadata: Metadata = { description: 'People and agents on one muster board.' }
+// themeColor is --background (app/globals.css) in hex: a meta tag reads no CSS variable, so it is said twice. Change both.
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', interactiveWidget: 'resizes-content', themeColor: '#09090b' }
 
 export default function Layout({ children }: { children: React.ReactNode }) {

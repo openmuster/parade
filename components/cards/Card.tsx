@@ -3,6 +3,7 @@
 import { Component, Fragment, type ReactNode } from 'react'
 import { ExternalLink, ImageOff } from 'lucide-react'
 import { cardOf, type Chart, type Node, type Rich, type Spec } from '@/lib/cards'
+import { TINTS } from '@/lib/tint'
 import { cn } from '@/lib/utils'
 import { buttonVariants } from '@keystoneui/react/button'
 import { Card as Frame, CardContent, CardDescription, CardTitle } from '@keystoneui/react/card'
@@ -12,9 +13,9 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 // A card from a json-render spec, drawn by parade's own pieces. lib/cards.ts has already reduced the spec to
 // what each piece needs, as text: here nothing is spread onto an element, and no style comes from a spec.
 
-/** The colours a chart takes, in order. The rail's agent tints, so a chart sits in the same palette. */
-const PALETTE = ['#6cb6ff', '#56d4a0', '#f0b072', '#b392f0', '#f47fa4', '#7ad3e0']
-const colour = (index: number): string => PALETTE[index % PALETTE.length]!
+/** The colours a chart takes, in order: the rail's agent tints, so a chart sits in the same palette. Read from them,
+ *  not restated, starting at the blue. */
+const colour = (index: number): string => TINTS[(index + 1) % TINTS.length]!
 
 /** A link in a card opens elsewhere, and its click stays off a channel's row, which would open the thread. */
 const away = { target: '_blank', rel: 'noreferrer', onClick: (event: React.MouseEvent) => event.stopPropagation() } as const

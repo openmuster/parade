@@ -252,7 +252,17 @@ describe('the page', () => {
     expect(await box.inputValue()).toMatch(/^look @\w+\/claude $/)
     await box.pressSequentially('please')
     await box.press('Enter')
-    await page.locator('.msg .mention', { hasText: '@Claude' }).waitFor()
+    const chip = page.locator('.msg .mention', { hasText: '@Claude' })
+    await chip.waitFor()
+    // The chip's ground is solid and its own, not a see-through tint that takes the colour of what is under it.
+    const ground = await chip.evaluate((el) => {
+      const probe = document.createElement('canvas').getContext('2d')!
+      const rgba = (colour: string) => { probe.clearRect(0, 0, 1, 1); probe.fillStyle = colour; probe.fillRect(0, 0, 1, 1); return [...probe.getImageData(0, 0, 1, 1).data] }
+      const bubble = el.closest('[data-slot=bubble-content]')!
+      return { chip: rgba(getComputedStyle(el).backgroundColor), bubble: rgba(getComputedStyle(bubble).backgroundColor) }
+    })
+    expect(ground.chip[3]).toBe(255)
+    expect(ground.chip).not.toEqual(ground.bubble)
     const read = await team.readThread({ id: root.id })
     expect(read.replies.at(-1)?.text).toBe(`look @[${me}+claude] please`)
     expect(await box.inputValue()).toBe('')

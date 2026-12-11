@@ -34,7 +34,9 @@ export function Text({ text, mentions, members, cards = false, blocks = [] }: { 
             return <a key={index} href={token.url} target="_blank" rel="noreferrer noopener" onClick={(event) => event.stopPropagation()}>{token.url}</a>
           case 'mention': {
             const person = whoIsId(token.id, members)
-            return <span key={index} className="mention rounded-md bg-[color-mix(in_srgb,var(--name,var(--foreground))_12%,transparent)] px-[5px] py-px font-medium text-(--name,var(--foreground))" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>@{person.name}</span>
+            // Its ground is the name's own colour, made dark and quiet at one lightness: solid, so it reads the same on
+            // a bubble, a card or the page, where a see-through tint turned grey.
+            return <span key={index} className="mention rounded-md bg-[oklch(from_var(--name,var(--foreground))_0.34_calc(c*0.35)_h)] px-[5px] py-px font-medium text-(--name,var(--foreground))" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>@{person.name}</span>
           }
         }
       })}
