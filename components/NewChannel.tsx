@@ -6,7 +6,7 @@ import { channelPath, PATH_MAX } from '@/lib/channel'
 import { focusField } from '@/lib/dialog-focus'
 import { useJudged } from '@/hooks/use-judged'
 import { cn } from '@/lib/utils'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@keystoneui/react/field'
 import { Input } from '@keystoneui/react/input'
@@ -20,6 +20,8 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const { judged, setJudged, onPointerDownCapture, onBlur } = useJudged()
+  // The field names its line under it, hint or error, so a screen reader reads it with the field: Keystone's Field
+  // links no ids itself.
   const id = useId()
   const form = useId()
   const typed = name.trim().toLowerCase()
@@ -39,7 +41,7 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
   }
   return (
     <>
-      <Button variant="ghost" className={cn('size-(--tap) flex-none rounded-lg p-0 text-muted-foreground', props.className)} aria-label="New channel" title="New channel" onClick={() => { setJudged(false); setOpen(true) }}><Plus /></Button>
+      <Button variant="ghost" size="icon-sm" tone="quiet" className={cn('flex-none', props.className)} aria-label="New channel" title="New channel" onClick={() => { setJudged(false); setOpen(true) }}><Plus /></Button>
       <Modal open={open} onOpenChange={setOpen}>
         <ModalContent className="sm:max-w-sm" initialFocus={focusField(id)} onPointerDownCapture={onPointerDownCapture}>
           <ModalHeader>
@@ -50,11 +52,11 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor={id}>Name</FieldLabel>
-                <Input id={id} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="design/posters" maxLength={PATH_MAX + 1} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={wrong} />
+                <Input id={id} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="design/posters" maxLength={PATH_MAX + 1} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={wrong} aria-describedby={`${id}-hint`} />
                 {wrong ? (
-                  <FieldError>Lowercase letters, numbers, “.”, “_” and “-”, each part starting with a letter or number. “/” puts one channel under another.</FieldError>
+                  <FieldError id={`${id}-hint`}>Lowercase letters, numbers, “.”, “_” and “-”, each part starting with a letter or number. “/” puts one channel under another.</FieldError>
                 ) : (
-                  <FieldDescription>“/” puts one channel under another, as in design/posters.</FieldDescription>
+                  <FieldDescription id={`${id}-hint`}>“/” puts one channel under another, as in design/posters.</FieldDescription>
                 )}
               </Field>
             </FieldGroup>

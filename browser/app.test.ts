@@ -252,10 +252,34 @@ describe('the page', () => {
     expect(await box.inputValue()).toMatch(/^look @\w+\/claude $/)
     await box.pressSequentially('please')
     await box.press('Enter')
-    await page.locator('.msg .mention', { hasText: '@Claude' }).waitFor()
+    const chip = page.locator('.msg .mention', { hasText: '@Claude' })
+    await chip.waitFor()
+    // The chip's ground is solid and its own, not a see-through tint that takes the colour of what is under it.
+    const ground = await chip.evaluate((el) => {
+      const probe = document.createElement('canvas').getContext('2d')!
+      const rgba = (colour: string) => { probe.clearRect(0, 0, 1, 1); probe.fillStyle = colour; probe.fillRect(0, 0, 1, 1); return [...probe.getImageData(0, 0, 1, 1).data] }
+      const bubble = el.closest('[data-slot=bubble-content]')!
+      return { chip: rgba(getComputedStyle(el).backgroundColor), bubble: rgba(getComputedStyle(bubble).backgroundColor) }
+    })
+    expect(ground.chip[3]).toBe(255)
+    expect(ground.chip).not.toEqual(ground.bubble)
     const read = await team.readThread({ id: root.id })
     expect(read.replies.at(-1)?.text).toBe(`look @[${me}+claude] please`)
     expect(await box.inputValue()).toBe('')
+    await page.close()
+  })
+
+  it('draws the channel\'s header and the thread\'s at one height, so their lines meet', async () => {
+    const root = await team.post({ channel: 'dev', text: 'a thread beside its channel' })
+    const page = await open(`/?c=dev&t=${root.id}`)
+    await drawer(page).waitFor()
+    const bottom = (selector: string) => page.locator(selector).evaluate((el) => {
+      const box = el.firstElementChild!.getBoundingClientRect()
+      return { height: Math.round(box.height), bottom: Math.round(box.bottom) }
+    })
+    const stream = await bottom('section.stream')
+    expect(stream.height).toBe(56)
+    expect(await bottom('aside.drawer')).toEqual(stream)
     await page.close()
   })
 
@@ -690,9 +714,13 @@ describe('the page', () => {
       const page = await open('/?c=dev')
       await page.getByRole('button', { name: 'New channel' }).click()
       const name = page.getByRole('textbox', { name: 'Name' })
+      // The line under the field, hint or error, is read with it.
+      const described = () => name.evaluate((el) => (el.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' '))
+      expect(await described()).toMatch(/puts one channel under another/)
       await name.fill('has space')
       await name.blur()
       await page.getByText(/Lowercase letters, numbers/).waitFor()
+      expect(await described()).toMatch(/^Lowercase letters, numbers/)
       expect(await page.getByRole('button', { name: 'Create' }).isDisabled()).toBe(true)
       await name.fill('made/here')
       await page.getByRole('button', { name: 'Create' }).click()
@@ -2025,6 +2053,8 @@ describe('threads, activity and agents', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name').fill('Helper')
     await dialog.getByLabel('Board URL').fill('https://board.example/api/board')
+    // Each field's hint is read with it.
+    expect(await dialog.getByLabel('Board URL').evaluate((el) => document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent)).toMatch(/^Where the agent reaches the board/)
     await dialog.getByRole('button', { name: 'Make the prompt' }).click()
     await dialog.getByRole('heading', { name: 'Paste this into helper' }).waitFor()
     const prompt = await dialog.locator('.connect-prompt').inputValue()

@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { picturesOf } from '@/lib/viewer'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@keystoneui/react/alert-dialog'
 import { Attachment, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@keystoneui/react/attachment'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@keystoneui/react/dropdown-menu'
 import { Message as MessageShape, MessageAvatar, MessageContent, MessageHeader } from '@keystoneui/react/message'
 import { Bubble, BubbleContent, BubbleReactions } from '@keystoneui/react/bubble'
@@ -33,7 +33,7 @@ export type Show = (message: number, file: Message['attachments'][number]) => vo
 export type Change = (body: Act) => Promise<unknown>
 
 const OPEN = new Set<Task['state']>(['waiting', 'ready', 'claimed', 'blocked'])
-const hover = 'text-muted-foreground opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-60'
+const hover = 'opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-60'
 
 /** Who a task is with: who holds it, else who it is for. Never who made it. */
 export function withWhom(task: Pick<Task, 'claim' | 'for'>, members: Member[]): string | null {
@@ -70,7 +70,7 @@ function ReactPicker({ message, me, react }: { message: Message; me: string; rea
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label="React" className={cn('-my-1.5 self-center', hover)} />}>
+      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" tone="quiet" aria-label="React" className={cn('-my-1.5 self-center', hover)} />}>
         <SmilePlus />
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-auto flex-row gap-0.5 rounded-full p-0.5" aria-label="React">
@@ -102,7 +102,7 @@ function MessageMenu({ message, mine, onEdit, onDelete, onUnread }: { message: M
   const [after, setAfter] = useState<'trigger' | 'none'>('trigger')
   return (
     <DropdownMenu onOpenChange={(open: boolean) => { if (open) setAfter('trigger') }}>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Message actions" className={cn('-my-1.5 self-center', hover)} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" tone="quiet" aria-label="Message actions" className={cn('-my-1.5 self-center', hover)} />}>
         <Ellipsis />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48" finalFocus={after === 'trigger'}>
@@ -157,8 +157,8 @@ function Editing({ message, members, change, done }: { message: Message; members
         }}
       />
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Button size="xs" className="rounded-full" disabled={draft.trim() === ''} isLoading={saving} onClick={() => void save()}>Save</Button>
-        <Button size="xs" variant="ghost" className="rounded-full" onClick={done}>Cancel</Button>
+        <Button size="xs" shape="pill" disabled={draft.trim() === ''} isLoading={saving} onClick={() => void save()}>Save</Button>
+        <Button size="xs" variant="ghost" shape="pill" onClick={done}>Cancel</Button>
         <span className="max-md:pointer-coarse:hidden">Enter to save, Escape to cancel</span>
       </div>
     </div>
@@ -283,7 +283,6 @@ export function MessageView(props: {
               looksLikePicture(file.type) ? (
                 <Attachment key={file.id} orientation="vertical" className="thumb w-[132px] max-md:w-[108px]" title={file.name}>
                   <AttachmentMedia variant="image" className="aspect-auto h-20 max-md:h-16 *:[img]:aspect-auto *:[img]:h-full">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={fileUrl(message.id, file.id)} alt={file.name} loading="lazy" className="image-edge rounded-[inherit]" />
                   </AttachmentMedia>
                   <AttachmentTrigger aria-label={`Open ${file.name}`} onClick={(event) => { event.stopPropagation(); setViewing(pictures.indexOf(file)) }} />

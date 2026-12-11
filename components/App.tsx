@@ -16,7 +16,7 @@ import { toBoard } from '@/lib/text'
 import { channelTree, railOrder } from '@/lib/channel-tree'
 import { cn } from '@/lib/utils'
 import { MAKER_NAMES } from '@/lib/maker'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { Spinner } from '@keystoneui/react/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@keystoneui/react/tabs'
@@ -226,7 +226,7 @@ export function App() {
       clearTimeout(reopen)
       feed.close()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Opens the feed again only when whether there is a view, or `load`, changes; not on every new view.
   }, [view === null, load])
 
   const snapshot = state.snapshot
@@ -541,7 +541,7 @@ export function App() {
               <div className="flex items-center justify-between max-md:contents">
                 <span className="flex h-8 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={22} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
                 {/* Search has keys (⌘K, /), and a finger has none: this is its way in. */}
-                <Button variant="ghost" size="icon-sm" className="text-muted-foreground pointer-coarse:size-(--tap)" aria-label="Search or jump to" title="Search or jump to" onClick={() => keys.setPalette(true)}><Search /></Button>
+                <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Search or jump to" title="Search or jump to" onClick={() => keys.setPalette(true)}><Search /></Button>
               </div>
               {/* Who you can call on, first: the agents, each with whether it is at work, and a way to all of them. */}
               <AgentsAtHand agents={agents} picked={pick.picked} busy={busy} onToggle={pick.toggle} onClear={pick.clear} onOpenList={() => go({ channel, thread: null, board: false, list: 'agents' })} />
@@ -552,9 +552,9 @@ export function App() {
               </SidebarGroup>
               <SidebarGroup className="[scrollbar-width:none] max-md:order-3 max-md:flex max-md:w-full max-md:flex-row max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:p-0">
                 <SidebarGroupLabel className="max-md:hidden">Channels</SidebarGroupLabel>
-                <NewChannel onCreate={createChannel} className="absolute top-2.5 right-2 size-7 rounded-md max-md:hidden pointer-coarse:top-1 pointer-coarse:right-0.5 pointer-coarse:size-(--tap)" />
+                <NewChannel onCreate={createChannel} className="absolute top-2.5 right-2 max-md:hidden pointer-coarse:top-1 pointer-coarse:right-0.5" />
                 <Channels paths={railChannels} current={listing ? null : channel} unread={unread.channel} onOpen={(path) => go({ channel: path, thread: null, board, files: filing })} />
-                <NewChannel onCreate={createChannel} className="md:hidden" />
+                <NewChannel onCreate={createChannel} className="size-(--tap) md:hidden" />
               </SidebarGroup>
             </SidebarContent>
             {!wide && (
@@ -598,7 +598,7 @@ export function App() {
       )}
       {/* On a phone the drawer lies over the channel: the channel stays as it was under it, out of reach until it closes. */}
       <section className={cn(panel, 'stream', listing && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>
-        <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
+        <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
           <div className="min-w-0 flex-1">
             <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">
               <span className="mr-1 font-normal text-muted-foreground">#</span>
@@ -703,8 +703,8 @@ export function App() {
         <section className={cn(panel, 'pane')} aria-label="Preview and canvas">
           <Tabs value={paneTab} onValueChange={(next) => next && setTab(next as Tab)} className="min-h-0 flex-1 gap-0">
             <PaneBar tab={paneTab} live={state.live} notice={notice} shown={showing} onReload={() => setReload((count) => count + 1)}>
-              {open && <Button variant="outline" size="xs" className="text-muted-foreground max-md:hidden" onClick={() => showTab('chat')}><MessageSquare data-icon="inline-start" /> Back to the thread</Button>}
-              <Button variant="outline" size="xs" className="text-muted-foreground" onClick={() => void share()}><Share2 data-icon="inline-start" /> Share</Button>
+              {open && <Button variant="outline" size="xs" tone="quiet" className="max-md:hidden" onClick={() => showTab('chat')}><MessageSquare data-icon="inline-start" /> Back to the thread</Button>}
+              <Button variant="outline" size="xs" tone="quiet" onClick={() => void share()}><Share2 data-icon="inline-start" /> Share</Button>
             </PaneBar>
             <TabsContent value="preview" className="flex min-h-0 flex-col">
               <Preview

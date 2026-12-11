@@ -3,8 +3,7 @@
 import { ChevronLeft, ChevronRight, Download, PanelRight } from 'lucide-react'
 import type { Attachment } from '@openmuster/muster'
 import { stepPicture } from '@/lib/viewer'
-import { cn } from '@/lib/utils'
-import { Button, buttonVariants } from '@keystoneui/react/button'
+import { Button, buttonVariants } from '@/components/parade/button'
 import { Modal, ModalContent, ModalTitle } from '@keystoneui/react/modal'
 import { fileUrl } from './bits'
 
@@ -38,22 +37,21 @@ export function ImageViewer(props: { message: number; pictures: Attachment[]; at
           <>
             {/* A stage of one size whatever the picture, so stepping through them never moves the arrows under the pointer. */}
             <div className="flex h-[calc(100dvh-7rem)] min-h-0 items-center justify-center pt-8 max-md:h-[calc(100dvh-9rem)]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img key={url} src={url} alt={file.name} className="image-edge block max-h-full max-w-full rounded-md object-contain" />
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <ModalTitle className="min-w-40 flex-1 truncate text-sm" title={file.name}>{file.name}</ModalTitle>
               {pictures.length > 1 && (
                 <>
-                  <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Previous picture" disabled={at === 0} onClick={() => props.onAt(Math.max(0, at! - 1))}><ChevronLeft /></Button>
+                  <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Previous picture" disabled={at === 0} onClick={() => props.onAt(Math.max(0, at! - 1))}><ChevronLeft /></Button>
                   <span className="font-mono text-xs text-muted-foreground tabular-nums">{at! + 1} / {pictures.length}</span>
-                  <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Next picture" disabled={at === pictures.length - 1} onClick={() => props.onAt(Math.min(pictures.length - 1, at! + 1))}><ChevronRight /></Button>
+                  <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Next picture" disabled={at === pictures.length - 1} onClick={() => props.onAt(Math.min(pictures.length - 1, at! + 1))}><ChevronRight /></Button>
                 </>
               )}
               {props.onShow && (
-                <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => { props.onShow!(file); props.onAt(null) }}><PanelRight data-icon="inline-start" /> Show beside</Button>
+                <Button variant="ghost" size="xs" tone="quiet" onClick={() => { props.onShow!(file); props.onAt(null) }}><PanelRight data-icon="inline-start" /> Show beside</Button>
               )}
-              <a className={cn(buttonVariants({ variant: 'outline', size: 'xs' }), 'rounded-full')} href={url} download={file.name}><Download data-icon="inline-start" /> Download</a>
+              <a className={buttonVariants({ variant: 'outline', size: 'xs', shape: 'pill' })} href={url} download={file.name}><Download data-icon="inline-start" /> Download</a>
             </div>
           </>
         )}

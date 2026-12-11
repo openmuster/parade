@@ -4,9 +4,8 @@ import { Marker } from '@keystoneui/react/marker'
 import { type ReactNode } from 'react'
 import { Bell, BellOff } from 'lucide-react'
 import { type ChannelUnread, type ThreadUnread } from '@/lib/reads'
-import { cn } from '@/lib/utils'
 import { Badge } from '@keystoneui/react/badge'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 
 /** Whether the person is looking: the tab is shown and has the focus. Nothing is marked read otherwise. */
 
@@ -14,7 +13,7 @@ import { Button } from '@keystoneui/react/button'
 export function UnreadBell({ on, toggle }: { on: boolean; toggle: () => void }) {
   const label = on ? 'Notifying you of mentions while this tab is hidden' : 'Notify me of mentions while this tab is hidden'
   return (
-    <Button variant="ghost" size="icon-sm" className={cn('text-muted-foreground', on && 'text-foreground')} aria-pressed={on} aria-label={label} title={label} onClick={toggle}>
+    <Button variant="ghost" size="icon-sm" tone="quiet" aria-pressed={on} aria-label={label} title={label} onClick={toggle}>
       {on ? <Bell /> : <BellOff />}
     </Button>
   )

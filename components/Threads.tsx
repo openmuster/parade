@@ -9,7 +9,7 @@ import type { Member } from '@/lib/roster'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Badge } from '@keystoneui/react/badge'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { Spinner } from '@keystoneui/react/spinner'
 import { toast } from '@/lib/toast'
@@ -21,7 +21,7 @@ import { type Notice } from '@/hooks/use-feed-notice'
 /** A list's bar: its name where a channel's is, and whether the page is following the board (App's notice). */
 export function ListBar({ title, live, notice }: { title: string; live: boolean; notice: Notice }) {
   return (
-    <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
+    <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
       <span className="min-w-0 flex-1">
         <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">{title}</span>
       </span>
@@ -158,7 +158,7 @@ export function FollowToggle({ thread, cursor }: { thread: number; cursor: numbe
     }
   }
   return (
-    <Button variant="outline" size="xs" className="text-muted-foreground aria-pressed:text-foreground" disabled={!known} aria-pressed={known ? following : undefined} title={following ? 'Leave this thread. It drops out of Threads.' : 'Follow this thread. It shows in Threads.'} onClick={() => void toggle()}>
+    <Button variant="outline" size="xs" tone="quiet" disabled={!known} aria-pressed={known ? following : undefined} title={following ? 'Leave this thread. It drops out of Threads.' : 'Follow this thread. It shows in Threads.'} onClick={() => void toggle()}>
       {/* Both words in one cell, as wide as "Following", so the button keeps its width when it is pressed. */}
       <span className="inline-grid">
         <span className={cn('[grid-area:1/1]', following && 'invisible')}>Follow</span>

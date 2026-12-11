@@ -7,9 +7,8 @@ import type { ChannelFiles } from '@/lib/channel-files'
 import { looksLikePicture } from '@/lib/files'
 import type { Member } from '@/lib/roster'
 import { plain } from '@/lib/text'
-import { cn } from '@/lib/utils'
 import { AttachmentTitle } from '@keystoneui/react/attachment'
-import { buttonVariants } from '@keystoneui/react/button'
+import { buttonVariants } from '@/components/parade/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { Ago, fileUrl, size, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
@@ -49,7 +48,6 @@ export function Files({ channel, cursor, members, onOpen }: { channel: string; c
                 <li key={`${entry.message}-${entry.file.id}`} className="channel-file grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg p-2 hover:bg-raise">
                   {picture ? (
                     <button type="button" className="size-10 overflow-hidden rounded-md bg-raise" aria-label={`Open ${entry.file.name}`} onClick={() => setViewing({ message: entry.message, file: entry.file })}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={url} alt="" loading="lazy" className="image-edge size-full rounded-[inherit] object-cover" />
                     </button>
                   ) : (
@@ -62,7 +60,7 @@ export function Files({ channel, cursor, members, onOpen }: { channel: string; c
                       {size(entry.file.size)} · <b className="font-medium text-foreground">{nameOf(entry.by)}</b> · <Ago at={entry.at} title={new Date(entry.at).toLocaleString()} /> · in {topic ? `“${topic}”` : `thread ${entry.thread}`}
                     </span>
                   </button>
-                  <a className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-muted-foreground')} href={url} download={entry.file.name} aria-label={`Download ${entry.file.name}`}><Download /></a>
+                  <a className={buttonVariants({ variant: 'ghost', size: 'icon-sm', tone: 'quiet' })} href={url} download={entry.file.name} aria-label={`Download ${entry.file.name}`}><Download /></a>
                 </li>
               )
             })}

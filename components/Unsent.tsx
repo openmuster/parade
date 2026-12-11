@@ -2,7 +2,7 @@
 
 import { CornerDownLeft, Paperclip, RotateCw, X } from 'lucide-react'
 import type { Pending } from '@/lib/store'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { Chip } from '@/components/parade/chip'
 
 /**
@@ -28,11 +28,11 @@ export function Unsent(props: { entry: Pending; onRetry: () => void; onReply: ()
       )}
       <div className="mt-2 flex gap-1.5">
         {stale ? (
-          <Button variant="outline" size="xs" className="rounded-full" onClick={props.onReply}><CornerDownLeft data-icon="inline-start" /> Send as a reply</Button>
+          <Button variant="outline" size="xs" shape="pill" onClick={props.onReply}><CornerDownLeft data-icon="inline-start" /> Send as a reply</Button>
         ) : (
-          <Button variant="outline" size="xs" className="rounded-full" onClick={props.onRetry}><RotateCw data-icon="inline-start" /> Try again</Button>
+          <Button variant="outline" size="xs" shape="pill" onClick={props.onRetry}><RotateCw data-icon="inline-start" /> Try again</Button>
         )}
-        <Button variant="ghost" size="xs" className="text-muted-foreground" title={stale ? 'Put the words back in the composer' : undefined} onClick={props.onDiscard}><X data-icon="inline-start" /> {stale ? 'Back to the composer' : 'Discard'}</Button>
+        <Button variant="ghost" size="xs" tone="quiet" title={stale ? 'Put the words back in the composer' : undefined} onClick={props.onDiscard}><X data-icon="inline-start" /> {stale ? 'Back to the composer' : 'Discard'}</Button>
       </div>
     </div>
   )

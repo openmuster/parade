@@ -8,7 +8,7 @@ import { previewFor, type Page, type Shown } from '@/lib/preview'
 import { wheelFactor, wheelPixels, zoomAt, type View } from '@/lib/canvas'
 import { cn } from '@/lib/utils'
 import { Badge, BadgeDot } from '@keystoneui/react/badge'
-import { Button, buttonVariants } from '@keystoneui/react/button'
+import { Button, buttonVariants } from '@/components/parade/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@keystoneui/react/empty'
 import { Input } from '@keystoneui/react/input'
 import { TabsList, TabsTrigger } from '@keystoneui/react/tabs'
@@ -32,7 +32,6 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
         {shown.kind === 'url' && <iframe key={`${shown.url}#${props.reload}`} src={shown.url} title="Preview" sandbox={SANDBOX} referrerPolicy="no-referrer" className="size-full flex-1 border-0 bg-white" />}
         {shown.kind === 'picture' && (
           <div className="picture grid min-w-0 flex-1 place-items-center p-5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={fileUrl(shown.message, shown.file.id)} alt={shown.file.name} className="image-edge max-h-full max-w-full rounded-sm object-contain" />
           </div>
         )}
@@ -254,7 +253,6 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
               style={{ translate: `${laid[item.key]!.x}px ${laid[item.key]!.y}px` }}
             >
               {item.kind === 'picture' ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img src={item.src} alt={item.name} draggable={false} loading="lazy" decoding="async" className="pointer-events-none block aspect-[4/3] w-full object-cover" />
               ) : (
                 <div className="grid h-[120px] place-items-center bg-raise text-muted-foreground">{item.kind === 'preview' ? <AppWindow size={26} strokeWidth={1.5} /> : <FileText size={26} strokeWidth={1.5} />}</div>
@@ -275,10 +273,10 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
           </Empty>
         )}
         <div data-zoom className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-full border bg-raise p-[3px]">
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Zoom out" onClick={() => zoomBy(0.85)}><Minus /></Button>
+          <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Zoom out" onClick={() => zoomBy(0.85)}><Minus /></Button>
           <output className="min-w-11 text-center font-mono text-xs text-muted-foreground">{Math.round(view.zoom * 100)}%</output>
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Zoom in" onClick={() => zoomBy(1.18)}><Plus /></Button>
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Put everything back" onClick={() => { setPlaces({}); save(storage, {}); look(HOME) }}><Scan /></Button>
+          <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Zoom in" onClick={() => zoomBy(1.18)}><Plus /></Button>
+          <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Put everything back" onClick={() => { setPlaces({}); save(storage, {}); look(HOME) }}><Scan /></Button>
         </div>
       </div>
     </div>
@@ -304,15 +302,15 @@ export function Live({ live, notice, className }: { live: boolean; notice: Notic
 export function PaneBar(props: { tab: 'preview' | 'canvas'; live: boolean; notice: Notice; shown: Shown; onReload: () => void; children?: React.ReactNode }) {
   const href = props.shown.kind === 'url' ? props.shown.url : props.shown.kind === 'picture' ? fileUrl(props.shown.message, props.shown.file.id) : null
   return (
-    <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
+    <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
       <TabsList className="max-md:hidden" aria-label="Beside the thread">
         <TabsTrigger value="preview" className="pointer-coarse:h-(--tap)">Preview</TabsTrigger>
         <TabsTrigger value="canvas" className="pointer-coarse:h-(--tap)">Canvas</TabsTrigger>
       </TabsList>
       <Live live={props.live} notice={props.notice} />
       <span className="flex-1" />
-      {props.tab === 'preview' && props.shown.kind === 'url' && <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
-      {props.tab === 'preview' && href && <a className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-muted-foreground')} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
+      {props.tab === 'preview' && props.shown.kind === 'url' && <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
+      {props.tab === 'preview' && href && <a className={buttonVariants({ variant: 'ghost', size: 'icon-sm', tone: 'quiet' })} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
       {props.children}
     </div>
   )

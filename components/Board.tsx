@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { DndContext, DragOverlay, MouseSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core'
 import { ArrowRight, Hand, Link2, Plus, RotateCcw } from 'lucide-react'
 import type { TaskListing } from '@openmuster/muster'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@keystoneui/react/field'
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 import { Textarea } from '@keystoneui/react/textarea'
@@ -158,7 +158,7 @@ export function Board(props: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
+      <div className="flex min-h-13 flex-none items-center gap-2 border-b px-3 py-2">
         <span className="text-sm text-muted-foreground">
           {shown} {shown === 1 ? 'task' : 'tasks'}
           {called > 0 && `, ${called} called off`}
@@ -235,7 +235,7 @@ function ColumnView(props: { column: Column; count: number; fades: boolean; lift
         <h3 id={id} className="truncate text-sm font-medium">{COLUMN_NAMES[column]}</h3>
         <span className="text-xs text-muted-foreground tabular-nums">{props.count}</span>
         <span className="flex-1" />
-        {props.onAdd && <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label={`New task in ${COLUMN_NAMES[column]}`} onClick={props.onAdd}><Plus /></Button>}
+        {props.onAdd && <Button variant="ghost" size="icon-xs" tone="quiet" aria-label={`New task in ${COLUMN_NAMES[column]}`} onClick={props.onAdd}><Plus /></Button>}
       </header>
       {/* A card's corners (rounded-sm) are the column's less this 8px padding, so the curves at its foot share a centre. */}
       <div role="listbox" aria-labelledby={id} className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
@@ -343,8 +343,9 @@ function NewTask(props: { open: boolean; backlog: boolean; channel: string; onCl
                 onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void make(props.backlog) } }}
                 placeholder="Fix the login redirect"
                 className="min-h-24"
+                aria-describedby={`${id}-hint`}
               />
-              <FieldDescription>Naming an agent with @ brings it in at once, as it does in a thread, even when the task is parked.</FieldDescription>
+              <FieldDescription id={`${id}-hint`}>Naming an agent with @ brings it in at once, as it does in a thread, even when the task is parked.</FieldDescription>
             </Field>
           </FieldGroup>
         </form>
