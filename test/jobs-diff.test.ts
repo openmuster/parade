@@ -289,6 +289,29 @@ describe('GET /api/jobs/diff', () => {
     expect(JSON.stringify(await response.json())).toContain("host hasn't seen this task's branch yet")
   })
 
+  it('diffs the tip the host recorded, not where the branch moved since, and says it moved', async () => {
+    const id = await doneTask()
+    const name = `muster/${HASH}/${id}`
+    const a = branch(name, { 'src/a.ts': 'recorded\n' })
+    const saved = job([id], { branches: { [id]: { branch: name, tip: a } } })
+    const still = await diff(saved.id, id)
+    expect(still.tip).toBe(a)
+    expect(still.moved).toBeUndefined()
+    // The branch moves on to B after the host looked at it.
+    git(owner, 'checkout', '-q', name)
+    writeFileSync(join(owner, 'src', 'late.ts'), 'not reviewed\n')
+    git(owner, 'add', '-A')
+    git(owner, 'commit', '-q', '-m', 'later')
+    const b = git(owner, 'rev-parse', 'HEAD')
+    git(owner, 'checkout', '-q', 'main')
+    const got = await diff(saved.id, id)
+    expect(got.tip).toBe(a)
+    expect(got.files.map((f) => f.path)).toEqual(['src/a.ts'])
+    expect(got.commands.map((c) => c.command)).toContain(`git merge --no-ff -m 'Merge ${name}' ${a}`)
+    expect(got.commands.map((c) => c.command).join('\n')).not.toContain(b)
+    expect(got.moved).toBe('The branch moved since parade’s host looked at it: this shows what the host saw.')
+  })
+
   it('redacts line by line: an unclosed BEGIN in an early file hides its key, and the later file stays visible', async () => {
     const id = await doneTask()
     const body = 'MIIEowIBAAKCAQEAexampleexampleexample'

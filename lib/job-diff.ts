@@ -38,7 +38,10 @@ export type MergeCommand = { label: string; command: string }
  * GET /api/jobs/diff. `base` and `tip`: the commits diffed, `base..tip`. `cut`: some file isn't shown whole.
  * `hidden`: values redacted in the patch, in the files `hiddenIn` names.
  */
-export type JobDiff = { branch: string; base: string; tip: string; files: DiffFile[]; patch: string; cut: boolean; hidden: number; hiddenIn: string[]; commands: MergeCommand[] }
+/** `moved`: the branch's live tip isn't the one the host recorded, which is the one shown; said in these words. */
+export type JobDiff = { branch: string; base: string; tip: string; files: DiffFile[]; patch: string; cut: boolean; hidden: number; hiddenIn: string[]; commands: MergeCommand[]; moved?: string }
+
+export const MOVED = 'The branch moved since parade’s host looked at it: this shows what the host saw.'
 
 /** What a page asked for that isn't there to show: answered as 404, with these words. */
 export class NotFound extends Error {}
@@ -298,8 +301,12 @@ export async function jobDiff(job: Job, id: number, branch: string): Promise<Job
     // A stage whose start was never recorded: the work's base is what its branches all grew from.
     from = job.base
   }
-  const tip = await commitOf(job.repo, `refs/heads/${branch}`)
-  if (tip === null) throw new NotFound(`${branch} isn't in the work's repository: it may have been merged and deleted, or renamed.`)
+  // The tip the host recorded for this branch is the one reviewed and merged; only with no record is the live ref read.
+  const recorded = job.branches?.[id]?.branch === branch ? job.branches[id]!.tip : null
+  const live = await commitOf(job.repo, `refs/heads/${branch}`)
+  const tip = recorded === null ? live : await commitOf(job.repo, recorded)
+  if (tip === null) throw new NotFound(recorded === null ? `${branch} isn't in the work's repository: it may have been merged and deleted, or renamed.` : `The commit the host recorded for ${branch} isn't in the work's repository any more.`)
+  const moved = recorded !== null && live !== tip
   const base = await commitOf(job.repo, from)
   if (base === null) throw new NotFound('The commit this task started from isn\'t in the work\'s repository any more.')
   const range = `${base}..${tip}`
@@ -326,5 +333,5 @@ export async function jobDiff(job: Job, id: number, branch: string): Promise<Job
   }
   const { files, patch, hidden } = layOut(groups, outputs)
   const hiddenIn = files.filter((file) => file.hidden > 0).map((file) => file.path)
-  return { branch, base, tip, files, patch, cut: files.some((file) => file.shown !== 'whole'), hidden, hiddenIn, commands: await commandsOf(job, branch, tip, stage) }
+  return { branch, base, tip, files, patch, cut: files.some((file) => file.shown !== 'whole'), hidden, hiddenIn, commands: await commandsOf(job, branch, tip, stage), ...(moved ? { moved: MOVED } : {}) }
 }

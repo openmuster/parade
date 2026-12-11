@@ -121,6 +121,7 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
         {problem && <p role="alert" className="text-sm text-pretty text-warn">{problem}</p>}
         {diff && (
           <div className="flex min-w-0 flex-col gap-4">
+            {diff.moved && <p role="status" className="moved m-0 text-xs text-pretty text-warn">{diff.moved}</p>}
             {flagged.length > 0 && (
               <Alert variant="warning">
                 <AlertTitle>{flagged.length === 1 ? '1 flagged path' : `${flagged.length} flagged paths`}: review before merging</AlertTitle>
