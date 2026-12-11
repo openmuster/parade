@@ -42,7 +42,7 @@ export function runArgs(job: Job, task: JobTask, opts: { outside: boolean; onBoa
   const before = stage > 1 ? job.stages?.[stage - 1] : undefined
   if (stage > 1 && !before) throw new Error(`stage ${stage - 1} isn't merged, so #${task.id} of stage ${stage} has nothing to start from`)
   return [
-    'run', String(task.id), '--as', task.worker, '--agent', 'claude', '--task-worktree', '--cwd', job.repo, '--base', before ? before.tip : job.base,
+    'run', String(task.id), '--as', task.worker, '--agent', 'claude', ...(job.model ? ['--model', job.model] : []), '--task-worktree', '--cwd', job.repo, '--base', before ? before.tip : job.base,
     '--worktree-root', opts.worktreeRoot, '--budget', String(job.budget), '--timeout', job.timeout, '--idle-timeout', '15m',
     ...(sandboxed
       ? ['--sandbox', ...allowedHosts(job.hosts).flatMap((h) => ['--allow-host', h]), '--env', 'npm_config_store_dir=.pnpm-store']

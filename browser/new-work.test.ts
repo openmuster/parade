@@ -44,6 +44,7 @@ async function open(path: string, keyed = true): Promise<Page> {
   const page = await context.newPage()
   page.on('close', () => void context.close().catch(() => undefined))
   page.on('pageerror', (error) => problems.push(error.message))
+  await page.route('**/api/projects?*', route => route.fulfill({ json: { ok: { repo: join(dir, 'repo'), base: 'main', branches: ['main'], scripts: [], recent: [], children: [] } } }))
   await page.goto(`${url}${path}`)
   if (keyed) await page.locator('.live.on:visible').first().waitFor()
   return page
@@ -81,6 +82,8 @@ async function describeWork(page: Page, text = 'Fix the login redirect'): Promis
   const field = page.getByLabel('Repo, a full path')
   await field.fill(join(dir, 'repo'))
   await field.press('Enter')
+  await field.waitFor({ state: 'hidden' })
+  await composer(page).getByText(/^Advanced/).click()
   await composer(page).getByLabel('Describe the work').focus()
 }
 
@@ -112,15 +115,15 @@ afterAll(async () => {
 })
 
 describe('new-work', () => {
-  it('keeps New task as it was while no host runs work, and N does nothing', async () => {
+  it('keeps creation visible offline and can add a board task without an agent', async () => {
     hostRuns(false)
     const page = await open('/?c=dev&v=board')
-    await page.getByRole('button', { name: 'New task', exact: true }).waitFor()
-    expect(await page.getByRole('button', { name: 'New work' }).count()).toBe(0)
-    await page.keyboard.press('n')
-    expect(await page.getByRole('dialog').count()).toBe(0)
-    await page.getByRole('button', { name: 'New task', exact: true }).click()
-    await page.getByRole('dialog', { name: 'New task in #dev' }).waitFor()
+    await page.getByRole('button', { name: 'New work' }).click()
+    await composer(page).getByText(/Agents offline/).waitFor()
+    expect(await composer(page).getByRole('button', { name: 'Swarm' }).isDisabled()).toBe(true)
+    await composer(page).getByLabel('Describe the work').fill('Review the release')
+    await composer(page).getByRole('button', { name: 'Add task' }).click()
+    await page.getByText('Review the release').first().waitFor()
     await page.close()
   })
 
@@ -146,21 +149,11 @@ describe('new-work', () => {
     const page = await open('/?c=dev&v=board')
     const sent = jobRoutes(page)
     await describeWork(page)
-    const chip = composer(page).getByRole('button', { name: /^Type: / })
-    await expect.poll(() => chip.textContent()).toBe('Task · guessed')
-    expect(await chip.getAttribute('aria-label')).toBe('Type: Task, guessed')
-    // The box says what Tab does there, and how to leave it.
-    expect(await composer(page).getByLabel('Describe the work').evaluate((el) => document.getElementById(el.getAttribute('aria-describedby')!)?.textContent)).toBe('Tab changes the type · Shift+Tab to leave')
-    // Tab steps the type, and it is no longer a guess; a screen reader hears the new one.
+    const agent = composer(page).getByRole('button', { name: 'Agent', exact: true })
+    expect(await agent.getAttribute('aria-pressed')).toBe('true')
     await page.keyboard.press('Tab')
-    await expect.poll(() => chip.textContent()).toBe('Goal')
-    expect(await chip.getAttribute('aria-label')).toBe('Type: Goal')
-    await expect.poll(() => composer(page).locator('[aria-live=polite]').textContent()).toBe('Type: Goal')
-    // The chip's own description is about the chip.
-    expect(await chip.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby')!)?.textContent)).toBe('Changes the type: Task, Goal, Plan.')
-    await page.keyboard.press('Tab')
-    await page.keyboard.press('Tab')
-    await expect.poll(() => chip.textContent()).toBe('Task')
+    expect(await agent.getAttribute('aria-pressed')).toBe('true')
+    expect(await composer(page).getByLabel('Describe the work').evaluate(el => el !== document.activeElement)).toBe(true)
     // The defaults line: parade's, as no work has run in #dev.
     await composer(page).getByRole('button', { name: /^Access: Sandboxed/ }).waitFor()
     await composer(page).getByRole('button', { name: /^Budget: \$5/ }).waitFor()
@@ -183,27 +176,39 @@ describe('new-work', () => {
     await page.close()
   })
 
-  it('a goal is checked by the command in backticks, shown to change', async () => {
+  it('keeps filenames out of commands and sends an explicit goal check to lead', async () => {
     hostRuns(true)
     const page = await open('/?c=dev&v=board')
-    const sent = jobRoutes(page)
-    await describeWork(page, 'Make `pnpm check` pass')
-    await expect.poll(() => composer(page).getByRole('button', { name: /^Type: / }).textContent()).toBe('Goal · guessed')
-    expect(await composer(page).getByLabel('Check').inputValue()).toBe('pnpm check')
-    await page.keyboard.press('ControlOrMeta+Enter')
-    await startSheet(page).waitFor()
-    expect((sent.sheet[0]!.card as { tasks: unknown[] }).tasks).toEqual([{ text: 'Make `pnpm check` pass', worker: 'worker', check: 'pnpm check' }])
+    await describeWork(page, 'Update `README.md`')
+    const box = composer(page)
+    expect(await box.getByLabel('Check', { exact: true }).count()).toBe(0)
+    await box.getByRole('button', { name: 'Goal', exact: true }).click()
+    const check = box.getByLabel('Check', { exact: true })
+    expect(await check.inputValue()).toBe('')
+    await check.fill('npm test')
+    let sent = ''
+    await page.route('**/api/jobs/propose', route => {
+      sent = route.request().postDataJSON().text
+      return route.abort()
+    })
+    await box.getByRole('button', { name: 'Ask lead to plan' }).click()
+    await expect.poll(() => sent).toBe('Update `README.md`\nRequired verification command: npm test')
     await page.close()
   })
 
-  it('a plan says it goes to lead, and ⌘Enter starts nothing', async () => {
+  it('routes /swarm through planning with no direct start', async () => {
     hostRuns(true)
     const page = await open('/?c=dev&v=board')
     const sent = jobRoutes(page)
-    await describeWork(page, 'add the column and update the docs')
-    await expect.poll(() => composer(page).getByRole('button', { name: /^Type: / }).textContent()).toBe('Plan · guessed')
+    await describeWork(page, '/swarm fix login')
+    let plan = ''
+    await page.route('**/api/jobs/propose', route => {
+      plan = route.request().postDataJSON().type
+      return route.abort()
+    })
+    await composer(page).getByRole('button', { name: 'Create plan' }).waitFor()
     await page.keyboard.press('ControlOrMeta+Enter')
-    await composer(page).getByText('A Plan needs lead’s proposal').waitFor()
+    await expect.poll(() => plan).toBe('plan')
     expect(sent.sheet).toEqual([])
     await page.close()
   })
@@ -320,7 +325,7 @@ describe('new-work', () => {
     expect(await composer(page).getByLabel('Describe the work').inputValue()).toBe('Fix the login redirect')
     // The focus stays in the dialog that is open. From its Start button, Tab moves on and stays inside; Shift+Tab walks
     // back through every control (out of the description too, where Tab steps the type) and comes round to Start again.
-    const startAs = composer(page).getByRole('button', { name: /^Start as / })
+    const startAs = composer(page).getByRole('button', { name: /^Review and start/ })
     await startAs.focus()
     // Read once the focus has settled: Base UI's trap passes it through a guard at its edges and on into the dialog.
     const mark = () => page.evaluate(async () => {
@@ -360,6 +365,7 @@ describe('new-work', () => {
 
     // Full access is asked for each time: closing the composer puts it back to Sandboxed.
     await page.getByRole('button', { name: 'New work' }).click()
+    await composer(page).getByText(/^Advanced/).click()
     await composer(page).getByRole('button', { name: /^Access/ }).click()
     await page.getByLabel('Access', { exact: true }).selectOption('full')
     await page.keyboard.press('Escape')
@@ -367,6 +373,7 @@ describe('new-work', () => {
     await page.keyboard.press('Escape')
     await composer(page).waitFor({ state: 'hidden' })
     await page.getByRole('button', { name: 'New work' }).click()
+    await composer(page).getByText(/^Advanced/).click()
     await composer(page).getByRole('button', { name: /^Access: Sandboxed/ }).waitFor()
     await page.keyboard.press('Escape')
     await composer(page).waitFor({ state: 'hidden' })
@@ -417,7 +424,8 @@ describe('run it here', () => {
       }
     })
     const sent = jobRoutes(page)
-    await page.goto(`${url}${path}`)
+    await page.route('**/api/projects?*', route => route.fulfill({ json: { ok: { repo: join(dir, 'repo'), base: 'main', branches: ['main'], scripts: [], recent: [], children: [] } } }))
+  await page.goto(`${url}${path}`)
     return { page, sent }
   }
 
@@ -471,7 +479,7 @@ describe('run it here', () => {
     const box = page.getByRole('dialog', { name: 'New work in #asks-fresh' })
     await box.waitFor()
     expect(await box.getByLabel('Describe the work').inputValue()).toBe(`/task ${TEXT}`)
-    await expect.poll(() => box.getByRole('button', { name: /^Type: / }).textContent()).toBe('Task')
+    expect(await box.getByRole('button', { name: 'Agent', exact: true }).getAttribute('aria-pressed')).toBe('true')
     await box.getByText('Locked by /task', { exact: true }).waitFor()
     // Text from outside: Sandboxed only, and nothing goes to lead; ⌘Enter to the sheet is the one way on.
     const access = box.getByRole('button', { name: /^Access: Sandboxed/ })
@@ -493,9 +501,7 @@ describe('run it here', () => {
     await words.fill(`Please: ${TEXT}`)
     expect(await access.isDisabled()).toBe(true)
     expect(await ask.isDisabled()).toBe(true)
-    // Read for a type, the words may guess a Goal: no check is taken from them.
-    await expect.poll(() => box.getByRole('button', { name: /^Type: / }).textContent()).toBe('Goal · guessed')
-    expect(await box.getByLabel('Check').inputValue()).toBe('')
+    expect(await box.getByLabel('Check', { exact: true }).count()).toBe(0)
     await words.fill(`/task ${TEXT}`)
     expect(sent.sheet).toEqual([])
     // A repo picked, ⌘Enter takes it to the sheet, marked outside.
@@ -503,6 +509,7 @@ describe('run it here', () => {
     const field = page.getByLabel('Repo, a full path')
     await field.fill(join(dir, 'repo'))
     await field.press('Enter')
+    await box.getByRole('button', { name: 'Repo: ' + join(dir, 'repo') }).waitFor()
     await box.getByLabel('Describe the work').focus()
     await page.keyboard.press('ControlOrMeta+Enter')
     await startSheet(page).waitFor()
@@ -546,6 +553,7 @@ describe('run it here', () => {
     await page.getByRole('option', { name: /New work/ }).click()
     await box.waitFor()
     expect(await words.inputValue()).toBe('')
+    await box.getByText(/^Advanced/).click()
     expect(await access.isDisabled()).toBe(false)
     expect(await ask.isDisabled()).toBe(false)
     await page.keyboard.press('Escape')
@@ -557,6 +565,7 @@ describe('run it here', () => {
     expect(await access.isDisabled()).toBe(true)
     await box.getByRole('button', { name: 'Clear outside text' }).click()
     expect(await words.inputValue()).toBe('')
+    await box.getByText(/^Advanced/).click()
     expect(await access.isDisabled()).toBe(false)
     expect(await ask.isDisabled()).toBe(false)
 
@@ -564,10 +573,11 @@ describe('run it here', () => {
     await words.fill('My own words')
     hostRuns(false)
     await team.post({ channel: 'asks-sticky', text: 'The host stopped' })
-    await box.waitFor({ state: 'hidden' })
+    await box.getByText(/Agents offline/).waitFor()
     hostRuns(true)
     await team.post({ channel: 'asks-sticky', text: 'The host is back' })
-    await box.waitFor()
+    await box.getByText(/Agents offline/).waitFor({ state: 'hidden' })
+    await box.getByText(/^Advanced/).click()
     expect(await words.inputValue()).not.toContain(TEXT)
     expect(await access.isDisabled()).toBe(false)
     await page.close()
@@ -597,7 +607,8 @@ describe('run it here', () => {
     const asked = (await team.taskCreate({ channel: 'asks-off', text: 'Pick a day' })).task
     const claim = await team.as('claude').taskClaim({ id: asked.id })
     await team.as('claude').taskBlock({ id: asked.id, token: claim.token, kind: 'needs_input', reason: 'Monday?' })
-    await page.goto(`${url}/?c=asks-off&t=${asked.id}`)
+    await page.route('**/api/projects?*', route => route.fulfill({ json: { ok: { repo: join(dir, 'repo'), base: 'main', branches: ['main'], scripts: [], recent: [], children: [] } } }))
+  await page.goto(`${url}/?c=asks-off&t=${asked.id}`)
     await expect.poll(() => note.locator('.receiver').getAttribute('data-receiver')).toBe('named')
     expect(await note.getByRole('button', { name: 'Run it here' }).count()).toBe(0)
     await page.close()

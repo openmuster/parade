@@ -296,6 +296,20 @@ describe('supervisor', () => {
     expect(await Promise.all(ids.map(stateOf))).toEqual(['completed', 'completed'])
   }, SLOW)
 
+  it('holds a paused job through startup and sweeps, then resumes once', async () => {
+    const id = await task('paused')
+    const saved = job([id], { paused: true })
+    const starts: { argv: string[]; env: Record<string, string> }[] = []
+    sup = supervisor({ team, served, spawn: capture(starts), env, worktreeRoot, guard: GUARD, sweepMs: 100 })
+    await sup.start()
+    await sleep(300)
+    expect(starts).toEqual([])
+    await updateJob(saved.id, j => { j.paused = false }, env)
+    await until('launch after resume', () => starts.length > 0)
+    await sleep(200)
+    expect(starts.map(start => start.argv[1])).toEqual([String(id)])
+  }, SLOW)
+
   it('launches a task once, however many ready events race with start()', async () => {
     const id = await task('raced')
     await preAnswer(id)

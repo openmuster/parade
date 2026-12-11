@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Button } from './parade/button'
+import { useElapsed } from '@/hooks/use-working'
 import { cn } from '@/lib/utils'
 import type { WorkSummary, WorkTaskState } from '@/lib/work-state'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
@@ -8,7 +10,7 @@ import { Spinner } from '@keystoneui/react/spinner'
 import { STATE_NAMES, StateDot, WorkTaskCard, type WorkActions } from './cards/WorkTaskCard'
 
 /** What every action says while no host runs work. */
-export const HOST_DOWN = 'parade’s host isn’t running: nothing starts or stops, and actions are off until it is back (pnpm dev).'
+export const HOST_DOWN = 'parade’s host isn’t running: nothing starts or stops, and actions are off until it is back.'
 
 /**
  * A work's Board (spec section 7), beside its work thread: its tasks, each in its state with its one main action, read
@@ -58,6 +60,7 @@ export function WorkView(props: { id: string; work: WorkSummary | null; loaded: 
       >
         <span className="line-clamp-2" title={props.hostDown ? HOST_DOWN : undefined}>{props.hostDown ? HOST_DOWN : work ? `#${work.channel} · ${work.tasks.length === 1 ? '1 task' : `${work.tasks.length} tasks`} · parade’s host runs it` : ''}</span>
       </div>
+      {work && <Progress key={work.id} work={work} actions={props.actions} down={props.hostDown} />}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5">
         {!props.loaded ? (
           <Empty><EmptyHeader><Spinner className="text-muted-foreground" /><EmptyDescription>Reading the work…</EmptyDescription></EmptyHeader></Empty>
@@ -86,4 +89,28 @@ export function NoWorkThread({ channel, onChannel }: { channel: string; onChanne
       </Empty>
     </section>
   )
+}
+
+function Progress({ work, actions, down }: { work: WorkSummary; actions: Omit<WorkActions, 'off'>; down: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const elapsed = useElapsed(Date.parse(work.approvedAt ?? ''))
+  const done = work.tasks.filter(t => t.state === 'done').length
+  const needs = work.tasks.filter(t => ['needs', 'checkFailed'].includes(t.state)).length
+  const pause = async () => {
+    setBusy(true)
+    try { await actions.act({ do: work.paused ? 'jobResume' : 'jobPause', job: work.id }) }
+    finally { setBusy(false) }
+  }
+  return <div className="grid gap-2 border-b px-3 py-2 text-xs tabular-nums">
+    <div className="flex flex-wrap items-center gap-2">
+      <strong>{done} of {work.tasks.length} complete</strong>
+      {needs > 0 && <span className="text-warn">{needs} need attention</span>}
+      {work.budget !== undefined && <span>{work.spent !== undefined && <> ${work.spent.toFixed(2)} spent · </>}${Number(work.budget.toFixed(2))} budget</span>}
+      {!work.closed && Number.isFinite(elapsed) && <span>{Math.floor(elapsed / 60)}m {elapsed % 60}s</span>}
+      {down ? <a href="/settings#agents" className="ml-auto inline-flex h-8 items-center underline">Check service</a> : !work.closed && done < work.tasks.length &&
+        <Button size="sm" variant="outline" className="ml-auto h-8" disabled={busy} onClick={pause}>{work.paused ? 'Resume queue' : 'Pause queue'}</Button>}
+    </div>
+    <progress className="h-1 w-full accent-current" aria-label="Tasks complete" value={done} max={work.tasks.length || 1} />
+    {work.paused && <p role="status">Paused. Running tasks can finish. Queued tasks will wait.</p>}
+  </div>
 }

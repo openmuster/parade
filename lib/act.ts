@@ -24,6 +24,7 @@ export type Act =
   | { do: 'delete'; id: number }
   | { do: 'maker'; actor: string; maker: Maker | null }
   // Work: each changes running work, so app/api/act takes them only with the key (lib/job-act.ts).
+  | { do: 'jobPause' | 'jobResume'; job: string }
   | { do: 'jobStop'; job: string }
   | { do: 'jobRetry'; job: string; task: number }
   | { do: 'checkAccept'; job: string; task: number }
@@ -176,6 +177,8 @@ export async function act(team: Board, body: unknown, env: Record<string, string
       return deleteOwn(team, id(ask.id, 'id'))
     case 'maker':
       return confirmMaker(team, ask.actor, ask.maker)
+    case 'jobPause':
+    case 'jobResume':
     case 'jobStop':
     case 'jobRetry':
     case 'checkAccept':

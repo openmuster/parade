@@ -108,7 +108,7 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
       >
         <ModalHeader>
           <ModalTitle>Start sheet</ModalTitle>
-          <ModalDescription>What is about to run, as parade will run it. Read it, then start.</ModalDescription>
+          <ModalDescription>Review the project, access and checks before starting. {card && <>Total budget ${Number((card.budget * n).toFixed(2))} · {n} × ${card.budget}</>}</ModalDescription>
         </ModalHeader>
         {full && (
           <Alert variant="error">

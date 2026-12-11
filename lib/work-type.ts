@@ -3,24 +3,14 @@
 
 export type WorkType = 'task' | 'goal' | 'plan'
 
-export const TYPES: WorkType[] = ['task', 'goal', 'plan']
-export const TYPE_NAMES: Record<WorkType, string> = { task: 'Task', goal: 'Goal', plan: 'Plan' }
+const PREFIX = /^\/(task|agent|goal|plan|swarm)(?:\s+|$)/i
 
-/** The type after this one, as Tab steps through them: Task, Goal, Plan, and round again. */
-export const nextType = (type: WorkType): WorkType => TYPES[(TYPES.indexOf(type) + 1) % TYPES.length]!
-
-const PREFIX = /^\/(task|goal|plan)(?:\s+|$)/i
-
-/** A `/task`, `/goal` or `/plan` at the start, which locks the type, and the text without it. */
 export function typed(text: string): { type: WorkType | null; text: string } {
   const match = PREFIX.exec(text)
-  return match ? { type: match[1]!.toLowerCase() as WorkType, text: text.slice(match[0].length) } : { type: null, text }
-}
-
-/** The first command in backticks: what a goal is checked by. */
-export function checkOf(text: string): string | null {
-  const match = /`([^`\n]+)`/.exec(text)
-  return match?.[1]?.trim() || null
+  if (!match) return { type: null, text }
+  const word = match[1]!.toLowerCase()
+  const type = word === 'swarm' || word === 'plan' ? 'plan' : word === 'goal' ? 'goal' : 'task'
+  return { type, text: text.slice(match[0].length) }
 }
 
 /** "until …", or "so that … passes": the work goes on until something holds. */
@@ -37,13 +27,13 @@ const twoVerbs = (text: string): boolean =>
 
 /**
  * The type a description reads as. A `/task`, `/goal` or `/plan` prefix decides it. Otherwise: "until", "so that …
- * passes" or a command in backticks make a goal; more than one line, a list, or " and " between two verbs make a
+ * passes" make a goal; more than one line, a list, or " and " between two verbs make a
  * plan; anything else is a task.
  */
 export function guessType(input: string): WorkType {
   const { type, text } = typed(input)
   if (type) return type
-  if (UNTIL.test(text) || checkOf(text) !== null) return 'goal'
+  if (UNTIL.test(text)) return 'goal'
   const lines = text.split('\n').filter((line) => line.trim() !== '')
   if (lines.length > 1 || LIST.test(text) || twoVerbs(text)) return 'plan'
   return 'task'
@@ -94,7 +84,7 @@ export type WorkCard = {
 export function startable(input: { text: string; type: WorkType; check: string; channel: string; settings: WorkSettings }): { card: WorkCard } | { why: string } {
   const text = typed(input.text).text.trim()
   if (!text) return { why: 'Describe the work first.' }
-  if (input.type === 'plan') return { why: 'A Plan needs lead’s proposal. Press Tab for a Task or a Goal to start it now.' }
+  if (input.type === 'plan') return { why: 'Create a plan for review before starting a swarm.' }
   const check = input.type === 'goal' ? input.check.trim() : null
   if (check === '') return { why: 'A Goal needs a check: the command that passes once it is done.' }
   const { repo, base, access, hosts, budget, timeout, worker } = input.settings

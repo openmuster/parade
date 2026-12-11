@@ -14,9 +14,9 @@ import { APPROVAL } from './routing.ts'
 type Env = Record<string, string | undefined>
 
 /** The actions that change work, which app/api/act takes only with the key. */
-export const WORK_ACTS: ReadonlySet<string> = new Set(['jobStop', 'jobRetry', 'checkAccept', 'takeOver'])
+export const WORK_ACTS: ReadonlySet<string> = new Set(['jobPause', 'jobResume', 'jobStop', 'jobRetry', 'checkAccept', 'takeOver'])
 
-export const WORK_DOWN = "parade's host isn't running work, so nothing was changed. Start it with pnpm dev, then try again."
+export const WORK_DOWN = "parade's host isn't running work, so nothing was changed. Reconnect in agent settings, then try again."
 
 /** The hold `checkAccept` releases: a check that failed, held for the owner to accept or not. */
 export const CHECK_HOLD = 'verify_failed'
@@ -41,6 +41,15 @@ const open = (job: Job): void => {
 export async function workAct(team: Board, ask: Record<string, unknown>, env: Env): Promise<unknown> {
   if (!hostRunsWork(env)) throw new Refusal('down', WORK_DOWN)
   const job = await jobOf(team, ask.job, env)
+  if (ask.do === 'jobPause' || ask.do === 'jobResume') {
+    const paused = ask.do === 'jobPause'
+    const saved = await updateJob(job.id, fresh => {
+      open(fresh)
+      fresh.paused = paused
+    }, env)
+    if (!saved) throw new Refusal('not_found', 'Work no longer available.')
+    return { paused }
+  }
   if (ask.do === 'jobStop') return stopJob(job.id, env)
   const id = taskOf(job, ask.task)
   const task = await team.task(id)

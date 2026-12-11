@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { read, Refused } from '@/lib/client'
+import { read, write, Refused } from '@/lib/client'
 import type { DiffFile, JobDiff } from '@/lib/job-diff'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/parade/button'
@@ -87,15 +87,19 @@ function FileDiff({ file, patch }: { file: DiffFile; patch: string }) {
 /**
  * A done task's changes, for review before merging (spec section 9): the files, the ones that steer later agents or
  * the install flagged and listed first, how many values redaction hid and where, the commands to merge the commit
- * reviewed by hand, to copy, and the patch, one section per file, cut at 512 KB. Parade merges nothing: there is no
- * merge button, only the commands.
+ * reviewed by hand, and the patch. Complete reviews may also merge locally after confirmation.
  */
-export function DiffView({ job, task, open, onClose }: { job: string; task: number; open: boolean; onClose: () => void }) {
+export function DiffView({ job, task, open, onClose, onRevise }: { onRevise?: (task: number, repo: string, base: string, tip: string) => void; job: string; task: number; open: boolean; onClose: () => void }) {
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
   const [diff, setDiff] = useState<JobDiff | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
     if (!open) return
     const gone = { now: false }
+    setConfirm(false)
+    setNotice('')
     setDiff(null)
     setProblem(null)
     read<JobDiff>(`/api/jobs/diff?job=${encodeURIComponent(job)}&task=${task}`).then(
@@ -105,6 +109,17 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
     return () => { gone.now = true }
   }, [open, job, task])
 
+  const review = diff?.review
+  async function decide(decision: 'merge' | 'discard' | 'restore') {
+    if (!review || !diff || busy) return
+    setBusy(true)
+    setNotice('')
+    try {
+      await write('/api/jobs/review', { job, task, tip: diff.tip, base: diff.base, head: review.target?.head ?? '', decision })
+      setDiff({ ...diff, review: { ...review, decision: decision === 'restore' ? undefined : decision } })
+    } catch (e) { setNotice((e as Error).message) }
+    finally { setConfirm(false); setBusy(false) }
+  }
   const flagged = diff?.files.filter((file) => file.flagged) ?? []
   const range = diff ? `git diff ${diff.base}..${diff.tip}` : ''
   return (
@@ -113,7 +128,7 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
         <ModalHeader>
           <ModalTitle>What #{task} changed</ModalTitle>
           <ModalDescription>
-            {diff ? <><code className="font-mono select-all">{diff.branch}</code> against <code className="font-mono">{diff.base.slice(0, 10)}</code>, the commit it started from. Review it, then merge it yourself.</> : 'Its branch against the commit it started from.'}
+            {diff ? <><code className="font-mono select-all">{diff.branch}</code> against <code className="font-mono">{diff.base.slice(0, 10)}</code>, the commit it started from. Review the patch before merging.</> : 'Its branch against the commit it started from.'}
           </ModalDescription>
         </ModalHeader>
         {/* The view is as tall reading the diff as showing it: its header and Close stay where they are when it comes. */}
@@ -170,8 +185,22 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
             </section>
           </div>
         )}
-        <ModalFooter>
-          <Button variant="outline" onClick={onClose}>Close</Button>
+        <ModalFooter className="flex-wrap">
+          {review && diff && <>
+            <p className="w-full break-all text-xs" role="status">{notice || (review.decision === 'merge' ? 'Merged locally into ' + review.ref :
+              review.decision === 'discard' ? 'Discarded from review. The branch is preserved.' :
+              review.reason || (confirm ? 'Apply ' + diff.tip.slice(0, 10) + ' to ' + review.repo + ' · ' + review.ref + '? No push.' : 'Target · ' + review.repo + ' · ' + review.ref))}</p>
+            {review.decision === 'discard' && <Button disabled={busy} variant="outline" onClick={() => decide('restore')}>Restore</Button>}
+            {!review.decision && (confirm ? <>
+              <Button variant="outline" disabled={busy} onClick={() => setConfirm(false)}>Back</Button>
+              <Button disabled={busy} onClick={() => decide('merge')}>Confirm local merge</Button>
+            </> : <>
+              <Button variant="ghost" disabled={busy} onClick={() => decide('discard')}>Discard</Button>
+              {onRevise && review.ref && <Button variant="outline" disabled={busy} onClick={() => { onClose(); onRevise(task, review.repo, review.ref!, diff.tip) }}>Request changes</Button>}
+              {!review.reason && review.target && <Button disabled={busy} onClick={() => setConfirm(true)}>Merge into {review.target.name}</Button>}
+            </>)}
+          </>}
+          <Button variant="outline" disabled={busy} onClick={onClose}>Close</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>

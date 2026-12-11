@@ -154,6 +154,10 @@ export function App() {
     void (async () => {
       await tradeKey()
       if (over) return
+      if (new URLSearchParams(location.search).has('setup')) {
+        location.replace('/settings#agents')
+        return
+      }
       setPage({ protocol: location.protocol, hostname: location.hostname, port: location.port })
       setView(fromUrl())
     })()
@@ -261,7 +265,7 @@ export function App() {
   const runsWork = !!snapshot?.channel && !!snapshot.newWork
   // A question's Run it here: the Start sheet for its task, or New work with its text while the channel has no repo.
   const [runCard, setRunCard] = useState<WorkCard | null>(null)
-  const [handed, setHanded] = useState<{ text: string; outside: { body: string } } | null>(null)
+  const [handed, setHanded] = useState<{ text: string; outside?: { body: string }; repo?: string; base?: string } | null>(null)
   const runTask = runsWork
     ? (text: string) => {
         const next = runHere(text, snapshot.channel!, snapshot.newWork!)
@@ -273,7 +277,7 @@ export function App() {
   /** Work started, from New work or lead's proposal: said, and its channel's Board shown. */
   const started = (work: Started) => {
     toast('Work started', { description: `${work.tasks.length === 1 ? 'Its task is' : `Its ${work.tasks.length} tasks are`} in #${work.channel}.` })
-    go({ channel: work.channel, thread: null, board: true })
+    go({ channel: work.channel, thread: null, board: false, work: work.id })
   }
 
   const go = (next: View) => {
@@ -282,7 +286,15 @@ export function App() {
   }
   // A work's view (spec section 7): its work thread beside its tasks. The work list is read only by a page with the key.
   const working = view?.work ?? null
+  const [workThread, setWorkThread] = useState(false)
+  useEffect(() => setWorkThread(false), [working, narrow])
   const jobs = useJobs(snapshot?.cursor ?? null, working)
+  const previousHost = useRef<boolean | undefined>(undefined)
+  useEffect(() => {
+    if (!jobs.list) return
+    if (previousHost.current !== undefined && previousHost.current !== jobs.list.hostDown && current.current) void load(current.current)
+    previousHost.current = jobs.list.hostDown
+  }, [jobs.list, load])
   const works = jobs.list?.jobs ?? []
   const work = working && jobs.detail?.job?.id === working ? jobs.detail.job : null
   // The rail knows a work by its id alone: its channel and thread come with its detail, and the address takes them then.
@@ -323,7 +335,7 @@ export function App() {
     go(withThread(view, channel, to, thread))
   }
   /** Closes the drawer, back to what was under it. A work's thread closes the work's view, to its channel. */
-  const closeThread = () => view && go(view.work ? { channel, thread: null, board: false } : withoutThread(view, channel))
+  const closeThread = () => narrow && working && workThread ? setWorkThread(false) : view && go(view.work ? { channel, thread: null, board: false } : withoutThread(view, channel))
   // A list covers the channel: what is under it isn't being looked at, so it isn't marked read. A thread opens over its channel instead.
   const listing = view && view.thread === null ? (view.list ?? null) : null
   // The channel's files cover its list the same way; a thread opened from them opens beside them.
@@ -342,7 +354,7 @@ export function App() {
     closePane: () => { setTab('chat'); setSide('thread') },
     news: unread.news,
     markRead: () => !listing && !filing && channel && unread.markChannel(channel, snapshot?.threads.map((thread) => thread.message.id) ?? []),
-    newWork: runsWork ? () => setNewWork(true) : null,
+    newWork: snapshot ? () => setNewWork(true) : null,
   })
   // Read again when a mark is taken, and when a list opens: a follow is written from the thread, past the read marks the page holds.
   const forMe = useForMe(snapshot?.cursor ?? null, `${unread.reads?.rev ?? 0}:${listing ?? ''}`)
@@ -522,7 +534,7 @@ export function App() {
     let url: string | null = null
     try {
       url = (await read<{ url: string | null }>('/api/share')).url
-      if (!url) return void toast('To open parade from another device, start it with PARADE_LAN=1 pnpm dev')
+      if (!url) return void toast('Enable private network sharing in the Parade menu on your Mac.')
       await navigator.clipboard.writeText(url)
       toast('Link copied', { description: 'Anyone on your network with it can write here.' })
     } catch {
@@ -629,7 +641,7 @@ export function App() {
   const workActions: Omit<WorkActions, 'off'> = {
     act: async (body) => {
       const done = await act<unknown>(body)
-      if (done) toast(body.do === 'jobStop' ? 'Work stopped' : body.do === 'takeOver' ? `#${body.task} is yours to answer` : `#${body.task} runs again`)
+      if (done) toast(body.do === 'jobPause' ? 'Queue paused' : body.do === 'jobResume' ? 'Queue resumed' : body.do === 'jobStop' ? 'Work stopped' : body.do === 'takeOver' ? `#${body.task} is yours to answer` : `#${body.task} runs again`)
       await jobs.refresh()
       return done
     },
@@ -639,7 +651,11 @@ export function App() {
       await jobs.refresh()
       return done
     },
-    askLead: work?.thread ? (task, text) => act({ do: 'reply', to: work.thread!, text: `@[${me}+${LEAD}] About #${task}: ${text}` }) : null,
+    askLead: work?.thread && !work.tasks.some(t => t.id === work.thread) ? (task, text) => act({ do: 'reply', to: work.thread!, text: `@[${me}+${LEAD}] About #${task}: ${text}` }) : null,
+    revise: runsWork ? (task, repo, base, tip) => {
+      setHanded({ text: '/agent Revise the changes from task #' + task + ' (commit ' + tip + ') against the current target. Include the original changes.\n\n', repo, base })
+      setNewWork(true)
+    } : undefined,
     openTask: (task) => {
       if (!work) return
       opening()
@@ -660,6 +676,7 @@ export function App() {
                 {/* Search has keys (⌘K, /), and a finger has none: this is its way in. */}
                 <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Search or jump to" title="Search or jump to" onClick={() => keys.setPalette(true)}><Search /></Button>
               </div>
+              <Button variant="outline" size="sm" onClick={() => setNewWork(true)}>+ New</Button>
               {/* Who you can call on, first: the agents, each with whether it is at work, and a way to all of them. */}
               <AgentsAtHand agents={agents} picked={pick.picked} busy={busy} onToggle={pick.toggle} onClear={pick.clear} onOpenList={() => go({ channel, thread: null, board: false, list: 'agents' })} />
             </SidebarHeader>
@@ -723,9 +740,12 @@ export function App() {
       {/* On a phone the drawer lies over the channel: the channel stays as it was under it, out of reach until it closes. */}
       {working && (
         <>
-          {open ? threadDrawer(open) : view?.thread || !work ? <ThreadDrawerOpening channel={where} onClose={closeThread} /> : <NoWorkThread channel={work?.channel ?? where} onChannel={() => go({ channel: work?.channel ?? where, thread: null, board: false })} />}
+          {(!narrow || workThread) && (open ? threadDrawer(open) : view?.thread || !work ? <ThreadDrawerOpening channel={where} onClose={closeThread} /> : <NoWorkThread channel={work?.channel ?? where} onChannel={() => go({ channel: work?.channel ?? where, thread: null, board: false })} />)}
           <Resizer key="work" label="Resize the work thread and its tasks" onChange={setSplit} />
-          <WorkView id={working} work={work} loaded={jobs.detail !== null || jobs.refused} hostDown={jobs.detail?.hostDown ?? jobs.list?.hostDown ?? false} actions={workActions} live={<Live live={state.live} notice={notice} />} />
+          {(!narrow || !workThread) && <WorkView id={working} work={work} loaded={jobs.detail !== null || jobs.refused} hostDown={jobs.detail?.hostDown ?? jobs.list?.hostDown ?? false} actions={workActions} live={<>
+            {narrow && work?.thread && <Button variant="outline" size="sm" onClick={() => setWorkThread(true)}>Thread</Button>}
+            <Live live={state.live} notice={notice} />
+          </>} />}
         </>
       )}
       <section className={cn(panel, 'stream', (listing || working) && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>
@@ -736,6 +756,7 @@ export function App() {
               <span className="truncate">{where}</span>
             </span>
           </div>
+          {!board && <Button className="max-md:hidden" variant="outline" size="sm" onClick={() => setNewWork(true)}>New work</Button>}
           <Tabs value={view && showsBoard(view) ? 'board' : filing ? 'files' : 'threads'} onValueChange={(next) => go({ channel, thread: null, board: next === 'board', files: next === 'files' })}>
             <TabsList aria-label="How to see the channel">
               <TabsTrigger value="threads" className="pointer-coarse:h-(--tap)">Threads</TabsTrigger>
@@ -759,7 +780,7 @@ export function App() {
             onMove={(move) => void moveTask(move.id, move.to)}
             onOpen={(id) => openThread(where, id)}
             onCreate={async (text, backlog) => (await act({ do: 'task-create', channel: where, text: toBoard(text, members), backlog })) !== null}
-            onNewWork={runsWork ? () => setNewWork(true) : undefined}
+            onNewWork={() => setNewWork(true)}
           />
         ) : (
           <>
@@ -768,6 +789,7 @@ export function App() {
                 <Empty>
                   <EmptyHeader>
                     <EmptyTitle>Nothing here yet</EmptyTitle>
+                    <Button size="sm" onClick={() => setNewWork(true)}>Create a task or swarm</Button>
                     <EmptyDescription>Say something below.{firstAgent ? ` Type @ to bring ${firstAgent.name} in.` : ''}</EmptyDescription>
                   </EmptyHeader>
                 </Empty>
@@ -794,7 +816,12 @@ export function App() {
               )}
               <PendingList pending={pending} me={snapshot.me} onRetry={(entry) => void retry(entry)} onReply={(entry) => void sendAsReply(entry)} onDiscard={discard} />
             </div>
-            <Composer key={`c${channel}${listing ? '-list' : ''}`} draft={draftKey(me, channel, null)} placeholder={`Message #${where}`} members={members} onSend={(text, attachments) => void send(null, text, attachments)} />
+            <Composer key={`c${channel}${listing ? '-list' : ''}`} draft={draftKey(me, channel, null)} placeholder={`Message #${where}`} members={members} onSend={(text, attachments) => {
+              if (!attachments.length && /^\/(swarm|plan|task|agent|goal)(?:\s|$)/i.test(text)) {
+                setHanded({ text })
+                setNewWork(true)
+              } else void send(null, text, attachments)
+            }} />
           </>
         )}
       </section>
@@ -832,7 +859,7 @@ export function App() {
         members={members}
         me={me}
         channel={channel}
-        newWork={runsWork}
+        newWork={true}
         onList={(list) => (list === 'new-work' ? setNewWork(true) : list === 'date' ? setChoosing(new Date().toISOString()) : go(list === 'files' ? { channel, thread: null, board: false, files: true } : { channel, thread: null, board: false, list }))}
         onGo={(to) => {
           if (!to.thread) return go({ channel: to.channel, thread: null, board: false })
@@ -841,11 +868,17 @@ export function App() {
         }}
       />
       <KeySheet open={keys.sheet} onOpenChange={keys.setSheet} />
-      {runsWork && (
-        <NewWork
+      {snapshot && (
+        <NewWork key={where}
           open={newWork}
-          channel={snapshot.channel!}
-          defaults={snapshot.newWork!}
+          channel={where}
+          defaults={snapshot.newWork}
+          onTask={async text => {
+            const added = await act({ do: 'task-create', channel: where, text: toBoard(text, members), backlog: false })
+            if (added === null) return false
+            go({ channel: where, thread: null, board: true })
+            return true
+          }}
           initial={handed}
           onLetGo={() => setHanded(null)}
           onClose={() => {

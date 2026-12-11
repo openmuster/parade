@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from 'react'
 import { CornerDownLeft } from 'lucide-react'
-import { parseProposal, PROPOSAL_TAG, type Proposal } from '@/lib/proposal'
+import { LIMITS, parseProposal, PROPOSAL_TAG, type Proposal } from '@/lib/proposal'
 import { proposalToCard } from '@/lib/proposal'
 import type { WorkCard } from '@/lib/work-type'
 import { cn } from '@/lib/utils'
@@ -75,6 +75,16 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
         </div>
         {editing ? (
           <Field className="ps-5">
+            <Input aria-label={`Task ${at + 1} title`} value={task.title} onChange={event => setTask(at, { title: event.target.value })} />
+            <Textarea aria-label={`Task ${at + 1} instructions`} value={task.text} onChange={event => setTask(at, { text: event.target.value })} />
+            {at > 0 && <fieldset className="flex flex-wrap gap-2 text-xs">
+              <legend>Wait for</legend>
+              {proposal.tasks.slice(0, at).map((_, index) => <label key={index}>
+                <input type="checkbox" checked={task.waitsOn.includes(index)} onChange={event => setTask(at, {
+                  waitsOn: event.target.checked ? [...task.waitsOn, index] : task.waitsOn.filter(i => i !== index),
+                })} /> Task {index + 1}
+              </label>)}
+            </fieldset>}
             <FieldLabel htmlFor={`${ids}-check-${at}`} className="text-xs">Check for task {at + 1}</FieldLabel>
             <Input id={`${ids}-check-${at}`} size="sm" className="font-mono" value={task.check ?? ''} placeholder="no check" autoComplete="off" spellCheck={false} onChange={(event) => setTask(at, { check: event.target.value === '' ? null : event.target.value })} />
           </Field>
@@ -96,7 +106,7 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
         {proposal.suggestSplit && <span role="note" className="text-sm text-warn">More than 8 tasks: consider splitting this into smaller pieces of work.</span>}
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
-        {proposal.stages ? (
+        {proposal.stages && !editing ? (
           proposal.stages.map((stage, index) => {
             const label = `Stage ${index + 1} · ${stage.length === 1 ? '1 task' : `${stage.length} in parallel`}`
             return index === 0 ? (
@@ -115,14 +125,20 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
           <ol className="divide-y">{proposal.tasks.map((_, at) => row(at))}</ol>
         )}
         {editing ? (
+          <>
+          <Button size="sm" variant="outline" disabled={n >= LIMITS.tasks} onClick={() => set({
+            type: 'plan', stages: null, tasks: [...proposal.tasks, { title: '', text: '', worker: proposal.tasks[0]!.worker, waitsOn: [], check: null }],
+          })}>Add task</Button>
+          {n > 1 && <Button size="sm" variant="ghost" onClick={() => set({ stages: null, tasks: proposal.tasks.slice(0,-1) })}>Remove last task</Button>}
           <Settings proposal={proposal} set={set} raw={raw} setRaw={(change) => setRaw((now) => ({ ...now, ...change }))} />
+          </>
         ) : (
           <DescriptionList size="sm">
             <Item term="Questions go to">{proposal.questions === 'lead' ? 'lead first' : 'me'}</Item>
             <Item term="Access"><span className={cn(full && 'font-medium text-destructive')}>{full ? 'Full access' : 'Sandboxed'}</span></Item>
             <Item term="Hosts"><span className="wrap-anywhere">{proposal.hosts.length ? proposal.hosts.join(', ') : 'board only'}</span></Item>
             <Item term="Repo"><span className="font-mono break-all">{proposal.repo}</span> at <span className="font-mono break-all">{proposal.base}</span></Item>
-            <Item term="Budget">${proposal.budget} a task</Item>
+            <Item term="Budget">${proposal.budget} a task · ${Number((proposal.budget * n).toFixed(2))} total</Item>
             <Item term="Time limit">{proposal.timeout}</Item>
           </DescriptionList>
         )}

@@ -4,6 +4,7 @@
 // query; the branch is the one the host recorded in the job (or its serve's address names), never one a thread
 // names, and the range is from the job's record. Nothing is
 // merged: there is no write here, and GET is all this route takes.
+import { target, unreviewable } from '@/lib/review'
 import { team } from '@/lib/board'
 import { refused } from '@/lib/guard'
 import { jobDiff, NotFound } from '@/lib/job-diff'
@@ -37,7 +38,17 @@ export async function GET(request: Request): Promise<Response> {
     const branch = job.branches?.[task]?.branch ?? (served ? taskBranch(served, task) : null)
     if (!branch) return missing("The host hasn't seen this task's branch yet: start parade's host, and it looks.")
     if (!new RegExp(`^muster/[0-9a-f]{8}/${task}$`).test(branch)) return missing(`#${task}'s branch isn't one parade can name.`)
-    return ok(await jobDiff(job, task, branch))
+    const diff = await jobDiff(job, task, branch)
+    if (job.branches?.[task]?.tip === diff.tip) {
+      const current = target(job)
+      const previous = job.reviews?.[task]
+      diff.review = {
+        repo: job.repo, ref: job.ref, target: current,
+        reason: unreviewable(diff) ?? (!current ? 'Open the original target branch in this project before merging.' : undefined),
+        decision: previous?.tip === diff.tip ? previous.decision : undefined,
+      }
+    }
+    return ok(diff)
   } catch (error) {
     if (error instanceof NotFound) return missing(error.message)
     return failed(error)

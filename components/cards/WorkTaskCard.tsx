@@ -59,6 +59,7 @@ export type WorkActions = {
   answer: (task: number, text: string, asked: number) => Promise<unknown>
   /** Asks lead in the work thread, quoting the task. Null when the work has no work thread. */
   askLead: ((task: number, text: string) => Promise<unknown>) | null
+  revise?: (task: number, repo: string, base: string, tip: string) => void
   openTask: (task: number) => void
 }
 
@@ -125,7 +126,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
       break
     case 'done':
       facts = task.branch ? <code className="font-mono select-all">{task.branch}</code> : 'brought in'
-      // A read, not an action: on with the host down too. Parade merges nothing; the diff view shows the commands.
+      // A read, not an action: on with the host down too. Review remains available while the host is down.
       note = task.branch ? null : "The host hasn’t seen this task’s branch yet, so there is no diff to show."
       main = (
         <Button size="sm" variant="outline" disabled={note !== null} title={note ?? undefined} aria-describedby={note !== null ? `${named}-off` : undefined} aria-haspopup="dialog" onClick={() => setDiffOpen(true)}>
@@ -153,7 +154,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
         {/* A done card's one button is a read, so the host being down is no reason it gives. */}
         {(task.state === 'done' ? note : why ?? note) && <span id={`${named}-off`} className="off line-clamp-2 min-w-0 text-xs leading-tight text-muted-foreground">{task.state === 'done' ? note : why ?? note}</span>}
       </div>
-      {task.state === 'done' && task.branch && <DiffView job={work.id} task={task.id} open={diffOpen} onClose={() => setDiffOpen(false)} />}
+      {task.state === 'done' && task.branch && <DiffView job={work.id} task={task.id} onRevise={actions.revise} open={diffOpen} onClose={() => setDiffOpen(false)} />}
     </li>
   )
 }

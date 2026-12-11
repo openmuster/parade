@@ -1,6 +1,7 @@
 // A job is the record of what the owner approved: which tasks, in which repo, with what access, budget and
 // time. Everything that later starts a worker reads this record and never the thread, so a worker can only
 // be given what was on the card the owner saw. One small file per job, in the state folder.
+import { workspace } from './workspace.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -87,6 +88,9 @@ export type Job = {
   branches?: Record<number, { branch: string; tip: string }>
   /** A Plan's stages merged so far, by stage number: the next stage starts from the branch. */
   stages?: Record<number, MergedStage>
+  model?: string
+  reviews?: Record<number, { tip: string; decision: 'merge' | 'discard' }>
+  paused?: boolean
   closed: boolean
 }
 
@@ -106,6 +110,8 @@ const DEFAULTS_READ = 50
  */
 export function workDefaults(channel: string, env?: Env): WorkDefaults {
   const own: WorkDefaults = { repo: null, base: 'main', access: 'sandboxed', hosts: [...config.work.hosts], budget: config.work.budget, timeout: config.work.timeout, worker: config.work.workers[0]! }
+  const prefs = workspace(env)
+  if (prefs) Object.assign(own, { budget: prefs.budget, timeout: prefs.timeout })
   const dir = join(stateDir(env), 'jobs')
   if (!existsSync(dir)) return own
   let latest: Job | null = null
@@ -120,7 +126,7 @@ export function workDefaults(channel: string, env?: Env): WorkDefaults {
     return own
   }
   if (!latest) return own
-  return { ...own, repo: latest.repo, base: latest.ref ?? own.base, hosts: latest.hosts, budget: latest.budget, timeout: latest.timeout }
+  return { ...own, repo: latest.repo, base: latest.ref ?? own.base, hosts: latest.hosts, budget: prefs?.budget ?? latest.budget, timeout: prefs?.timeout ?? latest.timeout }
 }
 
 /** Where each task's clone goes: PARADE_WORKTREES, or ~/scratch/parade/worktrees. */

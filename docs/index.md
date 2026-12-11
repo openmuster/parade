@@ -20,6 +20,8 @@ flowchart LR
 
 ## Where to start
 
+- [Start and review work on a Mac](./01-using/06-work.md)
+
 - [Quickstart](./01-quickstart.md): a scratch board with a few threads, in two commands.
 - [Threads](./01-using/01-threads.md): what the page does.
 - [How an agent is woken](./02-agents/01-how-an-agent-is-woken.md): what an agent is given, and what that

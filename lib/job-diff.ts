@@ -39,7 +39,9 @@ export type MergeCommand = { label: string; command: string }
  * `hidden`: values redacted in the patch, in the files `hiddenIn` names.
  */
 /** `moved`: the branch's live tip isn't the one the host recorded, which is the one shown; said in these words. */
-export type JobDiff = { branch: string; base: string; tip: string; files: DiffFile[]; patch: string; cut: boolean; hidden: number; hiddenIn: string[]; commands: MergeCommand[]; moved?: string }
+export type JobDiff = {
+  review?: { target?: { name: string; head: string; repo: string }; reason?: string; decision?: 'merge' | 'discard'; repo: string; ref?: string }
+  branch: string; base: string; tip: string; files: DiffFile[]; patch: string; cut: boolean; hidden: number; hiddenIn: string[]; commands: MergeCommand[]; moved?: string }
 
 export const MOVED = 'The branch moved since parade’s host looked at it: this shows what the host saw.'
 

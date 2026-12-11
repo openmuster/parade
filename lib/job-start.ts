@@ -20,6 +20,7 @@ import { LEAD, validWorker, workThreadOutside } from './trust.ts'
 import { stagesOf } from './proposal.ts'
 import { SAFE } from './stages.ts'
 import { claimWorkStart, releaseWorkStart, saveWorkThread, workThreadOf } from './work-thread.ts'
+import { workspace } from './workspace.ts'
 import { workSlug } from './work-type.ts'
 
 type Env = Record<string, string | undefined>
@@ -129,6 +130,9 @@ export function readCardValue(input: unknown, folder: string): Card {
 export function pageCard(value: unknown): { card: Card; sha: string; hash: string } {
   // Checked as the CLI checks it first, so a repo is only ever echoed once it is plain text.
   const card = readCardValue(value, '/')
+  const defaults = workspace()
+  if (defaults?.model) card.model = defaults.model
+  if (defaults?.questions === 'owner') card.questions = 'owner'
   const repo = (value as { repo: string }).repo
   if (!isAbsolute(repo)) refuse(`the card's repo ${repo} must be a full path: the page has no folder to read it from`)
   const sha = baseCommit(card.repo, card.base)
@@ -251,6 +255,7 @@ export function sheetLines(card: Card, sha: string): string[] {
     ...(card.access === 'sandboxed'
       ? [`  Sandboxed: no home folder, no ~/.ssh, no gh; network: board + ${hosts.join(', ')}`, "  The sandbox doesn't stop: text leaving through the board; the repo's own .env"]
       : ['  FULL ACCESS: no sandbox. The agents can do whatever you can on this Mac: your files, keys and network']),
+    ...(card.model ? ['  Claude worker model · ' + card.model] : []),
     `  Questions: ${card.questions === 'lead' ? 'lead first, then you' : 'you'} · Budget $${card.budget} · Stops after ${card.timeout}`,
     ...(card.outside ? ['  Task text from outside parade: it runs sandboxed, and its check is never trusted.'] : []),
     ...(card.tasks.some((task) => task.check) ? ["  The check runs your repo's code, as the agent changed it, on this Mac outside the sandbox."] : []),
@@ -326,7 +331,7 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
         held.push(created.task.id)
       }
     }
-    const approved = { board: here, channel: card.channel, ...(card.thread === undefined ? {} : { thread: card.thread }), repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
+    const approved = { ...(card.model ? { model: card.model } : {}), board: here, channel: card.channel, ...(card.thread === undefined ? {} : { thread: card.thread }), repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
     // Text from outside: every task is marked from the start, so the host never trusts its check (lib/run-args.ts).
     saveJob({ id, ...approved, ref: card.base, card: cardHash(approved), approvedAt: new Date().toISOString(), answers: {}, runs: {}, escalated: [], closed: false, ...(card.outside ? { outside: made.map((task) => task.id) } : {}) }, env)
   } catch (error) {

@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import type { WorkDefaults } from '@/lib/jobs'
-import { write } from '@/lib/client'
+import { read, write } from '@/lib/client'
 import { composing, onMac } from '@/lib/keys'
 import { focusField } from '@/lib/dialog-focus'
-import { checkOf, guessType, nextType, startable, TYPE_NAMES, typed, type WorkCard, type WorkSettings, type WorkType } from '@/lib/work-type'
+import { guessType, startable, typed, type WorkCard, type WorkSettings, type WorkType } from '@/lib/work-type'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/parade/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@keystoneui/react/field'
@@ -16,6 +16,7 @@ import { Modal, ModalContent, ModalHeader, ModalTitle } from '@keystoneui/react/
 import { NativeSelect, NativeSelectOption } from '@keystoneui/react/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@keystoneui/react/popover'
 import { Textarea } from '@keystoneui/react/textarea'
+import { ProjectPicker } from './ProjectPicker'
 import { StartSheet, type Started } from './StartSheet'
 
 /** What POST /api/jobs/propose answers: the work's channel, and its work thread, where lead answers. */
@@ -29,19 +30,12 @@ const DURATION = /^\d+[smhd]$/
 /** A setting's last part, as the line shows it: a repo by its folder's name. */
 const folderOf = (path: string): string => path.replace(/\/+$/, '').split('/').at(-1) || path
 
-/**
- * New work (spec section 1), scoped to the channel it was opened in and drawn like the thread's composer: describe
- * the work, and the chip under it guesses its type as you type (Tab steps it; a `/task`, `/goal` or `/plan` prefix
- * locks it). Under the chip, one line of the defaults it would start with, each a picker: the channel's last work's,
- * else parade's. ⌘Enter (Ctrl+Enter off a Mac) takes a Task or a Goal to the Start sheet; nothing starts here.
- * `initial`: words to start from, put in the box each time a new one is handed over (a question's Run it here). Words
- * from outside parade (`outside.body`) stay Sandboxed and never go to lead while the box holds them, cleared and put
- * back too: only the Start sheet takes them, marked outside, with their questions the owner's. A Start, another
- * hand-over or Clear outside text (`onLetGo`) ends that.
- */
-export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; initial?: { text: string; outside?: { body: string } } | null; onClose: () => void; onLetGo?: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
+export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults | null; onTask: (text: string) => Promise<boolean>; initial?: { repo?: string; base?: string; text: string; outside?: { body: string } } | null; onClose: () => void; onLetGo?: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
   const [text, setText] = useState('')
-  const [chosen, setChosen] = useState<WorkType | null>(null)
+  const [chosen, setChosen] = useState<WorkType | 'board' | null>(null)
+  const picked = useRef<{ repo: string; base: string } | null>(null)
+  const [scripts, setScripts] = useState<string[]>([])
+  const [branches, setBranches] = useState<string[]>([])
   const [check, setCheck] = useState<string | null>(null)
   const [edits, setEdits] = useState<Partial<WorkSettings>>({})
   const [problem, setProblem] = useState('')
@@ -61,6 +55,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   useEffect(() => {
     if (!initial) return
     setText(initial.text)
+    if (initial.repo && initial.base) setEdits({ repo: initial.repo, base: initial.base })
     setOutside(!!initial.outside)
     setChosen(null)
     setCheck(null)
@@ -77,17 +72,48 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     }
   }, [props.open])
   const locked = typed(text).type
-  const type = locked ?? chosen ?? guessType(text)
+  const type = outside ? 'task' : /^\/task(?:\s|$)/i.test(text) ? 'board' : locked ?? chosen ?? (props.defaults ? guessType(text) : 'board')
   const guessed = !locked && chosen === null
   // Words from outside are never read for a command: a check is only what the owner types.
-  const shownCheck = check ?? (outside ? null : checkOf(typed(text).text)) ?? ''
-  const settings: WorkSettings = { ...props.defaults, ...edits, ...(outside ? { access: 'sandboxed' as const } : {}) }
+  const shownCheck = check ?? ''
+  const settings: WorkSettings = { ...(props.defaults ?? { repo: null, base: 'main', access: 'sandboxed', hosts: [], budget: 5, timeout: '45m', worker: 'worker' }), ...edits, ...(outside ? { access: 'sandboxed' as const } : {}) }
+  useEffect(() => {
+    const repo = settings.repo
+    const fresh = picked.current
+    picked.current = null
+    if (fresh && fresh.repo === repo && fresh.base === settings.base) return
+    if (!props.open || !repo || !props.defaults || type === 'board') return
+    let stale = false
+    setScripts([])
+    setBranches([])
+    read<{ scripts?: string[]; branches: string[]; base: string }>('/api/projects?repo=' + encodeURIComponent(repo))
+      .then(project => {
+        if (stale) return
+        setBranches(project.branches)
+        if (project.base === settings.base) setScripts(project.scripts ?? [])
+      }).catch(() => {})
+    return () => { stale = true }
+  }, [props.open, settings.repo, settings.base, !!props.defaults, type === 'board'])
   const set = (change: Partial<WorkSettings>) => {
+    if (change.repo || change.base) setCheck(null)
     setProblem('')
     setEdits((now) => ({ ...now, ...change }))
   }
 
   const go = () => {
+    if (sending) return
+    if (type === 'board') {
+      const description = typed(text).text.trim()
+      if (!description) return setProblem('Describe the task first.')
+      setSending(true)
+      void props.onTask(description).then(created => {
+        if (created) { clear(); props.onClose() }
+        else setProblem('Could not add the task. Please retry.')
+      }).finally(() => setSending(false))
+      return
+    }
+    if (!props.defaults) return setProblem('Agents are offline.')
+    if (type === 'plan' || (type === 'goal' && !shownCheck.trim())) return void ask()
     const next = startable({ text, type, check: shownCheck, channel: props.channel, settings })
     if ('why' in next) return setProblem(next.why)
     setProblem('')
@@ -113,10 +139,11 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     document.getElementById(id)?.focus()
   }
 
-  // Enter: the description to lead, in a work channel and thread of its own (POST /api/jobs/propose). Nothing starts.
+  // Send the description to lead, in a work channel and thread of its own (POST /api/jobs/propose). Nothing starts.
   const ask = async () => {
     const said = typed(text).text.trim()
     if (sending) return
+    if (!props.defaults || type === 'board') return
     if (outside) return setProblem(FROM_OUTSIDE)
     if (!said) return setProblem('Describe the work first.')
     if (!settings.repo?.startsWith('/')) return setProblem('Pick a repo: its full path.')
@@ -124,7 +151,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     setSending(true)
     try {
       const { repo, base, access, hosts, budget, timeout, worker } = settings
-      const proposed = await write<Proposed>('/api/jobs/propose', { channel: props.channel, text: said, type, settings: { repo, base, access, hosts, budget, timeout, worker } })
+      const proposed = await write<Proposed>('/api/jobs/propose', { channel: props.channel, text: type === 'goal' && shownCheck.trim() ? [said, 'Required verification command: ' + shownCheck.trim()].join('\n') : said, type, settings: { repo, base, access, hosts, budget, timeout, worker } })
       clear()
       props.onProposed(proposed)
     } catch (error) {
@@ -146,7 +173,8 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   return (
     <Modal open={props.open} onOpenChange={(open) => { if (!open) props.onClose() }}>
       <ModalContent
-        className="sm:max-w-xl"
+        className="sm:max-w-xl max-sm:w-full max-sm:max-w-full max-sm:max-h-dvh max-sm:rounded-none overflow-y-auto"
+        style={sheet ? { opacity: 0 } : undefined}
         initialFocus={focusField(id)}
         onKeyDown={(event) => {
           // ⌘Enter commits the primary action from anywhere in the composer: the sheet for a Task or a Goal. A key the
@@ -159,6 +187,16 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
         <ModalHeader>
           <ModalTitle>New work in #{props.channel}</ModalTitle>
         </ModalHeader>
+        <div role="group" aria-label="Work type" className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">
+          {([['board', 'Task'], ['task', 'Agent'], ['plan', 'Swarm'], ['goal', 'Goal']] as const).map(([value, name]) =>
+            <Button key={value} variant={type === value ? 'outline' : 'ghost'} aria-pressed={type === value}
+              disabled={!!locked || outside || (!props.defaults && value !== 'board')} onClick={() => { setChosen(value); setProblem('') }}>{name}</Button>)}
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {!props.defaults ? <>Agents offline. Add a task now or <a href="/settings#agents" className="underline">check agent settings</a>.</> :
+            type === 'board' ? 'Add to Ready for someone to pick up.' : type === 'plan' ? 'Lead splits the work into tasks. Review the plan before anyone starts.' :
+            type === 'goal' ? 'One agent works until your check passes or the attempt limit is reached.' : 'One agent works in an isolated copy of the project.'}
+        </p>
         <div className="flex flex-col rounded-[calc(var(--radius-xl)-0.625rem)] border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset">
           <Textarea
             id={id}
@@ -171,44 +209,39 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
               setText(event.target.value)
               setProblem('')
             }}
-            onKeyDown={(event) => {
-              // Enter asks lead to plan; Shift+Enter is a new line, and ⌘Enter is the composer's own (the sheet).
-              if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && !composing(event.nativeEvent)) {
-                event.preventDefault()
-                if (!event.repeat) void ask()
-                return
-              }
-              // Tab steps the type while it isn't locked by a prefix; Shift+Tab still leaves the box.
-              if (event.key !== 'Tab' || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || locked || composing(event.nativeEvent)) return
-              event.preventDefault()
-              setProblem('')
-              setChosen(nextType(type))
-            }}
           />
           <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-1.5 pb-1.5">
-            <Button variant="outline" size="xs" aria-label={`Type: ${TYPE_NAMES[type]}${guessed ? ', guessed' : ''}`} aria-describedby={`${id}-chip-hint`} onClick={() => { setProblem(''); if (!locked) setChosen(nextType(type)) }}>
-              {TYPE_NAMES[type]}
-              {guessed && <span className="text-muted-foreground"> · guessed</span>}
-            </Button>
-            <span id={`${id}-hint`} className="px-1 text-xs text-muted-foreground">{locked ? `Locked by /${locked}` : 'Tab changes the type · Shift+Tab to leave'}</span>
-            <span id={`${id}-chip-hint`} className="sr-only">{locked ? `Locked by /${locked} at the start of the text.` : 'Changes the type: Task, Goal, Plan.'}</span>
-            <span aria-live="polite" className="sr-only">{`Type: ${TYPE_NAMES[type]}`}</span>
+            <span id={`${id}-hint`} className="text-xs text-muted-foreground">
+              {locked ? 'Locked by ' + text.split(/\s/)[0] : guessed && text && props.defaults ? 'Suggested from your description' : ''}
+            </span>
             <span className="flex-1" />
-            <Pick label="Repo" shown={settings.repo ? folderOf(settings.repo) : 'none'} full={settings.repo ?? 'none'}>
-              {(close) => <TextPick label="Repo, a full path" value={settings.repo ?? ''} hint="The repository the work clones, by its full path." check={(value) => (value.startsWith('/') ? null : 'A full path, starting with /.')} onPick={(value) => { set({ repo: value }); close() }} mono />}
+            {type !== 'board' && props.defaults && <>
+            <Pick label="Repo" shown={settings.repo ? folderOf(settings.repo) : 'Choose project'} full={settings.repo ?? 'none'}>
+              {(close) => <ProjectPicker current={settings.repo} onPick={({ repo, base, branches, scripts }) => {
+                if (repo !== settings.repo || base !== settings.base) picked.current = { repo, base }
+                set({ repo, base })
+                setBranches(branches)
+                setScripts(scripts)
+                close()
+              }} />}
             </Pick>
             <Pick label="Base" shown={settings.base}>
-              {(close) => <TextPick label="Base, a branch or commit" value={settings.base} hint="Each task’s clone starts here." check={(value) => (value && !/\s/.test(value) ? null : 'A branch or commit, with no spaces.')} onPick={(value) => { set({ base: value }); close() }} mono />}
+              {(close) => <><div className="max-h-40 overflow-auto">{branches.map(base => <button key={base} className="block w-full truncate rounded p-2 text-left hover:bg-muted" onClick={() => { set({ base }); close() }}>{base}</button>)}</div><TextPick label="Base, a branch or commit" value={settings.base} hint="Each task’s clone starts here." check={(value) => (value && !/\s/.test(value) ? null : 'A branch or commit, with no spaces.')} onPick={(value) => { set({ base: value }); close() }} mono /></>}
             </Pick>
+            </>}
           </div>
         </div>
         {type === 'goal' && (
           <Field>
             <FieldLabel htmlFor={checkId}>Check</FieldLabel>
+            {scripts.length > 0 && <div className="flex flex-wrap gap-1">{scripts.map(name =>
+              <Button key={name} variant="outline" size="sm" onClick={() => setCheck('pnpm run ' + name)}>{name}</Button>)}</div>}
             <Input id={checkId} value={shownCheck} onChange={(event) => { setProblem(''); setCheck(event.target.value) }} placeholder="pnpm test" className="font-mono" autoComplete="off" spellCheck={false} aria-describedby={`${checkId}-hint`} />
-            <FieldDescription id={`${checkId}-hint`}>The command that passes once the work is done. It runs on this Mac, outside the sandbox.</FieldDescription>
+            <FieldDescription id={`${checkId}-hint`}>A check runs on this Mac outside the sandbox. Leave it blank to ask Lead to plan from your success criteria.</FieldDescription>
           </Field>
         )}
+        {type !== 'board' && props.defaults && <details open={outside || settings.access === 'full'}>
+          <summary className="cursor-pointer py-1 text-xs text-muted-foreground">Advanced · {ACCESS_NAMES[settings.access]} · ${settings.budget} per task · {settings.timeout}</summary>
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs">
           <Pick label="Access" shown={ACCESS_NAMES[settings.access]} warn={settings.access === 'full'} locked={outside ? FROM_OUTSIDE : null}>
             {() => <AccessPick value={settings.access} onPick={(access) => set({ access })} />}
@@ -224,17 +257,17 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
             {(close) => <TextPick label="Time limit" value={settings.timeout} hint="As 45m, 2h or 1d: a run stops after it." check={(value) => (DURATION.test(value) ? null : 'A number and s, m, h or d, as 45m.')} onPick={(value) => { set({ timeout: value }); close() }} mono />}
           </Pick>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        </details>}
+        <div className="sticky bottom-0 flex flex-wrap items-center gap-2 bg-inherit py-1 max-sm:flex-col max-sm:items-stretch">
           <div className="min-w-0 flex-1 text-sm text-pretty">
             <p role="status" className={cn('m-0 inline', problem ? 'text-warn' : 'text-muted-foreground')}>{problem || (outside ? FROM_OUTSIDE : '')}</p>
             {outside && <> <button type="button" className="relative text-link underline underline-offset-2 before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={letGo}>Clear outside text</button></>}
           </div>
-          <Button variant="outline" aria-keyshortcuts="Enter" isLoading={sending} disabled={outside} title={outside ? FROM_OUTSIDE : undefined} onClick={() => void ask()}>
+          {props.defaults && type !== 'plan' && type !== 'board' && (type !== 'goal' || !!shownCheck.trim()) && <Button variant="outline"  isLoading={sending} disabled={outside} title={outside ? FROM_OUTSIDE : undefined} onClick={() => void ask()}>
             Ask lead to plan
-            <Kbd aria-hidden><CornerDownLeft /></Kbd>
-          </Button>
-          <Button aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'} onClick={go}>
-            Start as {TYPE_NAMES[type]}
+          </Button>}
+          <Button disabled={sending || (!props.defaults && type !== 'board')} aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'} onClick={go}>
+            {type === 'board' ? 'Add task' : type === 'plan' ? 'Create plan' : type === 'goal' && !shownCheck.trim() ? 'Ask lead to plan' : 'Review and start'}
             <Kbd aria-hidden className="bg-primary-foreground/15 text-primary-foreground">{mac ? '⌘' : 'Ctrl'}<CornerDownLeft /></Kbd>
           </Button>
         </div>

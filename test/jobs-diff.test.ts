@@ -388,3 +388,55 @@ describe('GET /api/jobs/diff', () => {
     expect(got.patch).toContain('+export const visible = 1')
   })
 })
+
+describe('reviewing the exact recorded worker commit', () => {
+  async function ready() {
+    const task = await doneTask()
+    const name = `muster/${HASH}/${task}`
+    const tip = branch(name, { 'src/a.ts': 'updated\n' })
+    const saved = job([task], { branches: { [task]: { branch: name, tip } } })
+    const view = await diff(saved.id, task)
+    const { POST } = await import('../app/api/jobs/review/route.ts')
+    const send = (change: object = {}, key = KEY) => POST(new Request('http://' + HOST + '/api/jobs/review', {
+      method: 'POST', headers: { host: HOST, origin: 'http://' + HOST, cookie: 'parade_key=' + key, 'content-type': 'application/json' },
+      body: JSON.stringify({ job: saved.id, task, base: view.base, tip, head: view.review!.target!.head, decision: 'merge', ...change }),
+    }))
+    return { task, saved, name, tip, send }
+  }
+
+  it('requires a key, refuses stale revisions, preserves discarded branches and merges only after review', async () => {
+    const { send, task, saved, tip } = await ready()
+    expect((await send({}, 'wrong')).status).toBe(401)
+    expect((await send({ tip: base })).status).toBe(409)
+    expect((await send({ head: tip })).status).toBe(409)
+    expect((await send({ decision: 'discard' })).status).toBe(200)
+    expect((await diff(saved.id, task)).review?.decision).toBe('discard')
+    expect(git(owner, 'rev-parse', 'HEAD')).toBe(base)
+    expect((await send()).status).toBe(409)
+    expect((await send({ decision: 'restore' })).status).toBe(200)
+    expect((await send()).status).toBe(200)
+    expect(git(owner, 'rev-parse', 'HEAD')).toBe(tip)
+    expect((await send()).status).toBe(409)
+  })
+
+  it('leaves dirty files and conflicting commits alone', async () => {
+    const { send } = await ready()
+    writeFileSync(join(owner, 'src/a.ts'), 'mine\n')
+    expect((await send()).status).toBe(409)
+    git(owner, 'commit', '-am', 'own work')
+    const head = git(owner, 'rev-parse', 'HEAD')
+    expect((await send({ head })).status).toBe(409)
+    expect(git(owner, 'rev-parse', 'HEAD')).toBe(head)
+    expect(git(owner, 'status', '--porcelain')).toBe('')
+  })
+
+  it('integrates a parallel independent change without losing the target', async () => {
+    const { send, tip } = await ready()
+    writeFileSync(join(owner, 'README.md'), 'mine\n')
+    git(owner, 'commit', '-am', 'other task')
+    const head = git(owner, 'rev-parse', 'HEAD')
+    expect((await send({ head })).status).toBe(200)
+    expect(git(owner, 'rev-parse', 'HEAD^1')).toBe(head)
+    expect(git(owner, 'rev-parse', 'HEAD^2')).toBe(tip)
+  })
+})

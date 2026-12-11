@@ -333,6 +333,34 @@ describe('the work view, Done', () => {
     ],
   }
 
+  it('pauses the queue and confirms the exact reviewed commit before a local merge', async () => {
+    const decisions: unknown[] = []
+    let actions: Record<string, unknown>[] = []
+    const page = await open(workPath(), true, at => {
+      actions = routes(at, () => ({ hostDown: false, jobs: [workOf({ paused: actions.length === 1 })] }))
+      const review = { ref: 'main', repo: '/project', target: { name: 'main', head: DIFF.base } }
+      void at.route('**/api/jobs/diff**', route => route.fulfill({ json: { ok: { ...DIFF, files: [], cut: false, hidden: 0, hiddenIn: [], review } } }))
+      void at.route('**/api/jobs/review', route => {
+        decisions.push(route.request().postDataJSON())
+        return route.fulfill({ json: { ok: {} } })
+      })
+    })
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await page.setViewportSize({ width: 375, height: 740 })
+    await button('Thread').click()
+    await page.getByRole('button', { name: /^Back to #/ }).click()
+    await button('Pause queue').click()
+    await button('Resume queue').click()
+    await expect.poll(() => actions.map(a => a.do)).toEqual(['jobPause', 'jobResume'])
+    await card(page, 17).getByRole('button', { name: 'View diff' }).click()
+    await button('Merge into main').click()
+    expect(decisions).toEqual([])
+    await button('Confirm local merge').click()
+    await page.getByText('Merged locally into main').waitFor()
+    expect(decisions).toEqual([{ job: JOB, task: 17, tip: DIFF.tip, base: DIFF.base, head: DIFF.base, decision: 'merge' }])
+    await page.close()
+  })
+
   it('View diff opens the diff: flagged paths first, the commands to copy, the patch by file, and no merge button', async () => {
     let down = false
     const asked: string[] = []

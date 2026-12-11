@@ -50,7 +50,7 @@ export type WorkTask = {
   retry?: 'stall' | 'reopen' | null
 }
 
-export type WorkSummary = { id: string; title: string; channel: string; thread: number | null; closed: boolean; questions: 'lead' | 'owner'; state: WorkTaskState; tasks: WorkTask[] }
+export type WorkSummary = { paused?: boolean; approvedAt?: string; budget?: number; spent?: number; id: string; title: string; channel: string; thread: number | null; closed: boolean; questions: 'lead' | 'owner'; state: WorkTaskState; tasks: WorkTask[] }
 
 /** What the rail draws of a work. */
 export type WorkBrief = Pick<WorkSummary, 'id' | 'title' | 'state'>
@@ -160,7 +160,7 @@ export function taskState(input: { job: Job; entry: JobTask; task: Task | null; 
   }
   if (run?.stalled) return { ...base, state: 'stopped', line: 'Its runs kept ending with nothing done: the host stopped starting it', stalled: true, retry: 'stall', ...exit }
   if (task.state === 'waiting') return { ...base, state: 'waiting', line: `Waiting on ${task.needs.map((need) => `#${need}`).join(', ')}` }
-  if (task.state === 'ready') return live ? { ...base, state: 'working', line: 'Starting' } : { ...base, state: 'waiting', line: "Ready: parade's host starts it" }
+  if (task.state === 'ready') return live ? { ...base, state: 'working', line: 'Starting' } : { ...base, state: 'waiting', line: job.paused ? "Paused until you resume" : "Ready: parade's host starts it" }
   // Claimed: working while its recorded run lives. A run recorded and gone left its claim behind.
   // Its claim lapses with its lease, and the host starts it again then: nothing for Restart to do meanwhile.
   if (run && (run.state === 'exited' || !live)) return { ...base, state: 'stopped', line: lineOf(said.worker) || 'Its run ended', retry: null, ...exit }
@@ -222,6 +222,7 @@ async function readWork(team: Board, env: Env, now: number): Promise<WorkSummary
   if (jobs.length === 0) return []
   const owner = (await team.whoami()).principal
   const served = hostUrl(env)
+  const costs = await team.budgets().then(result => new Map(result.budgets.map(b => [b.channel, b.spent]))).catch(() => new Map<string, number>())
   const index = await askIndex(team)
   const read = (id: number) => team.readThread({ id }).catch(() => null)
   const running = jobs.flatMap((job) => job.tasks.flatMap(({ id }) => {
@@ -246,7 +247,7 @@ async function readWork(team: Board, env: Env, now: number): Promise<WorkSummary
     })
     const root = job.thread !== undefined ? thread(job.thread) : null
     const title = lineOf(root ? titleOf(root.message.text) : first) || job.channel
-    return { id: job.id, title, channel: job.channel, thread: job.thread ?? null, closed: job.closed, questions: job.questions, state: workState(tasks), tasks }
+    return { paused: !!job.paused && !job.closed, approvedAt: job.approvedAt, budget: job.budget * job.tasks.length, spent: costs.get(job.channel), id: job.id, title, channel: job.channel, thread: job.thread ?? job.tasks[0]?.id ?? null, closed: job.closed, questions: job.questions, state: workState(tasks), tasks }
   })
 }
 

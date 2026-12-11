@@ -198,3 +198,14 @@ describe('Accept anyway', () => {
     expect((await team.task(id))!.state).toBe('blocked')
   })
 })
+
+it('pauses only keyed, open work on this board and resumes without closing it', async () => {
+  const j = job([await task()])
+  const pause = { do: 'jobPause', job: j.id }
+  expect((await act(pause, false)).status).toBe(401)
+  expect((await act(pause)).ok).toEqual({ paused: true })
+  expect(loadJob(j.id)).toMatchObject({ paused: true, closed: false })
+  expect((await act({ ...pause, do: 'jobResume' })).ok).toEqual({ paused: false })
+  saveJob({ ...j, closed: true })
+  expect((await act(pause)).error?.reason).toBe('closed')
+})
