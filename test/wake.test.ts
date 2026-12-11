@@ -7,6 +7,7 @@ import { config } from '../parade.config.ts'
 import { watchers } from '../lib/board.ts'
 import { actorId } from '../lib/roster.ts'
 import { agentEnv, decide, leadFolder, recent, wakesKey, workdir } from '../lib/wake.ts'
+import { answerWakes } from '../lib/decide.ts'
 
 // A real board in a temporary folder and the real watcher and wake script. Only the agent's CLI is stood in
 // for: a shell script that records how it was started and, unless told to fail, replies through `mu`.
@@ -228,5 +229,20 @@ describe('where and with what an agent starts', () => {
   it('forgets wakes older than the window', () => {
     expect(recent('100,5000,9000', 10_000, 6000)).toEqual([5000, 9000])
     expect(recent(undefined, 10_000)).toEqual([])
+  })
+})
+
+// The question card asks this of the open thread: whether the answer you are about to send wakes the roster's agent that asked.
+describe('whether an answer wakes the agent that asked', () => {
+  const id = 'local:user:ada+claude'
+  it('does when the agent wrote in the thread and nothing in it came from outside', () => {
+    expect(answerWakes([message(1, null, 'Pick a day'), message(2, 'claude', 'Monthly, or weekly?')], 'claude', id, ['claude'])).toBe(true)
+  })
+  it('does not when the agent never wrote in the thread: the answer has to name it', () => {
+    expect(answerWakes([message(1, null, 'Pick a day')], 'claude', id, ['claude'])).toBe(false)
+  })
+  it('does not when the thread has words from outside in it: the answer has to name it', () => {
+    const outside = { ...message(2, null, 'from the tracker'), by: { principal: 'linear:user:9', profile: null } } as unknown as Message
+    expect(answerWakes([message(1, null, 'Pick a day'), outside, message(3, 'claude', 'Monthly, or weekly?')], 'claude', id, ['claude'])).toBe(false)
   })
 })

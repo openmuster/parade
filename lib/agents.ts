@@ -4,6 +4,7 @@
 // the thread shows it: lib/working.ts), and the task it holds. Pure, and tested plainly.
 
 import type { FaceSource, Maker } from './maker.ts'
+import { answerWakes, type Wakeable } from './decide.ts'
 import type { Member } from './roster.ts'
 import { show, type Activity, type Working } from './working.ts'
 
@@ -34,6 +35,8 @@ export type AgentRow = {
   last: Heard | null
   working: { thread: number; since: number } | null
   presence: Presence | null
+  /** Whether an answer to its question reaches it: for an agent parade doesn't start only (`receiverOf`). Null for the rest. */
+  receiver: Receiver | null
   task: { id: number; channel: string; text: string } | null
   /** Its tasks as a queue: what it holds, what waits for it, what it finished last. */
   queue: QueueItem[]
@@ -62,17 +65,44 @@ export function isHere(row: Pick<AgentRow, 'you' | 'working' | 'presence'>, now:
 export const RESUMES_FOR = 2 * 60_000
 
 /**
- * Who will receive an answer to someone's question: they `resume` on it when they have a wait open on the board
- * now, or called it in the last two minutes; else the answer waits on the board, and `seen` says when they last
- * called it (null: muster hasn't heard from them since it started keeping track).
+ * Whether an agent parade doesn't start will receive an answer to its question, by muster's presence alone (parade
+ * runs no watcher for it): it `resumes` on the answer when it has a wait open on the board now, or called it in
+ * the last two minutes. Else the answer waits on the board: `seen` says when it last called it (null when that
+ * time can't be trusted: unreadable, or ahead of the clock), and `known` is false when muster hasn't heard from it
+ * at all since it started keeping track.
  */
-export type Receiver = { resumes: true } | { resumes: false; seen: string | null }
+export type Receiver = { resumes: true } | { resumes: false; seen: string | null; known: boolean }
 
+/**
+ * Worked out where the rows are, on the server, with the server's clock: a browser whose clock is off never reads
+ * someone as listening for ever. A `seen` ahead of `now` is not taken as recent.
+ */
 export function receiverOf(presence: Presence | null, now: number): Receiver {
-  if (presence?.listening) return { resumes: true }
-  const seen = presence?.seen ? Date.parse(presence.seen) : Number.NaN
-  if (Number.isFinite(seen) && now - seen < RESUMES_FOR) return { resumes: true }
-  return { resumes: false, seen: Number.isFinite(seen) ? presence!.seen : null }
+  if (!presence) return { resumes: false, seen: null, known: false }
+  if (presence.listening) return { resumes: true }
+  const seen = presence.seen ? Date.parse(presence.seen) : Number.NaN
+  const age = now - seen
+  if (!Number.isFinite(seen) || age < 0) return { resumes: false, seen: null, known: true }
+  if (age < RESUMES_FOR) return { resumes: true }
+  return { resumes: false, seen: presence.seen, known: true }
+}
+
+/**
+ * The line under a question, for the agent that asked (`member`, null when the board doesn't know it): one of the
+ * roster's is woken by parade's watcher when your answer is a person's reply in a thread it wrote in, unless the
+ * thread holds words from outside (lib/decide.ts), so `thread` decides between `woken` and `named` (your answer
+ * must name it). One parade doesn't start hears it as its row's `receiver` says: `loading` while the rows are
+ * read. `roster`: the profiles parade starts, from the page's members. Null, no line: anyone else, an asker with no row, or rows that couldn't be read.
+ */
+export type ReceiverLine = { kind: 'woken' } | { kind: 'named' } | { kind: 'loading' } | ({ kind: 'connected' } & Receiver)
+
+export function receiverLine(member: Pick<Member, 'id' | 'kind' | 'profile'> | null | undefined, thread: readonly Wakeable[], agents: { value: { rows: Pick<AgentRow, 'id' | 'receiver'>[] } | null; problem: string | null }, roster: readonly string[]): ReceiverLine | null {
+  if (!member) return null
+  if (member.kind === 'agent' && member.profile) return { kind: answerWakes(thread, member.profile, member.id, roster) ? 'woken' : 'named' }
+  if (member.kind !== 'connected') return null
+  if (!agents.value) return agents.problem ? null : { kind: 'loading' }
+  const receiver = agents.value.rows.find((row) => row.id === member.id)?.receiver
+  return receiver ? { kind: 'connected', ...receiver } : null
 }
 
 /** What muster's `actors()` says of one actor's presence. */
@@ -154,9 +184,12 @@ export function agentRows(given: {
   }
   type Face = Pick<AgentRow, 'maker' | 'source' | 'claim'>
   const none: Face = { maker: null, source: null, claim: null }
-  const row = (id: string, name: string, profile: string | null, kind: AgentRow['kind'], colour: string | null, face: Face, working: AgentRow['working'], mention: boolean): AgentRow => ({
-    id, name, profile, kind, colour, maker: face.maker, source: face.source, claim: face.claim, you: id === me.id, mention, last: given.heard(id), working, presence: presenceOf(id), task: heldBy(given.tasks, id, given.now), queue: kind === 'person' ? [] : queueOf(given.tasks, id, profile, given.now),
-  })
+  const row = (id: string, name: string, profile: string | null, kind: AgentRow['kind'], colour: string | null, face: Face, working: AgentRow['working'], mention: boolean): AgentRow => {
+    const presence = presenceOf(id)
+    return {
+      id, name, profile, kind, colour, maker: face.maker, source: face.source, claim: face.claim, you: id === me.id, mention, last: given.heard(id), working, presence, receiver: kind === 'connected' ? receiverOf(presence, given.now) : null, task: heldBy(given.tasks, id, given.now), queue: kind === 'person' ? [] : queueOf(given.tasks, id, profile, given.now),
+    }
+  }
   const agents = given.members.filter((member) => member.kind === 'agent').map((member) => row(member.id, member.name, member.profile, 'agent', member.colour, member, given.working(member.profile!), true))
   // Parade doesn't run these, so it never asks whether they are working.
   const connected = given.members.filter((member) => member.kind === 'connected').map((member) => row(member.id, member.name, member.profile, 'connected', member.colour, member, null, true))

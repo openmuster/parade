@@ -12,11 +12,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir } from 'node:os'
 import { delimiter, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { board, type Board, type Message } from '@openmuster/muster'
+import { board, type Board } from '@openmuster/muster'
 import { config } from '../parade.config.ts'
 import { activityDir, activityFile, claudeReader, recorder, stateDir } from './activity.ts'
 import { askedDecision, LEAD } from './lead.ts'
 import { actorId, agentFor, type Agent } from './roster.ts'
+import { decide as decideFor, type Decision, type Wakeable } from './decide.ts'
 import { REPLY_FILE } from '../scripts/lead-reply.ts'
 
 export const WAKE = fileURLToPath(import.meta.url)
@@ -93,41 +94,10 @@ export function workdir(agent: Agent, env: Env): string | null {
   return dir
 }
 
-export type Decision = { wake: false; why: string } | { wake: true; on: Message }
+export type { Decision } from './decide.ts'
 
-/**
- * Whether a thread calls for this agent, read from the whole thread and not from the one event that woke
- * the watcher: a person wrote after the agent's last message, and the agent is in the thread already or is
- * named in what they wrote. A person's message is one by the board's owner with no profile: what parade's
- * composer sends, and what `mu` writes without `--as`. Nothing else wakes anybody. Not a message under a
- * profile (another agent, a `mu run` worker, a watcher), so agents never wake each other. And not a message
- * by anyone else: one that came in by sync is written by `<platform>:user:<id>`, with no profile, and whoever
- * can comment on a Linear issue must not thereby start an agent with a shell on this machine. This guards against accidents, not against
- * someone who means it: agents write as the same OS user as the person, and a profile is its writer's word.
- *
- * `roster`: the profiles parade starts itself. Words under any other profile, such as an agent connected from
- * elsewhere (it writes under the owner's principal) or a `mu run` worker, count as from outside, as does
- * whatever muster marks untrusted: in such a thread the owner names the agent each time.
- */
-export function decide(messages: Message[], profile: string, id: string, roster: readonly string[] = config.agents.map((agent) => agent.profile)): Decision {
-  const live = messages.filter((message) => !message.deleted)
-  let last = -1
-  live.forEach((message, index) => {
-    if (message.by.profile === profile) last = index
-  })
-  const owner = id.split('+')[0]
-  const waiting = live.slice(last + 1).filter((message) => message.by.profile === null && message.by.principal === owner)
-  if (waiting.length === 0) return { wake: false, why: 'no person wrote after its last message' }
-  const named = waiting.some((message) => message.mentions.includes(id))
-  if (last === -1 && !named) return { wake: false, why: 'it is not in the thread and was not named' }
-  // A thread with anything in it from outside (an issue or a comment that came in by sync) is one the agent
-  // will read words in that the owner didn't write. There, being in the thread is not enough: the owner
-  // names the agent each time, so sending it in is a choice made with the thread in view.
-  const ours = (by: Message['by']): boolean => by.principal === 'board' || (by.principal === owner && (by.profile === null || by.profile === profile || roster.includes(by.profile)))
-  const outside = live.some((message) => !ours(message.by) || (message.untrusted ?? null) !== null)
-  if (outside && !named) return { wake: false, why: 'the thread has words from outside in it, and the owner did not name it' }
-  return { wake: true, on: waiting.at(-1)! }
-}
+/** `decide` (lib/decide.ts), with the roster from parade.config.ts unless one is given. */
+export const decide = <M extends Wakeable>(messages: M[], profile: string, id: string, roster: readonly string[] = config.agents.map((agent) => agent.profile)): Decision<M> => decideFor(messages, profile, id, roster)
 
 /** The label on a thread's first message that keeps when this agent was last woken there. */
 export const wakesKey = (profile: string): string => `parade-wakes-${profile}`

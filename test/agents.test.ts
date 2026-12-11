@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { board, type Board } from '@openmuster/muster'
 import { activityDir, activityFile, recorder } from '../lib/activity.ts'
-import { agentRows, heldBy, HERE_FOR, isHere, QUEUE_DONE, queueOf, receiverOf, RESUMES_FOR, STALE, stillWorking, type AgentRow, type Held } from '../lib/agents.ts'
+import { agentRows, heldBy, HERE_FOR, isHere, QUEUE_DONE, queueOf, receiverLine, receiverOf, RESUMES_FOR, STALE, stillWorking, type AgentRow, type Held } from '../lib/agents.ts'
 import { handle, peopleOf, workingOn } from '../lib/agents-store.ts'
 import { members } from '../lib/roster.ts'
 import type { Activity } from '../lib/working.ts'
@@ -145,11 +145,84 @@ describe('who will receive an answer', () => {
     expect(receiverOf({ listening: false, seen: ago(RESUMES_FOR - 1000) }, NOW)).toEqual({ resumes: true })
   })
 
-  it('leaves the answer on the board otherwise, saying when it was last seen', () => {
+  it('counts an age of 0 as recent, and one exactly at the window as not', () => {
+    expect(receiverOf({ listening: false, seen: ago(0) }, NOW)).toEqual({ resumes: true })
+    expect(receiverOf({ listening: false, seen: ago(RESUMES_FOR) }, NOW)).toEqual({ resumes: false, seen: ago(RESUMES_FOR), known: true })
+  })
+
+  it('never takes a time ahead of the clock as recent, however far ahead', () => {
+    for (const ahead of [1, 60_000, 365 * 24 * 60 * 60_000]) {
+      expect(receiverOf({ listening: false, seen: ago(-ahead) }, NOW)).toEqual({ resumes: false, seen: null, known: true })
+    }
+  })
+
+  it('leaves the answer on the board otherwise, saying when it was last seen, and "never" only when muster has nothing', () => {
     const seen = ago(RESUMES_FOR + 1000)
-    expect(receiverOf({ listening: false, seen }, NOW)).toEqual({ resumes: false, seen })
-    expect(receiverOf(null, NOW)).toEqual({ resumes: false, seen: null })
-    expect(receiverOf({ listening: false, seen: 'not a time' }, NOW)).toEqual({ resumes: false, seen: null })
+    expect(receiverOf({ listening: false, seen }, NOW)).toEqual({ resumes: false, seen, known: true })
+    expect(receiverOf({ listening: false, seen: 'not a time' }, NOW)).toEqual({ resumes: false, seen: null, known: true })
+    expect(receiverOf(null, NOW)).toEqual({ resumes: false, seen: null, known: false })
+  })
+
+  it('is worked out on the server for an agent parade doesn\'t start, and for no one else', () => {
+    const HELPER = `${ME}+helper`
+    const AHEAD = `${ME}+ahead`
+    const said: Record<string, { seen: string | null; waiting: boolean }> = {
+      [CLAUDE]: { seen: ago(RESUMES_FOR * 10), waiting: false },
+      [HELPER]: { seen: ago(1000), waiting: false },
+      [AHEAD]: { seen: ago(-60 * 60_000), waiting: false },
+    }
+    const rows = agentRows({
+      members: members(ME, [HELPER, AHEAD].map((id) => ({ id, handle: id.split('+')[1]!, principal: ME, profile: id.split('+')[1]! }))),
+      people: [],
+      heard: () => null,
+      working: () => null,
+      seen: (id) => said[id] ?? null,
+      tasks: [],
+      now: NOW,
+    })
+    expect(Object.fromEntries(rows.map((row) => [row.name, row.receiver]))).toEqual({
+      // The roster's are woken by parade's watcher, not by presence: the card asks the thread (lib/decide.ts).
+      Claude: null,
+      Lead: null,
+      helper: { resumes: true },
+      ahead: { resumes: false, seen: null, known: true },
+      ada: null,
+    })
+  })
+})
+
+describe('the line under a question', () => {
+  const HELPER = `${ME}+helper`
+  const ROSTER = ['claude', 'parade-lead']
+  const claude = { id: CLAUDE, kind: 'agent' as const, profile: 'claude' }
+  const helper = { id: HELPER, kind: 'connected' as const, profile: 'helper' }
+  const said = (profile: string | null, principal = ME) => ({ by: { principal, profile }, mentions: [], deleted: false, untrusted: null })
+  const asked = [said(null), said('claude')]
+  const none = { value: null, problem: null }
+  const rows = (receiver: AgentRow['receiver']) => ({ value: { rows: [{ id: HELPER, receiver }] }, problem: null })
+
+  it('says one of the roster\'s is woken by the answer, whatever its presence, and reads nothing for it', () => {
+    expect(receiverLine(claude, asked, none, ROSTER)).toEqual({ kind: 'woken' })
+    expect(receiverLine(claude, asked, { value: null, problem: 'down' }, ROSTER)).toEqual({ kind: 'woken' })
+  })
+
+  it('says the answer must name one of the roster\'s that never wrote in the thread, or in a thread with words from outside', () => {
+    expect(receiverLine(claude, [said(null)], none, ROSTER)).toEqual({ kind: 'named' })
+    expect(receiverLine(claude, [said(null), said(null, 'linear:user:9'), said('claude')], none, ROSTER)).toEqual({ kind: 'named' })
+  })
+
+  it('keeps a connected agent\'s place while its presence is read, then says what its row says', () => {
+    expect(receiverLine(helper, asked, none, ROSTER)).toEqual({ kind: 'loading' })
+    expect(receiverLine(helper, asked, rows({ resumes: true }), ROSTER)).toEqual({ kind: 'connected', resumes: true })
+    expect(receiverLine(helper, asked, rows({ resumes: false, seen: null, known: false }), ROSTER)).toEqual({ kind: 'connected', resumes: false, seen: null, known: false })
+  })
+
+  it('says nothing of an asker the board doesn\'t know, one with no row, a person, or when the rows can\'t be read', () => {
+    expect(receiverLine(null, asked, rows({ resumes: true }), ROSTER)).toBeNull()
+    expect(receiverLine(undefined, asked, rows({ resumes: true }), ROSTER)).toBeNull()
+    expect(receiverLine({ id: `${ME}+gone`, kind: 'connected', profile: 'gone' }, asked, rows({ resumes: true }), ROSTER)).toBeNull()
+    expect(receiverLine({ id: ME, kind: 'person', profile: null }, asked, rows({ resumes: true }), ROSTER)).toBeNull()
+    expect(receiverLine(helper, asked, { value: null, problem: 'down' }, ROSTER)).toBeNull()
   })
 })
 

@@ -24,11 +24,23 @@ and Activity lists it under **Needs your answer**, with an amber count in the ra
 read or not. A task a person held with `needs_input`, you (a drag to Blocked) or anyone else, asks you
 nothing, and says **on hold**.
 
-Under the question, the thread says whether anyone will receive your answer, from muster's presence for the
-agent that asked (what the Agents list shows as listening and checked in): "**<name> will resume on your
-answer**" when it has a wait open on the board, or called it in the last two minutes; otherwise "**<name> isn't
-listening · last seen 1h ago: your answer will wait on the board**", for an agent that went idle after asking.
-The answer is kept either way: it is on the board when the agent next reads it.
+Under the question, the thread says whether your answer will reach the agent that asked. How depends on
+which kind of agent it is:
+
+- **One of the roster's** (an agent in `parade.config.ts`, which parade starts itself): its watcher wakes it when
+  a person replies in a thread it has written in, so its presence plays no part. The line reads "`<name>` will
+  be woken by your answer". When the agent hasn't written in the thread, or the thread has words in it that
+  came from outside (an issue or a comment synced in), only an answer that names it wakes it, and the line says
+  so: "Your answer wakes `<name>` only if it names `<name>`. Otherwise it waits on the board."
+- **A connected agent** (one parade doesn't start): parade can't wake it, so the line goes by muster's
+  presence for it, worked out on the server. "Listening now. It will resume on your answer." when it has a
+  wait open on the board, or called it in the last two minutes. Otherwise "Last seen `<ago>` ago. Your answer
+  will wait on the board.", "Not listening" when the time it last called can't be trusted (it is ahead of
+  the server's clock), or "Never seen" when muster hasn't heard from it since it started keeping track.
+  The two minutes are shorter than the five that keep the green dot on in the Agents list, so an agent can
+  show as here there and still not be listening for your answer.
+
+An asker the board doesn't know gets no line. The answer is kept either way: it is on the board when the agent next reads it.
 
 Inside a job you approved, questions and approval holds go to lead (`parade-lead`) first, and reach you only when lead sends
 them up, after 10 minutes without an answer, once lead has answered 3 times, or when the job says you answer
