@@ -29,4 +29,8 @@ describe('what the page bundles', () => {
     const offenders = [...reached()].filter(([, source]) => /^import (?!type )[^\n]*from '@openmuster\/muster'/m.test(source)).map(([file]) => file.slice(ROOT.length + 1))
     expect(offenders).toEqual([])
   })
+  // The roster's commands and folders are the host's: the page knows its agents from the snapshot's members.
+  it('never takes parade.config.ts', () => {
+    expect([...reached().keys()].map((file) => file.slice(ROOT.length + 1))).not.toContain('parade.config.ts')
+  })
 })

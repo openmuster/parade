@@ -199,13 +199,13 @@ describe('where and with what an agent starts', () => {
 describe('whether an answer wakes the agent that asked', () => {
   const id = 'local:user:ada+claude'
   it('does when the agent wrote in the thread and nothing in it came from outside', () => {
-    expect(answerWakes([message(1, null, 'Pick a day'), message(2, 'claude', 'Monthly, or weekly?')], 'claude', id)).toBe(true)
+    expect(answerWakes([message(1, null, 'Pick a day'), message(2, 'claude', 'Monthly, or weekly?')], 'claude', id, ['claude'])).toBe(true)
   })
   it('does not when the agent never wrote in the thread: the answer has to name it', () => {
-    expect(answerWakes([message(1, null, 'Pick a day')], 'claude', id)).toBe(false)
+    expect(answerWakes([message(1, null, 'Pick a day')], 'claude', id, ['claude'])).toBe(false)
   })
   it('does not when the thread has words from outside in it: the answer has to name it', () => {
     const outside = { ...message(2, null, 'from the tracker'), by: { principal: 'linear:user:9', profile: null } } as unknown as Message
-    expect(answerWakes([message(1, null, 'Pick a day'), outside, message(3, 'claude', 'Monthly, or weekly?')], 'claude', id)).toBe(false)
+    expect(answerWakes([message(1, null, 'Pick a day'), outside, message(3, 'claude', 'Monthly, or weekly?')], 'claude', id, ['claude'])).toBe(false)
   })
 })

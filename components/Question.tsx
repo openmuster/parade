@@ -36,7 +36,7 @@ export function QuestionBanner({ task, by, members, thread, agents }: { task: Ta
           <span className="text-muted-foreground">is waiting for your answer on #{task.id}</span>
         </span>
         {task.hold?.reason && <p className="m-0 text-base break-words text-foreground">{task.hold.reason}</p>}
-        <Receiver name={who.name} member={member} thread={thread} agents={agents} />
+        <Receiver name={who.name} member={member} thread={thread} agents={agents} roster={members.flatMap((entry) => (entry.kind === 'agent' && entry.profile ? [entry.profile] : []))} />
       </div>
       <NeedsAnswer className="max-xl:hidden" />
     </div>
@@ -51,8 +51,8 @@ const ROOM = 'Last seen 59m ago. Your answer will wait on the board.'
  * names the agent already. A connected agent's line keeps the room of its longest wording, while its presence is
  * read and as it changes, so the banner doesn't grow under the reader.
  */
-function Receiver({ name, member, thread, agents }: { name: string; member: Member | undefined; thread: Message[]; agents: { value: AgentList | null; problem: string | null } }) {
-  const said = receiverLine(member, thread, agents)
+function Receiver({ name, member, thread, agents, roster }: { name: string; member: Member | undefined; thread: Message[]; agents: { value: AgentList | null; problem: string | null }; roster: string[] }) {
+  const said = receiverLine(member, thread, agents, roster)
   if (!said) return null
   // Muted text on the amber tint falls just short of 4.5:1 on a couple of themes: the foreground, a fifth faded, clears it on all.
   const line = 'receiver m-0 text-xs text-foreground/80'

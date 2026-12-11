@@ -92,13 +92,13 @@ export function receiverOf(presence: Presence | null, now: number): Receiver {
  * roster's is woken by parade's watcher when your answer is a person's reply in a thread it wrote in, unless the
  * thread holds words from outside (lib/decide.ts), so `thread` decides between `woken` and `named` (your answer
  * must name it). One parade doesn't start hears it as its row's `receiver` says: `loading` while the rows are
- * read. Null, no line: anyone else, an asker with no row, or rows that couldn't be read.
+ * read. `roster`: the profiles parade starts, from the page's members. Null, no line: anyone else, an asker with no row, or rows that couldn't be read.
  */
 export type ReceiverLine = { kind: 'woken' } | { kind: 'named' } | { kind: 'loading' } | ({ kind: 'connected' } & Receiver)
 
-export function receiverLine(member: Pick<Member, 'id' | 'kind' | 'profile'> | null | undefined, thread: readonly Wakeable[], agents: { value: { rows: Pick<AgentRow, 'id' | 'receiver'>[] } | null; problem: string | null }): ReceiverLine | null {
+export function receiverLine(member: Pick<Member, 'id' | 'kind' | 'profile'> | null | undefined, thread: readonly Wakeable[], agents: { value: { rows: Pick<AgentRow, 'id' | 'receiver'>[] } | null; problem: string | null }, roster: readonly string[]): ReceiverLine | null {
   if (!member) return null
-  if (member.kind === 'agent' && member.profile) return { kind: answerWakes(thread, member.profile, member.id) ? 'woken' : 'named' }
+  if (member.kind === 'agent' && member.profile) return { kind: answerWakes(thread, member.profile, member.id, roster) ? 'woken' : 'named' }
   if (member.kind !== 'connected') return null
   if (!agents.value) return agents.problem ? null : { kind: 'loading' }
   const receiver = agents.value.rows.find((row) => row.id === member.id)?.receiver

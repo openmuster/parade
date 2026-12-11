@@ -1,8 +1,7 @@
 // Whether a person's message in a thread wakes one of the roster's agents: lib/wake.ts asks it of the thread a
 // watcher woke on, and the question card asks it of the thread plus the answer you are about to send. Pure, and
-// free of node, so the page can ask it too.
+// free of node and of parade.config.ts, so the page can ask it too: the page passes the roster from its members.
 import type { Message } from '@openmuster/muster'
-import { config } from '../parade.config.ts'
 
 /** As much of a message as the decision reads. */
 export type Wakeable = Pick<Message, 'by' | 'mentions' | 'deleted' | 'untrusted'>
@@ -23,7 +22,7 @@ export type Decision<M extends Wakeable = Message> = { wake: false; why: string 
  * elsewhere (it writes under the owner's principal) or a `mu run` worker, count as from outside, as does
  * whatever muster marks untrusted: in such a thread the owner names the agent each time.
  */
-export function decide<M extends Wakeable>(messages: M[], profile: string, id: string, roster: readonly string[] = config.agents.map((agent) => agent.profile)): Decision<M> {
+export function decide<M extends Wakeable>(messages: M[], profile: string, id: string, roster: readonly string[]): Decision<M> {
   const live = messages.filter((message) => !message.deleted)
   let last = -1
   live.forEach((message, index) => {
@@ -47,7 +46,7 @@ export function decide<M extends Wakeable>(messages: M[], profile: string, id: s
  * Whether an answer from the board's owner, naming no one, would wake one of the roster's agents in a thread:
  * what `decide` says of the thread with that answer at its end.
  */
-export function answerWakes(messages: readonly Wakeable[], profile: string, id: string, roster?: readonly string[]): boolean {
+export function answerWakes(messages: readonly Wakeable[], profile: string, id: string, roster: readonly string[]): boolean {
   const answer: Wakeable = { by: { principal: id.split('+')[0]!, profile: null }, mentions: [], deleted: false, untrusted: null }
   return decide([...messages, answer], profile, id, roster).wake
 }

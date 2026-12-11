@@ -12,12 +12,12 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { board, type Board, type Message } from '@openmuster/muster'
+import { board, type Board } from '@openmuster/muster'
 import { config } from '../parade.config.ts'
 import { activityDir, activityFile, claudeReader, recorder, stateDir } from './activity.ts'
 import { askedDecision, LEAD } from './lead.ts'
 import { actorId, agentFor, type Agent } from './roster.ts'
-import { decide } from './decide.ts'
+import { decide as decideFor, type Decision, type Wakeable } from './decide.ts'
 
 export const WAKE = fileURLToPath(import.meta.url)
 const ROOT = join(dirname(WAKE), '..')
@@ -63,7 +63,10 @@ export function workdir(agent: Agent, env: Env): string | null {
   return dir
 }
 
-export { decide, type Decision } from './decide.ts'
+export type { Decision } from './decide.ts'
+
+/** `decide` (lib/decide.ts), with the roster from parade.config.ts unless one is given. */
+export const decide = <M extends Wakeable>(messages: M[], profile: string, id: string, roster: readonly string[] = config.agents.map((agent) => agent.profile)): Decision<M> => decideFor(messages, profile, id, roster)
 
 /** The label on a thread's first message that keeps when this agent was last woken there. */
 export const wakesKey = (profile: string): string => `parade-wakes-${profile}`

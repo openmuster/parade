@@ -193,7 +193,8 @@ describe('who will receive an answer', () => {
 
 describe('the line under a question', () => {
   const HELPER = `${ME}+helper`
-  const roster = { id: CLAUDE, kind: 'agent' as const, profile: 'claude' }
+  const ROSTER = ['claude', 'parade-lead']
+  const claude = { id: CLAUDE, kind: 'agent' as const, profile: 'claude' }
   const helper = { id: HELPER, kind: 'connected' as const, profile: 'helper' }
   const said = (profile: string | null, principal = ME) => ({ by: { principal, profile }, mentions: [], deleted: false, untrusted: null })
   const asked = [said(null), said('claude')]
@@ -201,27 +202,27 @@ describe('the line under a question', () => {
   const rows = (receiver: AgentRow['receiver']) => ({ value: { rows: [{ id: HELPER, receiver }] }, problem: null })
 
   it('says one of the roster\'s is woken by the answer, whatever its presence, and reads nothing for it', () => {
-    expect(receiverLine(roster, asked, none)).toEqual({ kind: 'woken' })
-    expect(receiverLine(roster, asked, { value: null, problem: 'down' })).toEqual({ kind: 'woken' })
+    expect(receiverLine(claude, asked, none, ROSTER)).toEqual({ kind: 'woken' })
+    expect(receiverLine(claude, asked, { value: null, problem: 'down' }, ROSTER)).toEqual({ kind: 'woken' })
   })
 
   it('says the answer must name one of the roster\'s that never wrote in the thread, or in a thread with words from outside', () => {
-    expect(receiverLine(roster, [said(null)], none)).toEqual({ kind: 'named' })
-    expect(receiverLine(roster, [said(null), said(null, 'linear:user:9'), said('claude')], none)).toEqual({ kind: 'named' })
+    expect(receiverLine(claude, [said(null)], none, ROSTER)).toEqual({ kind: 'named' })
+    expect(receiverLine(claude, [said(null), said(null, 'linear:user:9'), said('claude')], none, ROSTER)).toEqual({ kind: 'named' })
   })
 
   it('keeps a connected agent\'s place while its presence is read, then says what its row says', () => {
-    expect(receiverLine(helper, asked, none)).toEqual({ kind: 'loading' })
-    expect(receiverLine(helper, asked, rows({ resumes: true }))).toEqual({ kind: 'connected', resumes: true })
-    expect(receiverLine(helper, asked, rows({ resumes: false, seen: null, known: false }))).toEqual({ kind: 'connected', resumes: false, seen: null, known: false })
+    expect(receiverLine(helper, asked, none, ROSTER)).toEqual({ kind: 'loading' })
+    expect(receiverLine(helper, asked, rows({ resumes: true }), ROSTER)).toEqual({ kind: 'connected', resumes: true })
+    expect(receiverLine(helper, asked, rows({ resumes: false, seen: null, known: false }), ROSTER)).toEqual({ kind: 'connected', resumes: false, seen: null, known: false })
   })
 
   it('says nothing of an asker the board doesn\'t know, one with no row, a person, or when the rows can\'t be read', () => {
-    expect(receiverLine(null, asked, rows({ resumes: true }))).toBeNull()
-    expect(receiverLine(undefined, asked, rows({ resumes: true }))).toBeNull()
-    expect(receiverLine({ id: `${ME}+gone`, kind: 'connected', profile: 'gone' }, asked, rows({ resumes: true }))).toBeNull()
-    expect(receiverLine({ id: ME, kind: 'person', profile: null }, asked, rows({ resumes: true }))).toBeNull()
-    expect(receiverLine(helper, asked, { value: null, problem: 'down' })).toBeNull()
+    expect(receiverLine(null, asked, rows({ resumes: true }), ROSTER)).toBeNull()
+    expect(receiverLine(undefined, asked, rows({ resumes: true }), ROSTER)).toBeNull()
+    expect(receiverLine({ id: `${ME}+gone`, kind: 'connected', profile: 'gone' }, asked, rows({ resumes: true }), ROSTER)).toBeNull()
+    expect(receiverLine({ id: ME, kind: 'person', profile: null }, asked, rows({ resumes: true }), ROSTER)).toBeNull()
+    expect(receiverLine(helper, asked, { value: null, problem: 'down' }, ROSTER)).toBeNull()
   })
 })
 
