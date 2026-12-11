@@ -48,7 +48,7 @@ export function TaskActions({ task, me, onMove, onCancel }: { task: Task; me: st
           <AlertDialogHeader>
             <AlertDialogTitle>Call off task #{task.id}?</AlertDialogTitle>
             <AlertDialogDescription>
-              {task.claim ? 'An agent holds it now; its claim ends with it. ' : ''}A called-off task can't be reopened. Its thread stays.
+              {task.claim ? 'An agent holds it now; its claim ends with it. ' : ''}A called-off task can’t be reopened. Its thread stays.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

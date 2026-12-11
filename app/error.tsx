@@ -8,6 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/re
 export default function Failed({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <main className="grid h-dvh place-items-center p-6">
+      <title>parade</title>
       <Empty>
         <EmptyHeader>
           <EmptyTitle>Something on this page broke</EmptyTitle>

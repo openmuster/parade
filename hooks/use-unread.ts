@@ -17,7 +17,7 @@ const markKey = (ask: MarkAsk): [string, number] => ('channel' in ask ? [`c:${as
  * as what is on screen is seen. What a mark clears stays shown until you leave: the threads that were new in
  * the list you are looking at, and the "New" line in the thread you opened.
  */
-export function useUnread(snapshot: Snapshot | null, options: { open: (channel: string, thread: number) => void }) {
+export function useUnread(snapshot: Snapshot | null, options: { open: (channel: string, thread: number) => void; title: string }) {
   const [reads, setReads] = useState<Reads | null>(null)
   const held = useRef<Reads | null>(null)
   const take = useCallback((next: Reads) => {
@@ -92,11 +92,8 @@ export function useUnread(snapshot: Snapshot | null, options: { open: (channel: 
     })
   }, [snapshot, reads, here, openId, channel, board, open, entry, view, take])
 
-  // The tab says what is new: `(2) ` for two mentions of you, `* ` for anything else.
+  // The tab says what is on screen (`title`), and before it what is new: `(2) ` for two mentions of you, `* ` for anything else.
   const counts = reads ? totals(reads) : { unread: 0, mentions: 0 }
-  useEffect(() => {
-    document.title = titled(document.title, counts)
-  }, [counts.unread, counts.mentions])
 
   // A mention while the tab is hidden raises a notification, once, if you asked for them.
   const bell = useBell()
@@ -129,6 +126,8 @@ export function useUnread(snapshot: Snapshot | null, options: { open: (channel: 
   const shown = kept.view === view ? kept.threads : {}
   return {
     reads,
+    /** The tab's title: App draws it as React's `<title>`, its one writer (Next's metadata sets none). */
+    title: titled(options.title, counts),
     /** What is new in a channel. */
     channel: (path: string): ChannelUnread | undefined => reads?.channels[path],
     /** Whether anything is new in a channel, for stepping to the next one that has news. */
@@ -194,11 +193,11 @@ function useBell() {
   }
   const toggle = () => {
     if (on) return keep(false)
-    if (typeof Notification === 'undefined') return void toast('This browser can\'t notify from here', { type: 'error', description: 'Notifications need https, or this machine\'s own address.' })
-    if (Notification.permission === 'denied') return void toast('Notifications are blocked for parade', { type: 'error', description: 'Allow them in the browser\'s settings for this site, then turn the bell on.' })
+    if (typeof Notification === 'undefined') return void toast('This browser can’t notify from here', { type: 'error', description: 'Notifications need https, or this machine’s own address.' })
+    if (Notification.permission === 'denied') return void toast('Notifications are blocked for parade', { type: 'error', description: 'Allow them in the browser’s settings for this site, then turn the bell on.' })
     void Notification.requestPermission().then(
-      (said) => (said === 'granted' ? keep(true) : void toast('Notifications weren\'t allowed', { type: 'error', description: 'The bell stays off.' })),
-      () => void toast('This browser can\'t notify from here', { type: 'error' }),
+      (said) => (said === 'granted' ? keep(true) : void toast('Notifications weren’t allowed', { type: 'error', description: 'The bell stays off.' })),
+      () => void toast('This browser can’t notify from here', { type: 'error' }),
     )
   }
   return { on, toggle }

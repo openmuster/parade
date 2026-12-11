@@ -7,8 +7,8 @@ description: Unread counts and mentions, the threads you follow, and the Threads
 
 A channel's button counts the threads and replies that are new there, with `@` when some mention you; a
 thread's row says how many replies came since you last opened it, and an open thread draws a "New" line
-before the first one you hadn't seen. The tab's title starts with `(n) ` for n mentions of you, or `* ` for
-other news. Your own messages are never new; an agent's are.
+before the first one you hadn't seen. The tab's title names what is on screen (`#dev · parade`) and starts with
+`(n) ` for n mentions of you, or `* ` for other news. Your own messages are never new; an agent's are.
 
 A mention is one muster recorded when the message was written, by you or your agents: nothing from outside
 mentions you.

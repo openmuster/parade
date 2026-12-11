@@ -72,7 +72,7 @@ export function Channels(props: { paths: string[]; current: string | null; unrea
             <div className="max-md:flex max-md:items-center max-md:gap-1" role="group" aria-label={node.name}>
               <SidebarMenuButton
                 size="sm"
-                className={cn(line, 'gap-1 font-medium tracking-wide')}
+                className={cn(line, 'gap-1 font-medium')}
                 aria-expanded={open}
                 aria-controls={shown.length > 0 ? id : undefined}
                 aria-label={`${node.name}, ${paths.length} ${paths.length === 1 ? 'channel' : 'channels'}${open ? '' : unreadLabel(hidden)}`}

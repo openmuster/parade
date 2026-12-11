@@ -33,7 +33,7 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
         {shown.kind === 'picture' && (
           <div className="picture grid min-w-0 flex-1 place-items-center p-5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={fileUrl(shown.message, shown.file.id)} alt={shown.file.name} className="max-h-full max-w-full rounded-sm object-contain" />
+            <img src={fileUrl(shown.message, shown.file.id)} alt={shown.file.name} className="image-edge max-h-full max-w-full rounded-sm object-contain" />
           </div>
         )}
         {shown.kind === 'none' && (
@@ -248,8 +248,8 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
               key={item.key}
               data-key={item.key}
               className={cn(
-                'card absolute top-0 left-0 m-0 w-[260px] cursor-grab overflow-hidden rounded-lg border bg-card shadow-[0_8px_24px_rgb(0_0_0/0.45)] transition-[box-shadow,border-color,scale] duration-150 ease-(--ease-ks-out) select-none',
-                held === item.key && 'z-10 scale-[1.02] cursor-grabbing border-line-strong shadow-[0_16px_40px_rgb(0_0_0/0.6)]',
+                'card absolute top-0 left-0 m-0 w-[260px] cursor-grab overflow-hidden rounded-lg border bg-card transition-[box-shadow,border-color,scale] duration-150 ease-(--ease-ks-out) select-none',
+                held === item.key && 'z-10 scale-[1.02] cursor-grabbing border-line-strong ring-1 ring-line-strong',
               )}
               style={{ translate: `${laid[item.key]!.x}px ${laid[item.key]!.y}px` }}
             >

@@ -12,8 +12,8 @@ import { Badge, BadgeDot } from '@keystoneui/react/badge'
 import { Button } from '@keystoneui/react/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@keystoneui/react/item'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@keystoneui/react/dropdown-menu'
-import { clientOf, MAKERS, type Maker } from '@/lib/maker'
-import { ago, Face } from './bits'
+import { clientOf, MAKER_NAMES, MAKERS, type Maker } from '@/lib/maker'
+import { Ago, Face } from './bits'
 import { Connect } from './Connect'
 import { ListState } from './Threads'
 import { AgentTag } from '@/components/parade/chip'
@@ -41,14 +41,12 @@ const whose = (row: AgentRow, me: string | undefined): string | null => {
   return principal && principal !== me ? (principal.split(':').at(-1) ?? principal) : null
 }
 
-const MAKER_NAMES: Record<Maker, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok' }
-
 /** Where an agent's face comes from, in a few words: what parade runs, what the owner confirmed, or what it says. */
 function faceFrom(row: AgentRow): string {
-  if (row.source === 'seen') return `${MAKER_NAMES[row.maker!]}: parade runs it`
-  if (row.source === 'confirmed') return row.maker ? `${MAKER_NAMES[row.maker]}: confirmed` : 'Confirmed: no glyph for it'
+  if (row.source === 'seen') return `${MAKER_NAMES[row.maker!]} (parade runs it)`
+  if (row.source === 'confirmed') return row.maker ? `${MAKER_NAMES[row.maker]} (confirmed)` : 'Confirmed (no glyph for it)'
   const claimed = clientOf(row.claim)
-  if (row.source === 'claimed') return `Says ${claimed?.name ?? row.claim}: not confirmed`
+  if (row.source === 'claimed') return `Says ${claimed?.name ?? row.claim} (not confirmed)`
   return row.claim ? `Says ${row.claim}` : 'No maker'
 }
 
@@ -60,7 +58,7 @@ function MakerMenu({ row, onMaker }: { row: AgentRow; onMaker: (actor: string, m
   const confirmed = row.source === 'confirmed' ? row.maker : null
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="xs" className="maker-menu text-muted-foreground" aria-label={`Set ${row.name}'s maker`} />}>
+      <DropdownMenuTrigger render={<Button variant="outline" size="xs" className="maker-menu text-muted-foreground" aria-label={`Set ${row.name}’s maker`} />}>
         <span className="face-from" data-source={row.source ?? 'none'}>{faceFrom(row)}</span> <ChevronDown data-icon="inline-end" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-44">
@@ -115,7 +113,7 @@ export function Agents(props: {
           <ListState problem={problem} />
         ) : (
           <section aria-label="People and agents">
-            <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-[0.06em] text-muted-foreground uppercase">
               Everyone <span className="font-normal tabular-nums">{value.rows.length}</span>
             </h2>
             <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
@@ -147,7 +145,7 @@ export function Agents(props: {
                         )}
                         {agent && !row.working && !row.presence?.listening && row.presence?.seen && (
                           <span className="presence-seen text-xs font-normal text-muted-foreground" title="When it last called the board">
-                            checked in <time dateTime={row.presence.seen}>{ago(row.presence.seen)}</time>{ago(row.presence.seen) === 'now' ? '' : ' ago'}
+                            checked in <Ago at={row.presence.seen} suffix=" ago" />
                           </span>
                         )}
                         {row.working && (
@@ -157,7 +155,7 @@ export function Agents(props: {
                         )}
                       </ItemTitle>
                       <ItemDescription className="text-xs">
-                        {row.last ? <>Last heard <time dateTime={row.last.at}>{ago(row.last.at)}</time>{ago(row.last.at) === 'now' ? '' : ' ago'} in <span className="font-mono">#{row.last.channel}</span></> : 'Not heard from yet'}
+                        {row.last ? <>Last heard <Ago at={row.last.at} suffix=" ago" /> in <span className="font-mono wrap-anywhere">#{row.last.channel}</span></> : 'Not heard from yet'}
                       </ItemDescription>
                       {/* An agent's held task is the first in its queue, below; a person has no queue. */}
                       {!agent && row.task && (

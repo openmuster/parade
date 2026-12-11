@@ -50,6 +50,7 @@ lib/csp.ts         the page's policy                lib/channel.ts  muster's cha
 lib/channel-files.ts  a channel's files, for Files
 lib/split.ts, lib/days.ts, lib/viewer.ts, lib/connection.ts  the layout, its days, pictures, the feed's state
 lib/jump.ts        jumping to a date in a channel
+lib/ago.ts         how long ago, in a few characters (Keystone's useRelativeTime counts it)
 lib/drawer.ts      a thread in the drawer, over its channel   components/Drawer.tsx  the drawer
 lib/questions.ts   the questions agents ask you, read from the log   components/Question.tsx  its banner
 lib/brief.ts       a task's title and the rest          lib/tint.ts   an actor's colour

@@ -6,7 +6,7 @@ import type { Attachment, Message } from '@openmuster/muster'
 import { read, Refused, write } from '@/lib/client'
 import { COLUMN_NAMES, type Column } from '@/lib/columns'
 import { draftKey } from '@/lib/drafts'
-import { sameUnder, withoutThread, withThread, type View } from '@/lib/drawer'
+import { sameUnder, tabTitle, withoutThread, withThread, type View } from '@/lib/drawer'
 import { LIST_NAMES, listOf } from '@/lib/follow'
 import { shown as whatToShow, type Page, type Shown } from '@/lib/preview'
 import type { Snapshot } from '@/lib/snapshot'
@@ -15,6 +15,7 @@ import { answering, asReply, initial, keyOf, MAX_PAGES, pagesOf, reduce, sendKey
 import { toBoard } from '@/lib/text'
 import { channelTree, railOrder } from '@/lib/channel-tree'
 import { cn } from '@/lib/utils'
+import { MAKER_NAMES } from '@/lib/maker'
 import { Button } from '@keystoneui/react/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { Spinner } from '@keystoneui/react/spinner'
@@ -280,7 +281,7 @@ export function App() {
   // The channel's files cover its list the same way; a thread opened from them opens beside them.
   const filing = !!view?.files && !listing
   const looked = useMemo(() => ((listing || filing) && snapshot ? { ...snapshot, threads: [] } : snapshot), [listing, filing, snapshot])
-  const unread = useUnread(looked, { open: (to, thread) => openThread(to, thread) })
+  const unread = useUnread(looked, { open: (to, thread) => openThread(to, thread), title: tabTitle({ channel, list: listing, files: filing, board }) })
   // The channels in the rail's order, grouped by their first part: the order the keys step through and the palette lists.
   const railChannels = useMemo(() => railOrder(channelTree(snapshot?.channels.map((entry) => entry.path) ?? [])), [snapshot?.channels])
   const keys = useKeys({
@@ -468,7 +469,7 @@ export function App() {
       toast('Link copied', { description: 'Anyone on your network with it can write here.' })
     } catch {
       // With the address in hand, it goes in the toast to copy by hand.
-      toast('The link couldn\'t be copied.', { type: 'error', description: url ?? undefined })
+      toast('The link couldn’t be copied.', { type: 'error', copy: url ?? undefined })
     }
   }
 
@@ -484,16 +485,17 @@ export function App() {
   if (!snapshot) {
     return (
       <main className={cn(shell, 'grid-cols-1')} data-tab="chat">
+        <title>{unread.title}</title>
         <Empty>
           {state.blocked ? (
             <EmptyHeader>
-              <EmptyTitle>{state.blocked.reason === 'key' ? 'This parade needs its key' : 'parade can\'t read the board'}</EmptyTitle>
+              <EmptyTitle>{state.blocked.reason === 'key' ? 'This parade needs its key' : 'parade can’t read the board'}</EmptyTitle>
               <EmptyDescription>{state.blocked.message}{UNFIXABLE.has(state.blocked.reason) ? '' : ' Trying again…'}</EmptyDescription>
             </EmptyHeader>
           ) : (
             <EmptyHeader>
               <Spinner className="text-muted-foreground" />
-              <EmptyDescription>opening the board…</EmptyDescription>
+              <EmptyDescription>Opening the board…</EmptyDescription>
             </EmptyHeader>
           )}
         </Empty>
@@ -530,6 +532,7 @@ export function App() {
 
   return (
     <main className={cn(shell, 'relative', columns)} style={splitStyle(split)} data-tab={wide ? 'chat' : tab}>
+      <title>{unread.title}</title>
       {/* The rail: Keystone's sidebar, in its column of the page. On a phone it lies along the top, one row that wraps. */}
       <SidebarProvider className="contents">
         <nav className="flex min-h-0 min-w-0" aria-label="Channels and who is here">
@@ -587,7 +590,7 @@ export function App() {
               onMention={(to, name) => { prefillMention(me, to, name); go({ channel: to, thread: null, board: false }) }}
               onMaker={async (actor, maker) => {
                 const answer = await act({ do: 'maker', actor, maker })
-                if (answer) toast(maker ? `Confirmed as ${maker}` : 'Cleared: it shows what is seen or claimed')
+                if (answer) toast(maker ? `Confirmed as ${MAKER_NAMES[maker]}` : 'Cleared. It shows what is seen or claimed again.')
               }}
             />
           )}
@@ -737,8 +740,8 @@ export function App() {
       {/* What is on screen stays as it was read; this says it may be behind, until a read lands again. */}
       {state.blocked && (
         <div role="alert" className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-4">
-          <span className="max-w-full truncate rounded-full border border-warn/40 bg-card px-3 py-1 text-sm text-warn shadow-lg">
-            parade can&apos;t read the board: {state.blocked.message}{UNFIXABLE.has(state.blocked.reason) ? '' : ' Trying again…'}
+          <span className="max-w-full rounded-2xl border border-warn/40 bg-card px-3 py-1 text-center text-sm text-pretty text-warn">
+            parade can’t read the board: {state.blocked.message}{UNFIXABLE.has(state.blocked.reason) ? '' : ' Trying again…'}
           </span>
         </div>
       )}

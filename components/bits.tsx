@@ -1,5 +1,7 @@
 import { cn } from '@/lib/utils'
 import { Avatar, AvatarBadge, AvatarFallback } from '@keystoneui/react/avatar'
+import { useRelativeTime } from '@keystoneui/react/relative-time'
+import { short } from '@/lib/ago'
 import type { By } from '@openmuster/muster'
 import type { Member } from '@/lib/roster'
 import { GLYPHS } from '@/lib/glyphs'
@@ -64,6 +66,11 @@ export function Face({ person, busy = false, title, dot }: { person: Pick<Person
       data-muted={face.kind === 'glyph' && face.muted ? '' : undefined}
       style={agent ? ({ '--tint': person.colour ?? TINTS[0] } as React.CSSProperties) : undefined}
       title={tooltip}
+      // A title alone reaches neither a finger nor a screen reader. A face given one (`title`) stands for someone with
+      // no name beside it: it is an image named by what its tooltip says. Elsewhere the name beside it says who it is,
+      // and the face is left out of the name of the row or option it is in.
+      role={title ? 'img' : undefined}
+      aria-label={title ? tooltip : undefined}
       aria-hidden={tooltip ? undefined : true}
     >
       {glyph ? (
@@ -81,18 +88,25 @@ export function Face({ person, busy = false, title, dot }: { person: Pick<Person
   )
 }
 
-/** How long ago, in a few characters. */
-export function ago(at: string, now: number = Date.now()): string {
-  const seconds = Math.max(0, Math.round((now - new Date(at).getTime()) / 1000))
-  if (seconds < 45) return 'now'
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m`
-  if (seconds < 86_400) return `${Math.round(seconds / 3600)}h`
-  return `${Math.round(seconds / 86_400)}d`
+/**
+ * How long ago `at` was, in a few characters (lib/ago.ts), kept up to date as time passes on Keystone's one shared
+ * timer. `suffix` follows it, except after "now".
+ */
+export function Ago({ at, suffix = '', ...props }: Omit<React.ComponentProps<'time'>, 'dateTime' | 'children'> & { at: string; suffix?: string }) {
+  const text = short(useRelativeTime({ date: at }))
+  return <time dateTime={at} {...props}>{text}{text && text !== 'now' ? suffix : ''}</time>
 }
 
 /** The reactions the page offers, and how it draws the names it knows. muster stores a reaction by name. */
 export const REACTIONS: Record<string, string> = { '+1': '👍', heart: '❤️', tada: '🎉', rocket: '🚀', eyes: '👀', white_check_mark: '✅', thinking: '🤔', warning: '⚠️' }
 export const OFFERED = ['+1', 'heart', 'tada', 'rocket', 'eyes', 'white_check_mark']
+
+/** A reaction's name in words, for a screen reader: never its shortcode. */
+const REACTION_NAMES: Record<string, string> = { '+1': 'thumbs up', heart: 'heart', tada: 'party popper', rocket: 'rocket', eyes: 'eyes', white_check_mark: 'check mark', thinking: 'thinking face', warning: 'warning' }
+export const reactionName = (name: string): string => REACTION_NAMES[name] ?? name.replaceAll('_', ' ')
+
+/** What a reaction under a message says to a screen reader: which, how many, and from whom. */
+export const reactionLabel = (name: string, who: string[]): string => `${reactionName(name)}, ${who.length}, from ${who.join(', ')}`
 
 export const fileUrl = (message: number, id: string): string => `/api/files/${message}/${id}`
 

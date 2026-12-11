@@ -42,7 +42,7 @@ export function PendingList(props: { pending: Pending[]; me: Member; onRetry: (e
             <span>sending…</span>
           </MessageHeader>
           <Bubble align="end" variant="outline" className="max-w-[92%]">
-            <BubbleContent dir="auto" className="body prose-message">{entry.text}</BubbleContent>
+            <BubbleContent dir="auto" className="body prose-message max-w-prose-message">{entry.text}</BubbleContent>
           </Bubble>
         </MessageContent>
       </MessageShape>

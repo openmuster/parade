@@ -18,7 +18,7 @@ import { caretPoint } from '@/components/kit/mention'
 import { Face, size } from './bits'
 import { Chip } from '@/components/parade/chip'
 
-const NO_FILES_IN_ANSWER = 'An answer carries no files: reply with them first, then answer.'
+const NO_FILES_IN_ANSWER = 'An answer carries no files. Reply with them first, then answer.'
 
 /** The `@word` the caret is at the end of, and where it starts: what the picker completes. */
 export function mentionAt(text: string, caret: number): { from: number; word: string } | null {
@@ -107,7 +107,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
         const stored = await store<Attachment>(file)
         setFiles((held) => (held.some((entry) => entry.id === stored.id) || held.length >= FILES_PER_MESSAGE ? held : [...held, stored]))
       } catch (error) {
-        setProblem(error instanceof Refused ? error.message : `${file.name} couldn't be stored.`)
+        setProblem(error instanceof Refused ? error.message : `${file.name} couldn’t be stored.`)
       } finally {
         setStoring((count) => count - 1)
       }
@@ -135,10 +135,11 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
   }
   const empty = (!text.trim() && files.length === 0) || storing > 0
 
+  // Its corners follow the panel's: the panel's radius less the 10px it sits in from the panel's edge.
   return (
     <div
       className={cn(
-        'composer relative mx-2.5 mb-2.5 flex flex-none flex-col rounded-xl border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
+        'composer relative mx-2.5 mb-2.5 flex flex-none flex-col rounded-[calc(var(--radius-xl)-0.625rem)] border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
         props.answer && 'border-warning/50 focus-within:border-warning focus-within:ring-warning',
         over && 'border-ring ring-1 ring-ring ring-inset',
       )}
@@ -242,7 +243,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
         </ComboboxContent>
       </Combobox>
       {/* What went wrong, or why Answer is off: on a line of its own, so a phone has room for it beside nothing, and not only in a title. Empty, it takes no room. */}
-      <p className="line-clamp-2 px-3 text-xs text-warn" role="status" title={problem || undefined}>{problem || (storing > 0 ? 'storing…' : props.answer && files.length > 0 ? NO_FILES_IN_ANSWER : '')}</p>
+      <p className="line-clamp-2 px-3 text-xs text-warn" role="status" title={problem || undefined}>{problem || (storing > 0 ? 'Storing…' : props.answer && files.length > 0 ? NO_FILES_IN_ANSWER : '')}</p>
       <div className="flex items-center gap-1 px-1.5 pb-1.5">
         <input ref={input} type="file" multiple hidden onChange={(event) => { void add([...(event.target.files ?? [])]); event.target.value = '' }} />
         <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
