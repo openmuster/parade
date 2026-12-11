@@ -32,6 +32,8 @@ import { Composer } from '@/components/Composer'
 import { MessageView } from '@/components/Message'
 import { NewChannel } from '@/components/NewChannel'
 import { NewWork } from '@/components/NewWork'
+import type { Started } from '@/components/StartSheet'
+import { LEAD } from '@/lib/lead-profile'
 import { LoadOlder } from '@/components/LoadOlder'
 import { Canvas, itemsOf, Live, PaneBar, Preview } from '@/components/Pane'
 import { Resizer } from '@/components/Resizer'
@@ -245,6 +247,11 @@ export function App() {
   // New work, while parade's host runs work (the snapshot then carries the channel's defaults): from the Board, N and the palette.
   const [newWork, setNewWork] = useState(false)
   const runsWork = !!snapshot?.channel && !!snapshot.newWork
+  /** Work started, from New work or lead's proposal: said, and its channel's Board shown. */
+  const started = (work: Started) => {
+    toast('Work started', { description: `${work.tasks.length === 1 ? 'Its task is' : `Its ${work.tasks.length} tasks are`} in #${work.channel}.` })
+    go({ channel: work.channel, thread: null, board: true })
+  }
 
   const go = (next: View) => {
     history.pushState(null, '', toUrl(next))
@@ -706,6 +713,11 @@ export function App() {
           change={act}
           react={(id, emoji, remove) => void act({ do: 'react', id, emoji, remove })}
           markUnread={unread.markUnread}
+          work={{
+            cantStart: runsWork ? null : "Starting needs parade's host running work, and this page opened with parade's key.",
+            ask: (text) => act({ do: 'reply', to: open.message.id, text: `@[${me}+${LEAD}] ${text}` }),
+            onStarted: started,
+          }}
           onSend={(text, attachments) => void send(open.message.id, text, attachments)}
           onAnswer={(text) => asked && void send(open.message.id, text, [], asked.seq)}
           onRetry={(entry) => void retry(entry)}
@@ -766,8 +778,12 @@ export function App() {
           }}
           onStarted={(work) => {
             setNewWork(false)
-            toast('Work started', { description: `${work.tasks.length === 1 ? 'Its task is' : `Its ${work.tasks.length} tasks are`} in #${work.channel}.` })
-            go({ channel: work.channel, thread: null, board: true })
+            started(work)
+          }}
+          onProposed={(work) => {
+            setNewWork(false)
+            toast('Sent to lead', { description: `Lead answers in #${work.channel} with a proposal for you to start.` })
+            go({ channel: work.channel, thread: work.thread, board: false })
           }}
         />
       )}

@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import type { WorkDefaults } from '@/lib/jobs'
+import { write } from '@/lib/client'
 import { composing, onMac } from '@/lib/keys'
 import { focusField } from '@/lib/dialog-focus'
 import { checkOf, guessType, nextType, startable, TYPE_NAMES, typed, type WorkCard, type WorkSettings, type WorkType } from '@/lib/work-type'
@@ -17,6 +18,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@keystoneui/react/popov
 import { Textarea } from '@keystoneui/react/textarea'
 import { StartSheet, type Started } from './StartSheet'
 
+/** What POST /api/jobs/propose answers: the work's channel, and its work thread, where lead answers. */
+export type Proposed = { channel: string; thread: number }
+
 const ACCESS_NAMES = { sandboxed: 'Sandboxed', full: 'Full access' } as const
 const DURATION = /^\d+[smhd]$/
 
@@ -29,13 +33,14 @@ const folderOf = (path: string): string => path.replace(/\/+$/, '').split('/').a
  * locks it). Under the chip, one line of the defaults it would start with, each a picker: the channel's last work's,
  * else parade's. ⌘Enter (Ctrl+Enter off a Mac) takes a Task or a Goal to the Start sheet; nothing starts here.
  */
-export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; onClose: () => void; onStarted: (started: Started) => void }) {
+export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; onClose: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
   const [text, setText] = useState('')
   const [chosen, setChosen] = useState<WorkType | null>(null)
   const [check, setCheck] = useState<string | null>(null)
   const [edits, setEdits] = useState<Partial<WorkSettings>>({})
   const [problem, setProblem] = useState('')
   const [sheet, setSheet] = useState<WorkCard | null>(null)
+  const [sending, setSending] = useState(false)
   const id = useId()
   const checkId = useId()
   const mac = useMemo(() => (typeof navigator === 'undefined' ? true : onMac()), [])
@@ -62,6 +67,32 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     if ('why' in next) return setProblem(next.why)
     setProblem('')
     setSheet(next.card)
+  }
+
+  const clear = () => {
+    setText('')
+    setChosen(null)
+    setCheck(null)
+  }
+
+  // Enter: the description to lead, in a work channel and thread of its own (POST /api/jobs/propose). Nothing starts.
+  const ask = async () => {
+    const said = typed(text).text.trim()
+    if (sending) return
+    if (!said) return setProblem('Describe the work first.')
+    if (!settings.repo?.startsWith('/')) return setProblem('Pick a repo: its full path.')
+    setProblem('')
+    setSending(true)
+    try {
+      const { repo, base, access, hosts, budget, timeout, worker } = settings
+      const proposed = await write<Proposed>('/api/jobs/propose', { channel: props.channel, text: said, type, settings: { repo, base, access, hosts, budget, timeout, worker } })
+      clear()
+      props.onProposed(proposed)
+    } catch (error) {
+      setProblem((error as Error).message)
+    } finally {
+      setSending(false)
+    }
   }
 
   const started = (work: Started) => {
@@ -101,6 +132,12 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
               setProblem('')
             }}
             onKeyDown={(event) => {
+              // Enter asks lead to plan; Shift+Enter is a new line, and ⌘Enter is the composer's own (the sheet).
+              if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && !composing(event.nativeEvent)) {
+                event.preventDefault()
+                if (!event.repeat) void ask()
+                return
+              }
               // Tab steps the type while it isn't locked by a prefix; Shift+Tab still leaves the box.
               if (event.key !== 'Tab' || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || locked || composing(event.nativeEvent)) return
               event.preventDefault()
@@ -149,6 +186,10 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <p role="status" className="min-w-0 flex-1 text-sm text-pretty text-warn">{problem}</p>
+          <Button variant="outline" aria-keyshortcuts="Enter" isLoading={sending} onClick={() => void ask()}>
+            Ask lead to plan
+            <Kbd aria-hidden><CornerDownLeft /></Kbd>
+          </Button>
           <Button aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'} onClick={go}>
             Start as {TYPE_NAMES[type]}
             <Kbd aria-hidden className="bg-primary-foreground/15 text-primary-foreground">{mac ? '⌘' : 'Ctrl'}<CornerDownLeft /></Kbd>

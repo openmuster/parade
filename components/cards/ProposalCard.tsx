@@ -1,0 +1,235 @@
+'use client'
+
+import { useEffect, useId, useState } from 'react'
+import { CornerDownLeft } from 'lucide-react'
+import { hasWaits, parseProposal, PROPOSAL_TAG, type Proposal } from '@/lib/proposal'
+import { proposalToCard } from '@/lib/proposal'
+import type { WorkCard } from '@/lib/work-type'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/parade/button'
+import { Card, CardContent, CardFooter, CardHeader } from '@keystoneui/react/card'
+import { DescriptionList, DescriptionListDetails, DescriptionListItem, DescriptionListTerm } from '@keystoneui/react/description-list'
+import { Field, FieldLabel } from '@keystoneui/react/field'
+import { Input } from '@keystoneui/react/input'
+import { NativeSelect, NativeSelectOption } from '@keystoneui/react/native-select'
+import { Textarea } from '@keystoneui/react/textarea'
+import { StartSheet, type Started } from '../StartSheet'
+
+const TYPE_NAMES = { task: 'Task', goal: 'Goal', plan: 'Plan' } as const
+
+/** Why a proposal can't go to the sheet yet: its tasks wait on each other, and a card runs them all at once. */
+export const WAITS = 'Its tasks wait on each other, and parade starts a card’s tasks all at once until Plans run in stages: ask lead for tasks that can run side by side.'
+
+/** What the card's owner may do from it: Start (or why not), and ask lead in the thread. */
+export type ProposalActions = {
+  /** Null when Start may be pressed; else why not, in the owner's words. */
+  cantStart: string | null
+  /** Posts a reply to lead in the work thread: null when it was refused. */
+  ask: (text: string) => Promise<unknown>
+  onStarted: (started: Started) => void
+}
+
+/** A proposal's fields as lead's block holds them, for checking an edit by the same rules (parseProposal). */
+const asBlock = (proposal: Proposal): string => {
+  const { suggestSplit: _split, stages: _stages, ...value } = proposal
+  return `\`\`\`${PROPOSAL_TAG}\n${JSON.stringify(value)}\n\`\`\``
+}
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/**
+ * Lead's proposal (spec section 2), as a card: what the work is, one row per task with its check verbatim, who answers
+ * questions, access, hosts, repo and base, budget and time limit, and lead's estimate marked as one. "Details" shows each
+ * task's full text. Edit changes values here only, checked by the rules lead's block is read by; Start opens the Start
+ * sheet for the card as edited, and the server says what will run. Ask lead posts the owner's words to lead in the
+ * thread. More than 4 tasks are grouped into stages, the later ones folded; more than 8 suggest splitting the work.
+ */
+export function ProposalCard(props: { proposal: Proposal; channel: string; thread: number; actions?: ProposalActions }) {
+  const [shown, setShown] = useState(props.proposal)
+  const [editing, setEditing] = useState(false)
+  const [details, setDetails] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [sheet, setSheet] = useState<WorkCard | null>(null)
+  // Lead edited its message: the card starts again from what it says now.
+  useEffect(() => setShown(props.proposal), [props.proposal])
+  const checked = parseProposal(asBlock(shown))
+  const wrong = 'error' in checked ? checked.error : null
+  const proposal = 'error' in checked ? shown : checked
+  const n = proposal.tasks.length
+  const why = props.actions?.cantStart ?? (wrong ? `The edit isn’t valid: ${wrong}.` : hasWaits(proposal) ? WAITS : null)
+  const full = proposal.access === 'full'
+
+  const set = (change: Partial<Proposal>) => setShown((now) => ({ ...now, ...change }))
+  const setTask = (at: number, change: Partial<Proposal['tasks'][number]>) => setShown((now) => ({ ...now, tasks: now.tasks.map((task, index) => (index === at ? { ...task, ...change } : task)) }))
+
+  const row = (at: number) => {
+    const task = proposal.tasks[at]!
+    return (
+      <li key={at} className="flex flex-col gap-0.5 py-1.5" data-task={at}>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-muted-foreground tabular-nums">{at + 1}.</span>
+          <span className="font-medium break-words">{task.title}</span>
+          <span className="text-xs text-muted-foreground">as {task.worker}</span>
+          {task.waitsOn.length > 0 && <span className="text-xs text-muted-foreground">waits on {task.waitsOn.map((on) => on + 1).join(', ')}</span>}
+        </div>
+        {editing ? (
+          <Field className="ps-5">
+            <FieldLabel className="text-xs">Check for task {at + 1}</FieldLabel>
+            <Input size="sm" className="font-mono" value={task.check ?? ''} placeholder="no check" autoComplete="off" spellCheck={false} onChange={(event) => setTask(at, { check: event.target.value === '' ? null : event.target.value })} />
+          </Field>
+        ) : (
+          <div className="ps-5 text-xs">
+            {task.check ? <>check: <code className="break-all">{task.check}</code></> : <span className="text-muted-foreground">no check</span>}
+          </div>
+        )}
+        {details && <p className="ps-5 text-sm whitespace-pre-wrap break-words" data-slot="task-text">{task.text}</p>}
+      </li>
+    )
+  }
+
+  return (
+    <Card size="xs" variant="outline" data-slot="proposal-card" data-full={full ? '' : undefined} className={cn('my-2 max-w-xl gap-2 bg-raise/50 whitespace-normal', full && 'border-destructive')} aria-label={`Lead's proposal: ${proposal.title}`} role="group">
+      <CardHeader className="flex flex-col gap-0.5">
+        <span className="text-xs text-muted-foreground">Lead’s proposal · {TYPE_NAMES[proposal.type]} · {plural(n, 'task')}{proposal.estimate !== null && <> · about ${proposal.estimate} (lead’s estimate)</>}</span>
+        <span dir="auto" className="font-semibold break-words">{proposal.title}</span>
+        {proposal.suggestSplit && <span role="note" className="text-sm text-warn">More than 8 tasks: consider splitting this into smaller pieces of work.</span>}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2">
+        {proposal.stages ? (
+          proposal.stages.map((stage, index) => {
+            const label = `Stage ${index + 1} · ${stage.length === 1 ? '1 task' : `${stage.length} in parallel`}`
+            return index === 0 ? (
+              <section key={index} aria-label={label}>
+                <h4 className="text-xs font-medium text-muted-foreground">{label}</h4>
+                <ol className="divide-y">{stage.map(row)}</ol>
+              </section>
+            ) : (
+              <details key={index} aria-label={label}>
+                <summary className="cursor-pointer text-xs font-medium text-muted-foreground">{label}</summary>
+                <ol className="divide-y">{stage.map(row)}</ol>
+              </details>
+            )
+          })
+        ) : (
+          <ol className="divide-y">{proposal.tasks.map((_, at) => row(at))}</ol>
+        )}
+        {editing ? (
+          <Settings proposal={proposal} set={set} />
+        ) : (
+          <DescriptionList size="sm">
+            <Item term="Questions go to">{proposal.questions === 'lead' ? 'lead first' : 'me'}</Item>
+            <Item term="Access"><span className={cn(full && 'font-medium text-destructive')}>{full ? 'Full access' : 'Sandboxed'}</span></Item>
+            <Item term="Hosts">{proposal.hosts.length ? proposal.hosts.join(', ') : 'board only'}</Item>
+            <Item term="Repo"><span className="font-mono break-all">{proposal.repo}</span> at <span className="font-mono">{proposal.base}</span></Item>
+            <Item term="Budget">${proposal.budget} a task</Item>
+            <Item term="Time limit">{proposal.timeout}</Item>
+          </DescriptionList>
+        )}
+        {why && props.actions && <p className="text-sm text-pretty text-muted-foreground" role="note">{why}</p>}
+      </CardContent>
+      {props.actions && (
+        <CardFooter className="flex flex-col items-stretch gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button size="sm" variant={full ? 'destructive' : 'default'} disabled={why !== null} onClick={(event) => { event.stopPropagation(); setSheet(proposalToCard(proposal, props.channel, props.thread)) }}>Start</Button>
+            <Button size="sm" variant="outline" aria-pressed={editing} onClick={() => setEditing((now) => !now)}>{editing ? 'Done' : 'Edit'}</Button>
+            <Button size="sm" variant="outline" aria-expanded={asking} onClick={() => setAsking((now) => !now)}>Ask lead</Button>
+            <span className="flex-1" />
+            <Button size="sm" variant="ghost" tone="quiet" aria-expanded={details} onClick={() => setDetails((now) => !now)}>Details</Button>
+          </div>
+          {asking && <AskLead ask={props.actions.ask} done={() => setAsking(false)} />}
+          <StartSheet card={sheet} onClose={() => setSheet(null)} onStarted={(started) => { setSheet(null); props.actions!.onStarted(started) }} />
+        </CardFooter>
+      )}
+    </Card>
+  )
+}
+
+function Item(props: { term: string; children: React.ReactNode }) {
+  return (
+    <DescriptionListItem>
+      <DescriptionListTerm>{props.term}</DescriptionListTerm>
+      <DescriptionListDetails>{props.children}</DescriptionListDetails>
+    </DescriptionListItem>
+  )
+}
+
+/** The card's settings as fields, changed here only. */
+function Settings(props: { proposal: Proposal; set: (change: Partial<Proposal>) => void }) {
+  const { proposal, set } = props
+  const id = useId()
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <Field>
+        <FieldLabel htmlFor={`${id}-questions`}>Questions go to</FieldLabel>
+        <NativeSelect id={`${id}-questions`} size="sm" value={proposal.questions} onChange={(event) => set({ questions: event.target.value as Proposal['questions'] })}>
+          <NativeSelectOption value="lead">lead first</NativeSelectOption>
+          <NativeSelectOption value="owner">me</NativeSelectOption>
+        </NativeSelect>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${id}-access`}>Access</FieldLabel>
+        <NativeSelect id={`${id}-access`} size="sm" value={proposal.access} onChange={(event) => set({ access: event.target.value as Proposal['access'] })}>
+          <NativeSelectOption value="sandboxed">Sandboxed</NativeSelectOption>
+          <NativeSelectOption value="full">Full access</NativeSelectOption>
+        </NativeSelect>
+      </Field>
+      <Field className="col-span-2">
+        <FieldLabel htmlFor={`${id}-hosts`}>Hosts</FieldLabel>
+        <Input id={`${id}-hosts`} size="sm" className="font-mono" value={proposal.hosts.join(', ')} autoComplete="off" spellCheck={false} onChange={(event) => set({ hosts: event.target.value.split(/[\s,]+/).filter(Boolean) })} />
+      </Field>
+      <Field className="col-span-2">
+        <FieldLabel htmlFor={`${id}-repo`}>Repo</FieldLabel>
+        <Input id={`${id}-repo`} size="sm" className="font-mono" value={proposal.repo} autoComplete="off" spellCheck={false} onChange={(event) => set({ repo: event.target.value })} />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${id}-base`}>Base</FieldLabel>
+        <Input id={`${id}-base`} size="sm" className="font-mono" value={proposal.base} autoComplete="off" spellCheck={false} onChange={(event) => set({ base: event.target.value })} />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${id}-budget`}>Budget, $ a task</FieldLabel>
+        <Input id={`${id}-budget`} size="sm" inputMode="decimal" value={String(proposal.budget)} autoComplete="off" onChange={(event) => set({ budget: Number(event.target.value) })} />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${id}-timeout`}>Time limit</FieldLabel>
+        <Input id={`${id}-timeout`} size="sm" className="font-mono" value={proposal.timeout} autoComplete="off" spellCheck={false} onChange={(event) => set({ timeout: event.target.value })} />
+      </Field>
+    </div>
+  )
+}
+
+/** Free words to lead, posted in the work thread: "merge 3 and 4". Enter sends, Shift+Enter is a new line. */
+function AskLead(props: { ask: (text: string) => Promise<unknown>; done: () => void }) {
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const send = async () => {
+    if (text.trim() === '' || sending) return
+    setSending(true)
+    const answer = await props.ask(text.trim())
+    setSending(false)
+    if (answer !== null) {
+      setText('')
+      props.done()
+    }
+  }
+  return (
+    <div className="flex items-end gap-1.5">
+      <Textarea
+        autoFocus
+        aria-label="Ask lead"
+        placeholder="Ask lead to change it: merge 3 and 4"
+        value={text}
+        disabled={sending}
+        className="min-h-10"
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          void send()
+        }}
+      />
+      <Button size="sm" isLoading={sending} disabled={text.trim() === ''} onClick={() => void send()}>
+        Send <CornerDownLeft data-icon="inline-end" />
+      </Button>
+    </div>
+  )
+}

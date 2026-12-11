@@ -18,6 +18,7 @@ import { Face, whoIsId } from './bits'
 import { Composer } from './Composer'
 import { DayDivider, dayStarts } from './DayDivider'
 import { MessageView, type Change, type Show } from './Message'
+import type { ProposalActions } from './cards/ProposalCard'
 import { QuestionBanner } from './Question'
 import type { AgentList } from '@/hooks/use-agents'
 import { TaskActions } from './TaskActions'
@@ -79,6 +80,8 @@ export function ThreadDrawer(props: {
   change: Change
   react: (id: number, emoji: string, remove: boolean) => void
   markUnread: (message: Message) => void
+  /** What lead's proposal card in this thread may do. */
+  work: ProposalActions
   onSend: (text: string, attachments: Attachment[]) => void
   onAnswer: (text: string) => void
   onRetry: (entry: Pending) => void
@@ -136,7 +139,7 @@ export function ThreadDrawer(props: {
           <Fragment key={reply.id}>
             {days.has(index + 1) && <DayDivider at={reply.at} />}
             <UnreadDivider show={reply.id === props.divider}>
-              <MessageView message={reply} members={members} me={props.me.id} show={props.show} react={(emoji, remove) => props.react(reply.id, emoji, remove)} change={props.change} unread={props.markUnread} />
+              <MessageView message={reply} members={members} me={props.me.id} show={props.show} react={(emoji, remove) => props.react(reply.id, emoji, remove)} change={props.change} unread={props.markUnread} work={props.work} />
             </UnreadDivider>
           </Fragment>
         ))}

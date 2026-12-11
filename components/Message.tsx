@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AppWindow, Ellipsis, EyeOff, Link, MessageSquare, Paperclip, Pencil, SmilePlus, Trash2 } from 'lucide-react'
 import type { Message, Task } from '@openmuster/muster'
 import type { Act } from '@/lib/act'
@@ -8,6 +8,8 @@ import { looksLikePicture } from '@/lib/files'
 import { composing, onMac, phone } from '@/lib/keys'
 import { splitTitle } from '@/lib/brief'
 import { byPerson, drawsCards, linkedReply, linkTo } from '@/lib/message'
+import { LEAD } from '@/lib/lead-profile'
+import { hasProposal, parseProposal } from '@/lib/proposal'
 import type { Member } from '@/lib/roster'
 import { fromBoard, toBoard } from '@/lib/text'
 import { cn } from '@/lib/utils'
@@ -24,6 +26,7 @@ import { toast } from '@/lib/toast'
 import { Ago, Face, fileUrl, OFFERED, reactionLabel, reactionName, REACTIONS, size, whoIs, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
 import { NeedsAnswer } from './Question'
+import { ProposalCard, type ProposalActions } from './cards/ProposalCard'
 import { Text } from './Text'
 import { Chip, AgentTag, ChipToggle } from '@/components/parade/chip'
 
@@ -206,6 +209,8 @@ export function MessageView(props: {
   change?: Change
   /** Moves your read mark back to just before this message: from its menu, or a click with ⌥ (Alt) held. */
   unread?: (message: Message) => void
+  /** In a work thread: what lead's proposal card may do (Start, Ask lead). Without it the card is shown only. */
+  work?: ProposalActions
 }) {
   const { message, members, me, row, change } = props
   const [editing, setEditing] = useState(false)
@@ -229,6 +234,10 @@ export function MessageView(props: {
   const reacted = Object.values(message.reactions).some((ids) => ids.length > 0)
   const cards = drawsCards(message.by, me, members.flatMap((member) => (member.kind === 'agent' && member.profile ? [member.profile] : [])))
   const brief = splitTitle(message.text)
+  // Lead's proposal, by lead itself under the owner's principal: drawn as its card, or as its text with why not. Read
+  // strictly as untrusted text (lib/proposal.ts), and only ever shown: Start is the owner's, on the sheet.
+  const fromLead = message.by.profile === LEAD && message.by.principal === me && !message.deleted && hasProposal(message.text)
+  const proposal = useMemo(() => (fromLead ? parseProposal(message.text) : null), [fromLead, message.text])
   // Your own words sit on the right, as in any chat; everyone else's, people and agents, on the left.
   const align = byPerson(message.by, me) ? 'end' : 'start'
   const body = (
@@ -259,6 +268,16 @@ export function MessageView(props: {
                   {brief.title && <span className={cn('task-title block font-semibold', row && 'line-clamp-2 break-words')}><Text text={brief.title} mentions={message.mentions} members={members} /></span>}
                   {brief.rest && <span className={cn('task-body block', brief.title && 'mt-1', row && 'line-clamp-4 opacity-80')}><Text text={brief.rest} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} /></span>}
                 </>
+              ) : proposal && row ? (
+                <span className="italic">{'error' in proposal ? "lead's proposal didn't parse: ask again" : `Proposal: ${proposal.title} · ${proposal.tasks.length} ${proposal.tasks.length === 1 ? 'task' : 'tasks'}`}</span>
+              ) : proposal && 'error' in proposal ? (
+                <>
+                  <span role="note" className="block text-sm text-warn">lead's proposal didn't parse: ask again</span>
+                  <span className="block text-xs text-muted-foreground">{proposal.error}.</span>
+                  <Text text={message.text} mentions={message.mentions} members={members} />
+                </>
+              ) : proposal ? (
+                <ProposalCard proposal={proposal} channel={message.channel} thread={message.thread} actions={props.work} />
               ) : row ? (
                 // Clamped inside the bubble's padding, not on it: line-clamp hides only past the padding box, so the
                 // sixth line would show through the bubble's bottom padding.

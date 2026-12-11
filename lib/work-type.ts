@@ -71,6 +71,9 @@ export type WorkSettings = { repo: string | null; base: string; access: 'sandbox
 
 /** A card as POST /api/jobs/sheet and /api/jobs/start take it (lib/job-start.ts readCardValue checks it there). */
 export type WorkCard = {
+  /** From lead's proposal: the work's title, and the work thread it was proposed in. */
+  title?: string
+  thread?: number
   channel: string
   repo: string
   base: string
