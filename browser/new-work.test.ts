@@ -36,7 +36,7 @@ const hostRuns = (on: boolean) => {
 
 const KEY = 'browser-key-0123456789abcdef'
 
-/** A page with parade's key in its cookie, as the link parade prints sets it; `keyed: false` for one without. */
+/** A page with parade's key in its cookie, as the link parade prints sets it; `keyed: false` for one without, which isn't waited on to go live. */
 async function open(path: string, keyed = true): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   if (keyed) await context.addCookies([{ name: 'parade_key', value: KEY, url }])
@@ -44,7 +44,7 @@ async function open(path: string, keyed = true): Promise<Page> {
   page.on('close', () => void context.close().catch(() => undefined))
   page.on('pageerror', (error) => problems.push(error.message))
   await page.goto(`${url}${path}`)
-  await page.locator('.live.on:visible').first().waitFor()
+  if (keyed) await page.locator('.live.on:visible').first().waitFor()
   return page
 }
 
@@ -123,11 +123,13 @@ describe('new-work', () => {
     await page.close()
   })
 
-  it('keeps New task for a page without the key, while the host runs work: Start would refuse it', async () => {
+  it('asks a page without the key for it while the host runs work, and offers no New work: every read is refused', async () => {
     hostRuns(true)
     const page = await open('/?c=dev&v=board', false)
-    await page.getByRole('button', { name: 'New task', exact: true }).waitFor()
+    await page.getByText('This parade needs its key').waitFor()
+    await page.getByText('Open the link parade printed when it started: it carries the key.').waitFor()
     expect(await page.getByRole('button', { name: 'New work' }).count()).toBe(0)
+    expect(await page.getByRole('button', { name: 'New task', exact: true }).count()).toBe(0)
     // N is left alone: nothing opens, and the key isn't taken from the page.
     expect(await page.evaluate(() => {
       const press = new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true })
