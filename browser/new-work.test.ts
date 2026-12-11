@@ -449,7 +449,7 @@ describe('run it here', () => {
     expect(await access.isDisabled()).toBe(true)
     const ask = box.getByRole('button', { name: /^Ask lead to plan/ })
     expect(await ask.isDisabled()).toBe(true)
-    await box.getByText('From outside parade: it runs Sandboxed, and goes to lead only once you write it yourself.', { exact: true }).waitFor()
+    await box.getByText('From outside parade: it runs sandboxed, and goes to lead only once you write it yourself.', { exact: true }).waitFor()
     const proposed: string[] = []
     await page.route('**/api/jobs/propose', (route) => {
       proposed.push(route.request().url())

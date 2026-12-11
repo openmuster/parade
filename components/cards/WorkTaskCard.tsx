@@ -244,7 +244,7 @@ function Question({ work, task, actions }: { work: Pick<WorkSummary, 'questions'
       {escalation?.question && <p className="m-0 text-sm font-medium break-words">{escalation.question}</p>}
       {escalation?.reason && <p className="reason m-0 text-xs text-muted-foreground">Sent to you: {escalation.reason}.</p>}
       {options.length > 0 && (
-        <RadioGroup value={picked} onValueChange={(value) => setPicked(String(value))} aria-label="Lead's options" className="gap-1.5">
+        <RadioGroup value={picked} onValueChange={(value) => setPicked(String(value))} aria-label="lead’s options" className="gap-1.5">
           {options.map((option, at) => (
             <Label key={at} className="flex items-start gap-2 text-sm font-normal">
               <RadioGroupItem value={String(at)} className="mt-0.5" />

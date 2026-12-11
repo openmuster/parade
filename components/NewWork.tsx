@@ -23,7 +23,7 @@ export type Proposed = { channel: string; thread: number }
 
 const ACCESS_NAMES = { sandboxed: 'Sandboxed', full: 'Full access' } as const
 /** Why the composer holding words from outside parade won't take them to lead, nor out of the sandbox. */
-const FROM_OUTSIDE = 'From outside parade: it runs Sandboxed, and goes to lead only once you write it yourself.'
+const FROM_OUTSIDE = 'From outside parade: it runs sandboxed, and goes to lead only once you write it yourself.'
 const DURATION = /^\d+[smhd]$/
 
 /** A setting's last part, as the line shows it: a repo by its folder's name. */
@@ -193,7 +193,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
               {(close) => <TextPick label="Repo, a full path" value={settings.repo ?? ''} hint="The repository the work clones, by its full path." check={(value) => (value.startsWith('/') ? null : 'A full path, starting with /.')} onPick={(value) => { set({ repo: value }); close() }} mono />}
             </Pick>
             <Pick label="Base" shown={settings.base}>
-              {(close) => <TextPick label="Base, a branch or commit" value={settings.base} hint="Each task's clone starts here." check={(value) => (value && !/\s/.test(value) ? null : 'A branch or commit, with no spaces.')} onPick={(value) => { set({ base: value }); close() }} mono />}
+              {(close) => <TextPick label="Base, a branch or commit" value={settings.base} hint="Each task’s clone starts here." check={(value) => (value && !/\s/.test(value) ? null : 'A branch or commit, with no spaces.')} onPick={(value) => { set({ base: value }); close() }} mono />}
             </Pick>
           </div>
         </div>
@@ -213,7 +213,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
           </Pick>
           <span className="flex-1" />
           <Pick label="Budget" shown={`$${settings.budget}`}>
-            {(close) => <TextPick label="Budget, in dollars per task" value={String(settings.budget)} hint="What each task's run may spend." inputMode="decimal" check={(value) => (Number(value) > 0 && Number.isFinite(Number(value)) ? null : 'A number of dollars above 0.')} onPick={(value) => { set({ budget: Number(value) }); close() }} />}
+            {(close) => <TextPick label="Budget, in dollars per task" value={String(settings.budget)} hint="What each task’s run may spend." inputMode="decimal" check={(value) => (Number(value) > 0 && Number.isFinite(Number(value)) ? null : 'A number of dollars above 0.')} onPick={(value) => { set({ budget: Number(value) }); close() }} />}
           </Pick>
           <Pick label="Time limit" shown={settings.timeout}>
             {(close) => <TextPick label="Time limit" value={settings.timeout} hint="As 45m, 2h or 1d: a run stops after it." check={(value) => (DURATION.test(value) ? null : 'A number and s, m, h or d, as 45m.')} onPick={(value) => { set({ timeout: value }); close() }} mono />}

@@ -77,7 +77,7 @@ function jobRoutes(page: Page) {
   return sent
 }
 
-const card = (page: Page) => page.getByRole('group', { name: /^Lead's proposal/ })
+const card = (page: Page) => page.getByRole('group', { name: /^lead’s proposal/ })
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'parade-proposal-'))

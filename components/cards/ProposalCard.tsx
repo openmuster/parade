@@ -89,7 +89,7 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
   }
 
   return (
-    <Card size="xs" variant="outline" data-slot="proposal-card" data-full={full ? '' : undefined} className={cn('my-2 max-w-xl gap-2 bg-raise/50 whitespace-normal', full && 'border-destructive')} aria-label={`Lead's proposal: ${proposal.title}`} role="group">
+    <Card size="xs" variant="outline" data-slot="proposal-card" data-full={full ? '' : undefined} className={cn('my-2 max-w-xl gap-2 bg-raise/50 whitespace-normal', full && 'border-destructive')} aria-label={`lead’s proposal: ${proposal.title}`} role="group">
       <CardHeader className="flex flex-col gap-0.5">
         <span className="text-xs text-muted-foreground">Lead’s proposal · {TYPE_NAMES[proposal.type]} · {plural(n, 'task')}{proposal.estimate !== null && <> · about ${proposal.estimate} (lead’s estimate)</>}</span>
         <span dir="auto" className="font-semibold text-balance wrap-anywhere">{proposal.title}</span>
