@@ -95,11 +95,31 @@ export function runnerNotice(taskId: number): RegExp {
 export const checkReport = /^check (?:passed|failed) \(attempt \d+ of \d+\): (?:stopped|ran past its timeout of \d+s and was stopped|exited -?\d+|killed by SIG[A-Z0-9]+)(?:\n\n```\n(?:(?!```)[\s\S])+\n```)?$/
 
 /**
+ * muster's note that it refused to start a run on the task, as note() in node_modules/@openmuster/muster/dist/
+ * main-Casb63eA.js (0.3.1-alpha.20) writes it, line 2430: `mu run refused to start on this task (<reason>): <note>`,
+ * with the note for its reason from NOTES, lines 2379-2389, word for word. Nothing of the agent's is in it: no run
+ * started. Any other text after the reason is outside.
+ */
+const REFUSAL_NOTES: Record<string, string> = {
+  path_relative: "PATH has a relative or empty entry, which names a folder a confined agent may write. Take those entries out of the PATH the run starts with, or run it with --bypass-permissions, which runs the agent unconfined.",
+  board_folder_unsafe: "the board's folder holds what muster runs or trusts outside a confined agent's sandbox, or a path the run names can't be judged against it. Keep the board in a folder of its own: --dir <dir> or MUSTER_DIR.",
+  program_in_tree: "the only copy of a program muster runs is in a folder a confined agent may write. Install it elsewhere on PATH.",
+  cwd_holds_config: "the folder its agent would work in is, holds or lies inside muster's config folder, as a home folder holds it by default, or can't be judged against it. Start it from the project's own folder, or give it --cwd <project>. With --task-worktree, give its clones another folder: --worktree-root <dir>.",
+  sandbox_unavailable: "this machine can't sandbox the agent as asked. Run the same mu run by hand there to see why, or run it without --sandbox.",
+  worktree_root_writable: "its task worktrees would go in a folder a confined agent may write, such as the board's. Give them a folder elsewhere: --worktree-root <dir> or MUSTER_WORKTREE_ROOT.",
+  commondir_unsafe: "a git folder of the repository it works in has a commondir file git would never make, or one muster can't read, so muster runs no git there. Run the same mu run by hand there to see which.",
+  program_not_found: "a program the run needs, such as git, isn't on PATH. Install it on the PATH the run starts with.",
+  sandbox_cwd_has_secrets: "the folder its agent would work in is the home folder, or holds a folder of secrets, which a sandbox can't open. Give it the repository's folder: --cwd <repo>.",
+}
+const refusalText = new Set(Object.entries(REFUSAL_NOTES).map(([reason, note]) => `mu run refused to start on this task (${reason}): ${note}`))
+export const isRefusalNotice = (text: string): boolean => refusalText.has(text)
+
+/**
  * Whether a post is taken as muster's own, for the task's run: by the owner's principal (muster writes with the owner's
  * serve token), under the task's own worker profile, unstamped, in the shape of its runner notice or its check's report.
  */
 const isNotice = (by: By, owner: string, data: Record<string, unknown> | undefined, text: unknown, taskId: number, worker: string | undefined): boolean =>
-  worker !== undefined && validWorker(worker) && by.principal === owner && by.profile === worker && data?.run === undefined && typeof text === 'string' && (runnerNotice(taskId).test(text) || checkReport.test(text))
+  worker !== undefined && validWorker(worker) && by.principal === owner && by.profile === worker && data?.run === undefined && typeof text === 'string' && (runnerNotice(taskId).test(text) || checkReport.test(text) || isRefusalNotice(text))
 
 /**
  * Whether one message in task `taskId`'s thread is from outside. `ownRun`: what `ownRunMessages` read, so a message

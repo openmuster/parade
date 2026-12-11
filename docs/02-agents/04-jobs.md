@@ -44,6 +44,10 @@ only at a terminal: with no terminal to answer at, it refuses. Before the sheet,
   connected agent can reach (a live token from `mu connect`, or any token held to a profile with no channel
   limit; `mu token revoke <id>` ends one). A job's thread must hold only your words and parade's;
 - a repository with secrets in its tree at the base: see [secrets in the repository](#secrets-in-the-repository).
+- a sandboxed job when the only `mu` on your PATH is one a worker could write (in `node_modules/.bin`, the repository or
+  the clones' folder): muster won't start a confined agent then. Install it once with
+  `npm install -g @openmuster/muster@<parade's version>` (with mise, `mise reshim` after). The host's log says the same when
+  it starts.
 
 ```
 Start "Say hello" · Task · 1 task
