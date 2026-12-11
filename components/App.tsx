@@ -847,6 +847,7 @@ export function App() {
           channel={snapshot.channel!}
           defaults={snapshot.newWork!}
           initial={handed}
+          onLetGo={() => setHanded(null)}
           onClose={() => {
             setNewWork(false)
             setHanded(null)

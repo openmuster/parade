@@ -36,10 +36,10 @@ const folderOf = (path: string): string => path.replace(/\/+$/, '').split('/').a
  * else parade's. ⌘Enter (Ctrl+Enter off a Mac) takes a Task or a Goal to the Start sheet; nothing starts here.
  * `initial`: words to start from, put in the box each time a new one is handed over (a question's Run it here). Words
  * from outside parade (`outside.body`) stay Sandboxed and never go to lead while the box holds them, cleared and put
- * back too: only the Start sheet takes them, marked outside, with their questions the owner's. A Start or another
- * hand-over ends that.
+ * back too: only the Start sheet takes them, marked outside, with their questions the owner's. A Start, another
+ * hand-over or Clear outside text (`onLetGo`) ends that.
  */
-export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; initial?: { text: string; outside?: { body: string } } | null; onClose: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
+export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; initial?: { text: string; outside?: { body: string } } | null; onClose: () => void; onLetGo?: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
   const [text, setText] = useState('')
   const [chosen, setChosen] = useState<WorkType | null>(null)
   const [check, setCheck] = useState<string | null>(null)
@@ -100,11 +100,16 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     setCheck(null)
   }
 
-  /** The box emptied and the outside words let go of: what is written next is the owner's. */
+  /**
+   * The box emptied and the outside words let go of: what is written next is the owner's. As a close does, it drops a
+   * picked access, and `onLetGo` drops the hand-over, so a composer drawn afresh doesn't put the words back.
+   */
   const letGo = () => {
     clear()
     setProblem('')
     setOutside(false)
+    setEdits(({ access: _access, ...rest }) => rest)
+    props.onLetGo?.()
     document.getElementById(id)?.focus()
   }
 

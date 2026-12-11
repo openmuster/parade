@@ -382,10 +382,15 @@ describe('run it here', () => {
     page.on('pageerror', (error) => problems.push(error.message))
     await page.route('**/api/agents', async (route) => {
       await held
-      const response = await route.fetch()
-      const body = (await response.json()) as { ok: { rows: { profile: string | null; receiver: unknown }[] } }
-      for (const row of body.ok.rows) if (row.profile === 'scout') row.receiver = receiver
-      await route.fulfill({ response, json: body })
+      try {
+        const response = await route.fetch()
+        const body = (await response.json()) as { ok: { rows: { profile: string | null; receiver: unknown }[] } }
+        for (const row of body.ok.rows) if (row.profile === 'scout') row.receiver = receiver
+        await route.fulfill({ response, json: body })
+      } catch (error) {
+        // A read the page asked for as it closed: nothing is left to answer.
+        if (!page.isClosed()) throw error
+      }
     })
     const sent = jobRoutes(page)
     await page.goto(`${url}${path}`)
@@ -530,6 +535,17 @@ describe('run it here', () => {
     expect(await words.inputValue()).toBe('')
     expect(await access.isDisabled()).toBe(false)
     expect(await ask.isDisabled()).toBe(false)
+
+    // The composer drawn afresh (the host stopping and starting again) doesn't bring the cleared words back.
+    await words.fill('My own words')
+    hostRuns(false)
+    await team.post({ channel: 'asks-sticky', text: 'The host stopped' })
+    await box.waitFor({ state: 'hidden' })
+    hostRuns(true)
+    await team.post({ channel: 'asks-sticky', text: 'The host is back' })
+    await box.waitFor()
+    expect(await words.inputValue()).not.toContain(TEXT)
+    expect(await access.isDisabled()).toBe(false)
     await page.close()
   })
 
