@@ -1,11 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { board, type Board } from '@openmuster/muster'
-import { act } from '../lib/act.ts'
+import { act, Refusal } from '../lib/act.ts'
 import { activity } from '../lib/follow-store.ts'
 import { asking, asks, blockedBy, heldForAnswer, questions } from '../lib/questions.ts'
+import { boardOf, cardHash, saveJob, type Job } from '../lib/jobs.ts'
 import { snapshot } from '../lib/snapshot.ts'
 import { answering, asReply, sendKey, sendRequest, type Pending } from '../lib/store.ts'
 import { moveTask } from '../lib/tasks.ts'
@@ -13,10 +14,13 @@ import { moveTask } from '../lib/tasks.ts'
 let dir: string
 let team: Board
 let me: string
+/** This board, as jobs name it. */
+let here: string
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'parade-questions-'))
   team = board({ dir: join(dir, 'board') })
   me = (await team.whoami()).principal
+  here = await boardOf(team)
 })
 afterEach(() => {
   team.close()
@@ -35,8 +39,8 @@ async function asked(profile = 'writer') {
 }
 
 /** When the latest `needs_input` block of a task went on, from the log. */
-async function blockAt(id: number): Promise<{ seq: number; at: string }> {
-  const page = await team.events({ after: 0, filter: { re: id, types: ['task.blocked'], kinds: ['needs_input'] }, limit: 500 })
+async function blockAt(id: number, kind = 'needs_input'): Promise<{ seq: number; at: string }> {
+  const page = await team.events({ after: 0, filter: { re: id, types: ['task.blocked'], kinds: [kind] }, limit: 500 })
   const last = page.events.at(-1)!
   return { seq: last.seq, at: last.at }
 }
@@ -132,6 +136,116 @@ describe('a question for you', () => {
     expect((await snapshot(team, { channel: 'docs/guides' }, {})).questions).toEqual(asked_)
     expect((await snapshot(team, { channel: 'docs/guides', board: true }, {})).questions).toEqual(asked_)
     expect((await snapshot(team, { channel: 'dev' }, {})).questions).toEqual([])
+  })
+})
+
+describe('who a question is for', () => {
+  const approved = { channel: 'docs/guides', repo: '/work/repo', base: 'main', access: 'sandboxed' as const, hosts: [], budget: 5, timeout: '45m', questions: 'lead' as const, tasks: [] as { id: number; worker: string; check: string | null }[] }
+  /** A job holding `id`, saved in a state folder of this test's own, so no real board's jobs are read or written. */
+  const jobWith = (id: number, over: Partial<Job> = {}): Record<string, string> => {
+    const env = { PARADE_STATE: join(dir, 'state') }
+    const card = { ...approved, tasks: [{ id, worker: 'claude', check: null }] }
+    saveJob({ id: 'job-a-1111', board: here, ...card, card: cardHash({ board: here, ...card }), approvedAt: '2026-12-11T10:00:00.000Z', answers: {}, runs: {}, escalated: [], closed: false, ...over }, env)
+    return env
+  }
+  /** A task held for approval by an agent, as the work supervisor holds one. */
+  async function approval() {
+    const made = await team.as('editor').taskCreate({ channel: 'docs/guides', text: BRIEF })
+    const held = await team.as('writer').taskClaim({ id: made.task.id })
+    await team.as('writer').taskBlock({ id: made.task.id, token: held.token, kind: 'awaiting_approval', reason: 'Merge it?' })
+    return made.task.id
+  }
+  const read = async (id: number) => (await team.readThread({ id })).task
+
+  it('a question inside a lead-first job doesn\'t show as yours until it\'s escalated', async () => {
+    const id = await asked()
+    const env = jobWith(id)
+    const block = await blockAt(id)
+    const soon = Date.parse(block.at) + 60_000
+    expect(await asking(team, [await read(id)], env, soon)).toEqual([])
+    expect(await questions(team, env, soon)).toEqual([])
+
+    // Lead sends it up: the owner sees it, and it was never dropped from the log's open asks meanwhile.
+    jobWith(id, { escalated: [id] })
+    expect((await questions(team, env, soon)).map((entry) => entry.id)).toEqual([id])
+    expect((await asking(team, [await read(id)], env, soon)).map((entry) => entry.id)).toEqual([id])
+  })
+
+  it('shows once lead has had ten minutes, and when the job says the owner answers', async () => {
+    const id = await asked()
+    const env = jobWith(id)
+    const at = Date.parse((await blockAt(id)).at)
+    expect(await questions(team, env, at + 599_000)).toEqual([])
+    expect((await questions(team, env, at + 600_001)).map((entry) => entry.id)).toEqual([id])
+    jobWith(id, { questions: 'owner' })
+    expect((await questions(team, env, at + 1000)).map((entry) => entry.id)).toEqual([id])
+  })
+
+  it('an approval hold in a job reaches the owner only once it is routed there', async () => {
+    const id = await approval()
+    const env = jobWith(id)
+    const at = Date.parse((await blockAt(id, 'awaiting_approval')).at)
+    expect(await questions(team, env, at + 1000)).toEqual([])
+    expect((await questions(team, env, at + 601_000)).map((entry) => [entry.id, entry.question])).toEqual([[id, 'Merge it?']])
+    jobWith(id, { escalated: [id] })
+    expect((await asking(team, [await read(id)], env, at + 1000)).map((entry) => entry.id)).toEqual([id])
+  })
+
+  it('reads no thread for an approval hold in no job, and makes no jobs folder', async () => {
+    await approval()
+    const state = join(dir, 'state')
+    const env = { PARADE_STATE: state }
+    let reads = 0
+    const counting = new Proxy(team, {
+      get: (target, key) => {
+        const value = Reflect.get(target, key) as unknown
+        if (key === 'readThread') return (...args: unknown[]) => { reads++; return (value as (...a: unknown[]) => unknown).apply(target, args) }
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    }) as Board
+    expect(await questions(counting, env)).toEqual([])
+    expect(reads).toBe(0)
+    expect(existsSync(join(state, 'jobs'))).toBe(false)
+  })
+
+  it('a job on another board holding the same task id leaves this board\'s task alone (C2)', async () => {
+    const id = await asked()
+    const env = jobWith(id, { board: join(dir, 'elsewhere', 'main.db') })
+    const at = Date.parse((await blockAt(id)).at)
+    // As outside any job: the owner's at once, never held back for lead.
+    expect((await questions(team, env, at + 1000)).map((entry) => entry.id)).toEqual([id])
+    // An approval hold here is no job's, so it is not listed, though the other board's job holds its id.
+    const approved = await approval()
+    jobWith(approved, { board: join(dir, 'elsewhere', 'main.db'), questions: 'owner' })
+    expect((await questions(team, env, Date.now() + 3_600_000)).map((entry) => entry.id)).not.toContain(approved)
+  })
+
+  it('answers an approval sent up to the owner from the page, and the task is ready (C1)', async () => {
+    const id = await approval()
+    const env = jobWith(id, { escalated: [id] })
+    expect((await questions(team, env)).map((entry) => entry.id)).toEqual([id])
+    await act(team, { do: 'answer', id, text: 'Approved: merge it.' }, env)
+    const read = await team.readThread({ id })
+    expect(read.task?.state).toBe('ready')
+    expect(read.replies.at(-1)?.text).toBe('Approved: merge it.')
+  })
+
+  it('answers no approval hold outside a job from the page, as before (C1)', async () => {
+    const id = await approval()
+    // A job on another board holds the same id: this task is in no job here.
+    const env = jobWith(id, { board: join(dir, 'elsewhere', 'main.db'), escalated: [id] })
+    await expect(act(team, { do: 'answer', id, text: 'Approved.' }, env)).rejects.toBeInstanceOf(Refusal)
+    expect((await team.readThread({ id })).task?.state).toBe('blocked')
+  })
+
+  it('an approval hold on a task in no job is not a question for the owner', async () => {
+    const id = await approval()
+    const env = { PARADE_STATE: join(dir, 'state') }
+    expect(await questions(team, env, Date.now() + 3_600_000)).toEqual([])
+    expect(await asking(team, [await read(id)], env, Date.now() + 3_600_000)).toEqual([])
+    // Nor is it in one job's channel but another task's job.
+    jobWith(id + 100)
+    expect(await questions(team, env, Date.now() + 3_600_000)).toEqual([])
   })
 })
 

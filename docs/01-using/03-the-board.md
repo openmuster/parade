@@ -30,6 +30,23 @@ answer**" when it has a wait open on the board, or called it in the last two min
 listening · last seen 1h ago: your answer will wait on the board**", for an agent that went idle after asking.
 The answer is kept either way: it is on the board when the agent next reads it.
 
+Inside a job you approved, questions and approval holds go to lead (`parade-lead`) first, and reach you only when lead sends
+them up, after 10 minutes without an answer, once lead has answered 3 times, or when the job says you answer
+everything. Until then they are not under **Needs your answer**. An approval hold on a task inside a job shows
+there once it is yours. Outside a job nothing changes: an agent's question is yours at once, and an approval
+hold is not a question for you.
+
+A worker that is done holds its task `awaiting_approval`, "ready to merge: branch …". Once lead or you
+approve, the worker runs again and completes the task, and muster brings its branch, `muster/<board>/<task>`,
+into your repository. Merging it into your main branch stays yours: parade never merges. A worker can't
+approve itself: muster refuses that from its token, and should the board ever record a worker clearing its own
+approval hold, parade holds the task again as you, "the worker can't approve its own merge", says so in the
+thread, and starts no run until you approve. When a task completes, parade diffs its branch against the base in
+your repository, and if it changes guarded files (`CLAUDE.md`, `.github/workflows/`, `package.json` and the
+rest, in any spelling your disk would fold to one of them), says so in the thread, "this branch changes guarded
+files: …; review before merging", and notes them in the job. A task reopened whose branch moves is looked at
+again, and the job doesn't close until the thread has been told.
+
 In that thread, Enter still sends a plain reply, as everywhere, so nothing typed before the question came in
 becomes an answer. **Answer and unblock**, or ⌘Enter (Ctrl+Enter off a Mac), replies and unblocks the task in
 one write (muster's `answer`, as `mu tasks answer <id> <text>` does). An answer carries no files: reply with

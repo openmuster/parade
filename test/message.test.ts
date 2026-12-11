@@ -112,6 +112,7 @@ describe('an edit', () => {
     chmodSync(stub, 0o755)
     process.env.PARADE_AGENT = stub
     process.env.PARADE_WORK = join(dir, 'work')
+    process.env.PARADE_STATE = join(dir, 'state')
     team = board({ dir: join(dir, 'board'), watch: watchers() })
     claude = `${me}+claude`
     await team.deliver()
@@ -119,6 +120,7 @@ describe('an edit', () => {
   afterEach(() => {
     delete process.env.PARADE_AGENT
     delete process.env.PARADE_WORK
+    delete process.env.PARADE_STATE
   })
 
   it('wakes no agent, even when it names one', async () => {

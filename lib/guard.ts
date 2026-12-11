@@ -31,13 +31,14 @@ const no = (status: number, reason: string, message: string): Response => Respon
  *   for any name in ALLOW_HOSTS: something that answers under that name and hands requests on to parade
  *   (a TLS passthrough on a tailnet) connects to 127.0.0.1 itself, and whoever reaches it can send that Host
  *   too. A posted message can start an agent with a shell, so nobody on the network reads or writes
- *   without it;
+ *   without it. Nor on this machine once the host runs approved work (PARADE_KEY_LOCAL, set by scripts/dev.ts,
+ *   lib/key.ts): a sandboxed worker reaches 127.0.0.1 and can send any Host and Origin it likes;
  * - a write comes from this page: its Origin is the address it was sent to.
  */
 export function refused(request: Request, options: { write?: boolean } = {}, env: Record<string, string | undefined> = process.env): Response | null {
   const host = request.headers.get('host')
   if (!answersFor(host, env.ALLOW_HOSTS)) return no(403, 'host', 'parade answers only for this machine, and the names in ALLOW_HOSTS.')
-  const keyless = isLocal(host) && env.PARADE_OPEN !== '1' && hostNames(env.ALLOW_HOSTS).length === 0
+  const keyless = isLocal(host) && env.PARADE_OPEN !== '1' && env.PARADE_KEY_LOCAL !== '1' && hostNames(env.ALLOW_HOSTS).length === 0
   if (!keyless && !rightKey(cookie(request, KEY_COOKIE), env)) return no(401, 'key', 'Open the link parade printed when it started: it carries the key.')
   if (options.write && !fromThisPage(request)) return no(403, 'origin', 'A write is taken only from this page.')
   return null
