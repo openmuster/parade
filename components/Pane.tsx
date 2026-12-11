@@ -32,7 +32,6 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
         {shown.kind === 'url' && <iframe key={`${shown.url}#${props.reload}`} src={shown.url} title="Preview" sandbox={SANDBOX} referrerPolicy="no-referrer" className="size-full flex-1 border-0 bg-white" />}
         {shown.kind === 'picture' && (
           <div className="picture grid min-w-0 flex-1 place-items-center p-5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={fileUrl(shown.message, shown.file.id)} alt={shown.file.name} className="image-edge max-h-full max-w-full rounded-sm object-contain" />
           </div>
         )}
@@ -254,7 +253,6 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
               style={{ translate: `${laid[item.key]!.x}px ${laid[item.key]!.y}px` }}
             >
               {item.kind === 'picture' ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img src={item.src} alt={item.name} draggable={false} loading="lazy" decoding="async" className="pointer-events-none block aspect-[4/3] w-full object-cover" />
               ) : (
                 <div className="grid h-[120px] place-items-center bg-raise text-muted-foreground">{item.kind === 'preview' ? <AppWindow size={26} strokeWidth={1.5} /> : <FileText size={26} strokeWidth={1.5} />}</div>

@@ -283,7 +283,6 @@ export function MessageView(props: {
               looksLikePicture(file.type) ? (
                 <Attachment key={file.id} orientation="vertical" className="thumb w-[132px] max-md:w-[108px]" title={file.name}>
                   <AttachmentMedia variant="image" className="aspect-auto h-20 max-md:h-16 *:[img]:aspect-auto *:[img]:h-full">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={fileUrl(message.id, file.id)} alt={file.name} loading="lazy" className="image-edge rounded-[inherit]" />
                   </AttachmentMedia>
                   <AttachmentTrigger aria-label={`Open ${file.name}`} onClick={(event) => { event.stopPropagation(); setViewing(pictures.indexOf(file)) }} />

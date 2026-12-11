@@ -9,6 +9,7 @@ import type { ComponentProps } from 'react'
  * The two looks parade adds to Keystone's Button, which has neither. A quiet button is chrome beside the content
  * (a pane's close, the composer's attach, a thread's Follow): muted until it is hovered, pressed or open. A pill
  * is a button that sits among the round chips under a message (Save and Cancel on an edit, Send as a reply).
+ * Neither is for the one thing a view asks you to do: that is Keystone's own default.
  */
 const looks = cva('', {
   variants: {

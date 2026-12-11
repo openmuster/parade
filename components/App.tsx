@@ -226,7 +226,7 @@ export function App() {
       clearTimeout(reopen)
       feed.close()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Opens the feed again only when whether there is a view, or `load`, changes; not on every new view.
   }, [view === null, load])
 
   const snapshot = state.snapshot

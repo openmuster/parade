@@ -74,6 +74,24 @@ over Keystone's with two looks it lacks: `tone="quiet"` for chrome beside the co
 pressed or open) and `shape="pill"` for a button among the round chips under a message. A button is restyled
 by those, not by `text-muted-foreground` or `rounded-full` in its `className`; `test/button.test.ts` checks.
 
+### Which part, and when not
+
+Everything not listed here is Keystone's: [its docs](https://keystoneui.io) say what each
+part is for. Keystone's own rule holds: a `className` is for layout (gap, width, alignment), not to recolour or
+reshape a part; pick a variant instead. Two parts of that are checked: a button's looks by `test/button.test.ts`,
+and a colour written into a component's class, where a token belongs, by `test/guardrails.test.ts`.
+
+| Part | For | Not for |
+|---|---|---|
+| `Chip` | A quiet fact under a message or on a card: replies, a file, a task's state (`data-state` sets its tone), a question waiting (`variant="warning"`). Its text in a `<span>`, so it can be cut short. | A count that changes (Keystone's `Badge size="sm"`), anything pressed (`ChipToggle`, or a `Button` with `shape="pill"`), a colour of its own by `className` (pick a Keystone variant). |
+| `AgentTag` | Beside an agent's name, wherever it is named. | Any other label. |
+| `ChipToggle` | A reaction under a message: yours pressed, someone else's to add yours. | A setting or a filter (Keystone's `Toggle`, `ToggleGroup` or `Switch`). |
+| `Button tone="quiet"` | Chrome beside the content: a pane's close, the composer's attach, a thread's Follow. | The one thing a view asks you to do, which is Keystone's own default. |
+| `Button shape="pill"` | A button among the round chips under a message: Save and Cancel on an edit, Send as a reply. | A button anywhere else. |
+
+parade runs no linter: `pnpm check` is the typecheck and the tests, and `.github/workflows/check.yml` runs it on
+each pull request and push to main. So no `eslint-disable` comments; say why in words.
+
 The rail is the shadcn sidebar as Keystone ships it (`components/kit/sidebar.tsx`, from its admin-01 block),
 with the agents first. Messages are Keystone's `Message` with their text in a `Bubble` (yours on the right),
 day and "New" lines its separator `Marker`, files `Attachment`, faces `Avatar`, an agent at work a `Trace` as
