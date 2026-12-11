@@ -94,7 +94,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
   switch (task.state) {
     case 'working':
       facts = task.line === 'Starting' ? 'starting its run' : 'live'
-      main = <StopWork work={work} busy={busy} off={why} onStop={run('stop', () => act({ do: 'jobStop' }))} />
+      main = <StopWork work={work} busy={busy} off={why} onStop={run('stop', () => act({ do: 'jobStop' }))} done={() => document.getElementById(`${named}-title`)?.focus()} />
       break
     case 'lead':
       facts = task.since ? <LeadFor since={task.since} /> : 'lead is deciding'
@@ -127,7 +127,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
       <div className="flex min-w-0 items-center gap-2">
         <StateDot state={task.state} />
         <button type="button" id={`${named}-id`} className="font-mono text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => actions.openTask(task.id)} title={`Open #${task.id}'s thread`}>#{task.id}</button>
-        <span id={`${named}-title`} className="min-w-0 flex-1 truncate text-sm font-medium">{task.title}</span>
+        <span id={`${named}-title`} tabIndex={-1} className="min-w-0 flex-1 truncate text-sm font-medium">{task.title}</span>
         <span id={`${named}-state`} className="state flex-none text-xs font-medium text-muted-foreground">{STATE_NAMES[task.state]}</span>
       </div>
       {/* Two lines kept, said or not, so the card is as tall in every state. */}
@@ -150,7 +150,7 @@ const cantRetry = (closed: boolean): string => (closed ? 'This work was stopped:
  * Stop is the whole work's: it says so, and asks once more before it closes the work. The safe answer takes the place
  * the first button had, and the focus, so a double click keeps the work running; Escape keeps it running too.
  */
-function StopWork({ work, busy, off, onStop }: { work: Pick<WorkSummary, 'title' | 'tasks'>; busy: string | null; off: string | null; onStop: () => Promise<void> }) {
+function StopWork({ work, busy, off, onStop, done }: { work: Pick<WorkSummary, 'title' | 'tasks'>; busy: string | null; off: string | null; onStop: () => Promise<void>; done: () => void }) {
   const [sure, setSure] = useState(false)
   const keep = useRef<HTMLButtonElement>(null)
   const stop = useRef<HTMLButtonElement>(null)
@@ -170,7 +170,11 @@ function StopWork({ work, busy, off, onStop }: { work: Pick<WorkSummary, 'title'
   return (
     <span className="contents" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel() } }}>
       <Button ref={keep} size="sm" variant="outline" disabled={busy !== null} onClick={cancel}>Keep it running</Button>
-      <Button size="sm" variant="destructive" isLoading={busy === 'stop'} disabled={off !== null || busy !== null} onClick={() => void onStop().finally(() => setSure(false))}>
+      <Button size="sm" variant="destructive" isLoading={busy === 'stop'} disabled={off !== null || busy !== null} onClick={() => void onStop().finally(() => {
+          // The buttons change under the focus once it is stopped: it lands on the card's title, not on the page.
+          setSure(false)
+          done()
+        })}>
         Stop all {work.tasks.length === 1 ? 'of it' : `${work.tasks.length} tasks`}
       </Button>
     </span>

@@ -26,7 +26,7 @@ export function useJobs(cursor: number | null, id: string | null): { list: WorkL
   const which = useRef(id)
   which.current = id
 
-  const refresh = useCallback(async (): Promise<void> => {
+  const ask = useCallback(async (): Promise<void> => {
     if (stop.current) return
     if (flight.current) {
       // One read at a time: an ask meanwhile is one more read once this one lands.
@@ -60,12 +60,17 @@ export function useJobs(cursor: number | null, id: string | null): { list: WorkL
       flight.current = null
     }
   }, [])
+  // Asked for (after an act), or the board moving: the page reads with its key now, so a refusal for it is over.
+  const refresh = useCallback((): Promise<void> => {
+    stop.current = false
+    return ask()
+  }, [ask])
 
   // Another work opened: its detail, at once.
   useEffect(() => {
     setDetail(null)
-    void refresh()
-  }, [id, refresh])
+    void ask()
+  }, [id, ask])
   // The board moved: once it has settled.
   useEffect(() => {
     if (cursor === null) return
@@ -74,17 +79,17 @@ export function useJobs(cursor: number | null, id: string | null): { list: WorkL
   }, [cursor, refresh])
   useEffect(() => {
     const tick = () => {
-      if (!document.hidden) void refresh()
+      if (!document.hidden) void ask()
     }
     const timer = setInterval(tick, id ? OPEN_MS : IDLE_MS)
     const shown = () => {
-      if (!document.hidden) void refresh()
+      if (!document.hidden) void ask()
     }
     document.addEventListener('visibilitychange', shown)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', shown)
     }
-  }, [id, refresh])
+  }, [id, ask])
   return { list, detail, refused, refresh }
 }

@@ -193,6 +193,9 @@ describe('the work view', () => {
     expect(sent.some((body) => body.do === 'jobStop')).toBe(false)
     await card(page, 11).getByRole('button', { name: 'Stop work' }).click()
     await card(page, 11).getByRole('button', { name: 'Stop all 7 tasks' }).click()
+    // The buttons go once it is stopped: the focus lands on the card's title, not on the page.
+    await expect.poll(() => page.evaluate(() => document.activeElement?.textContent ?? null)).toBe('Read the pager')
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-task]')?.getAttribute('data-task') ?? null)).toBe('11')
     await expect.poll(() => sent.filter((body) => body.do !== 'answer' && body.do !== 'reply')).toEqual([
       { do: 'takeOver', job: JOB, task: 12 },
       { do: 'jobRetry', job: JOB, task: 14 },
@@ -222,6 +225,22 @@ describe('the work view', () => {
     await card(page, 13).getByRole('textbox').fill('B')
     expect(await card(page, 13).getByRole('button', { name: /^Answer/ }).isDisabled()).toBe(true)
     expect(sent).toEqual([])
+    await page.close()
+  })
+
+  it('asks again once the key has come, after a read refused for it', async () => {
+    let refusals = 1
+    const page = await open(`/?c=${encodeURIComponent(channel)}`, true, (at) => {
+      routes(at, () => ({ hostDown: false, jobs: [workOf({ state: 'working', tasks: tasks().slice(0, 1) })] }))
+      // Registered last, so asked first: the page's first read is refused for the key.
+      void at.route('**/api/jobs**', (route) => {
+        if (refusals-- > 0) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { reason: 'key', message: 'This parade needs its key.' } }) })
+        return route.fallback()
+      })
+    })
+    // The board moving says the page reads with its key now: the work list asks again.
+    await team.post({ channel, text: 'The board moves' })
+    await page.getByRole('navigation').getByRole('list', { name: 'Work' }).waitFor({ timeout: 15_000 })
     await page.close()
   })
 

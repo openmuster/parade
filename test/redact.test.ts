@@ -70,6 +70,13 @@ describe('redact, fix round 1', () => {
 
   it.each([
     ['api_key=abc123', `api_key=${R}`],
+    ['cli --password=hunter2', `cli --password=${R}`],
+    ['cli --token=abc -p x', `cli --token=${R} -p x`],
+    ['cli -token=abc', `cli -token=${R}`],
+    ['PGPASSWORD=hunter2', `PGPASSWORD=${R}`],
+    ['AWSSECRETKEY=abc123', `AWSSECRETKEY=${R}`],
+    ['SLACKTOKEN: abc', `SLACKTOKEN: ${R}`],
+    ['MONKEY=banana', `MONKEY=${R}`],
     ['github_token=ghx1y2z3', `github_token=${R}`],
     ['db_password=hunter2', `db_password=${R}`],
     ['client_secret: s3cr3t', `client_secret: ${R}`],
@@ -89,5 +96,26 @@ describe('redact, fix round 1', () => {
   ])('redacts %j', (text, want) => {
     expect(redact(text)).toBe(want)
     expect(redact(want)).toBe(want)
+  })
+})
+
+describe('redact, on large input', () => {
+  it.each([
+    ['a'.repeat(200_000)],
+    ['A_'.repeat(100_000)],
+    ['a-'.repeat(100_000)],
+    ['a-'.repeat(100_000) + 'key'],
+    ['a-'.repeat(50_000)],
+    ['a.'.repeat(50_000)],
+    ['a+'.repeat(50_000)],
+    ['a.'.repeat(50_000) + '://u:p@h'],
+    ['-'.repeat(200_000) + 'password'],
+    ['PASSWORD'.repeat(25_000)],
+    ['x_'.repeat(100_000) + 'key'],
+    ['"' + 'a\\'.repeat(66_000)],
+  ])('stays fast on 200 KB of adversarial text (%#)', (text) => {
+    const start = performance.now()
+    redact(text)
+    expect(performance.now() - start).toBeLessThan(200)
   })
 })

@@ -330,6 +330,13 @@ describe('GET /api/jobs, fix round 1', () => {
     expect((await one(closed)).retry).toBeNull()
   })
 
+  it('says stall for a failed task whose runs stalled, as Retry clears the stall first', async () => {
+    const id = await task()
+    await worker.taskFail({ id, token: await claim(id), reason: 'crashed' })
+    job([id], { runs: { [id]: { pid: null, run: 3, state: 'exited', exit: 0, stalled: true } } })
+    expect((await one(id)).retry).toBe('stall')
+  })
+
   it('names the branch the thread names, before the one it works out', async () => {
     const id = await task()
     const token = await claim(id)

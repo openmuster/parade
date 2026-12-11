@@ -27,15 +27,17 @@ const VALUE = String.raw`("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?|[^\s"',}]+)`
  * `client-secret`), or after a camelCase step (`apiKey`, `githubApiToken`). The value goes, the name stays. A word
  * that only ends in one (`monkey`, `keyboard`) is left alone. Never across a line.
  */
-const NAMED = String.raw`(?<![A-Za-z0-9_-])(["']?)((?:[A-Za-z0-9]+[_-])*(?:key|token|secret|password|passwd|apikey))\1([ \t]*[=:][ \t]*)`
+const NAMED = String.raw`(?<![A-Za-z0-9_-])(["']?)(-{0,2}(?:[A-Za-z0-9]+[_-])*(?:key|token|secret|password|passwd|apikey))\1([ \t]*[=:][ \t]*)`
 const ASSIGNMENT = new RegExp(NAMED + VALUE, 'gi')
+/** All-caps names, compounds included (`PGPASSWORD`, `AWSSECRETKEY`). `MONKEY` goes too: fail closed. */
+const CAPS = new RegExp(String.raw`(["']?)\b([A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD))\b\1([ \t]*[=:][ \t]*)` + VALUE, 'g')
 const CAMEL = new RegExp(String.raw`(?<![A-Za-z0-9_-])(["']?)([a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)*(?:Key|Token|Secret|Password))\1([ \t]*[=:][ \t]*)` + VALUE, 'g')
 
 /** A header's credentials: `Authorization: Bearer <value>` keeps the scheme. */
 const AUTHORIZATION = /\b(Authorization:[ \t]*(?:Bearer|Basic|Token)[ \t]+)[^\s"']+/gi
 
 /** A password in an address: `scheme://user:password@host` keeps the user. */
-const USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:)[^\s@/]+@/gi
+const USERINFO = /(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]{0,31}:\/\/[^\s:@/]+:)[^\s@/]+@/gi
 
 export function redact(text: string): string {
   let out = text
@@ -44,5 +46,5 @@ export function redact(text: string): string {
   out = out.replace(USERINFO, `$1${R}@`)
   // A value already redacted stays as it is, so redact() of its own output changes nothing.
   const hide = (whole: string, quote: string, name: string, equals: string, value: string) => (value === R ? whole : `${quote}${name}${quote}${equals}${R}`)
-  return out.replace(ASSIGNMENT, hide).replace(CAMEL, hide)
+  return out.replace(ASSIGNMENT, hide).replace(CAMEL, hide).replace(CAPS, hide)
 }

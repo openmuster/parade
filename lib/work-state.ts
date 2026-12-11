@@ -144,8 +144,8 @@ export function taskState(input: { job: Job; entry: JobTask; task: Task | null; 
   }
   if (task.state === 'canceled') return { ...base, state: 'stopped', line: 'Canceled', retry: null }
   if (task.state === 'failed') {
-    // jobRetry reopens a failed task, but not in work that was stopped.
-    const retry = job.closed ? null : 'reopen'
+    // jobRetry clears a stall first, then reopens a failed task; neither in work that was stopped.
+    const retry = job.closed ? null : run?.stalled ? 'stall' : 'reopen'
     if (task.failKind === 'verify_failed') {
       return { ...base, state: 'checkFailed', line: said.report ? excerptOf(said.report) : lineOf(task.reason), attempt: task.check?.failed ?? 0, attempts: task.check?.attempts ?? 0, check: entry.check, retry }
     }
