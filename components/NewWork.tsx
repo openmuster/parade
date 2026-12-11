@@ -32,8 +32,9 @@ const folderOf = (path: string): string => path.replace(/\/+$/, '').split('/').a
  * the work, and the chip under it guesses its type as you type (Tab steps it; a `/task`, `/goal` or `/plan` prefix
  * locks it). Under the chip, one line of the defaults it would start with, each a picker: the channel's last work's,
  * else parade's. ⌘Enter (Ctrl+Enter off a Mac) takes a Task or a Goal to the Start sheet; nothing starts here.
+ * `initial`: words to start from, put in the box each time a new one is handed over (a question's Run it here).
  */
-export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; onClose: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
+export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; initial?: { text: string } | null; onClose: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
   const [text, setText] = useState('')
   const [chosen, setChosen] = useState<WorkType | null>(null)
   const [check, setCheck] = useState<string | null>(null)
@@ -47,6 +48,15 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
 
   // Another channel is another composer: its own defaults, nothing picked.
   useEffect(() => setEdits({}), [props.channel])
+  // Words handed over, each a new object: put in the box once, then the owner's to change.
+  const initial = props.initial ?? null
+  useEffect(() => {
+    if (!initial) return
+    setText(initial.text)
+    setChosen(null)
+    setCheck(null)
+    setProblem('')
+  }, [initial])
   // Full access is asked for each time: a composer closed and opened again is Sandboxed.
   useEffect(() => {
     if (!props.open) setEdits(({ access: _access, ...rest }) => rest)

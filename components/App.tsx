@@ -32,7 +32,8 @@ import { Composer } from '@/components/Composer'
 import { MessageView } from '@/components/Message'
 import { NewChannel } from '@/components/NewChannel'
 import { NewWork } from '@/components/NewWork'
-import type { Started } from '@/components/StartSheet'
+import { StartSheet, type Started } from '@/components/StartSheet'
+import { runHere, type WorkCard } from '@/lib/work-type'
 import { LEAD } from '@/lib/lead-profile'
 import { LoadOlder } from '@/components/LoadOlder'
 import { Canvas, itemsOf, Live, PaneBar, Preview } from '@/components/Pane'
@@ -254,6 +255,17 @@ export function App() {
   // New work, while parade's host runs work (the snapshot then carries the channel's defaults): from the Board, N and the palette.
   const [newWork, setNewWork] = useState(false)
   const runsWork = !!snapshot?.channel && !!snapshot.newWork
+  // A question's Run it here: the Start sheet for its task, or New work with its text while the channel has no repo.
+  const [runCard, setRunCard] = useState<WorkCard | null>(null)
+  const [handed, setHanded] = useState<{ text: string } | null>(null)
+  const runTask = runsWork
+    ? (text: string) => {
+        const next = runHere(text, snapshot.channel!, snapshot.newWork!)
+        if ('sheet' in next) return setRunCard(next.sheet)
+        setHanded({ text: next.compose })
+        setNewWork(true)
+      }
+    : null
   /** Work started, from New work or lead's proposal: said, and its channel's Board shown. */
   const started = (work: Started) => {
     toast('Work started', { description: `${work.tasks.length === 1 ? 'Its task is' : `Its ${work.tasks.length} tasks are`} in #${work.channel}.` })
@@ -605,6 +617,7 @@ export function App() {
       onDiscard={discard}
       onMove={(to) => void moveTask(open.message.id, to)}
       onCancel={() => void act({ do: 'task-cancel', id: open.message.id })}
+      runHere={runTask}
       onPreview={() => showTab('preview')}
       onClose={closeThread}
     />
@@ -829,6 +842,7 @@ export function App() {
           open={newWork}
           channel={snapshot.channel!}
           defaults={snapshot.newWork!}
+          initial={handed}
           onClose={() => {
             setNewWork(false)
             keys.closed(false)
@@ -844,6 +858,14 @@ export function App() {
           }}
         />
       )}
+      <StartSheet
+        card={runCard}
+        onStarted={(work) => {
+          setRunCard(null)
+          started(work)
+        }}
+        onClose={() => setRunCard(null)}
+      />
       {channel && <JumpToDate channel={channel} from={choosing} onOpenChange={(open) => { if (!open) setChoosing(null) }} onJump={jumpTo} />}
       {/* What is on screen stays as it was read; this says it may be behind, until a read lands again. */}
       {state.blocked && (

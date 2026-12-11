@@ -82,6 +82,8 @@ export function ThreadDrawer(props: {
   markUnread: (message: Message) => void
   /** What lead's proposal card in this thread may do. */
   work: ProposalActions
+  /** Brings the thread's task under parade as a one-task work, by its text (its first message's): null while the host runs no work for this page. */
+  runHere: ((text: string) => void) | null
   onSend: (text: string, attachments: Attachment[]) => void
   onAnswer: (text: string) => void
   onRetry: (entry: Pending) => void
@@ -131,7 +133,7 @@ export function ThreadDrawer(props: {
         <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Show the preview" title="Show the preview" onClick={props.onPreview}><AppWindow /></Button>
         <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Close the thread" title="Close (Esc)" onClick={props.onClose}><X /></Button>
       </div>
-      {props.asked && open.task && <QuestionBanner task={open.task} by={props.asked.by} members={members} thread={[open.message, ...open.replies]} agents={props.agents} />}
+      {props.asked && open.task && <QuestionBanner task={open.task} by={props.asked.by} members={members} thread={[open.message, ...open.replies]} agents={props.agents} runHere={props.runHere && (() => props.runHere!(open.message.text))} />}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2" ref={scroller} onScroll={(event) => { const el = event.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>
         {days.has(0) && <DayDivider at={open.message.at} />}
         <MessageView root message={open.message} task={open.task} asks={!!props.asked} members={members} me={props.me.id} show={props.show} react={(emoji, remove) => props.react(id, emoji, remove)} change={props.change} unread={props.markUnread} />
