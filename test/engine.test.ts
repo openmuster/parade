@@ -91,6 +91,17 @@ describe('the key (R4)', () => {
 })
 
 describe('the engine', () => {
+  it("on stop leaves a newer host's record alone: only its own is removed", async () => {
+    const started = await start({}, await freePort())
+    expect(started).not.toBeNull()
+    // A newer host took over the state folder while this one was still stopping.
+    const newer = `${JSON.stringify({ pid: process.pid + 1, url: 'http://127.0.0.1:1/api/board', board: 'x' })}\n`
+    writeFileSync(hostRecord(env), newer)
+    await started!.stop()
+    engine = null
+    expect(readFileSync(hostRecord(env), 'utf8')).toBe(newer)
+  })
+
   it('starts mu serve and the supervisor, says so in its record, and on stop removes it and keeps the token (R24)', async () => {
     const port = await freePort()
     const started = await start({}, port)

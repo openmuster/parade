@@ -31,6 +31,18 @@ export type Engine = { served: Served; supervisor: Supervisor; stop(): Promise<v
 export const hostRecord = (env?: Env): string => join(stateDir(env), 'host.json')
 
 /**
+ * Removes the host record only while it is still this host's own: a host that outlives its replacement (a slow stop)
+ * must not delete the record of the host now running, or `pnpm job start` would find no host.
+ */
+function dropOwnRecord(record: string, mine: string): void {
+  try {
+    if (readFileSync(record, 'utf8') === mine) rmSync(record, { force: true })
+  } catch {
+    // No record: nothing to remove.
+  }
+}
+
+/**
  * The ids of the serve tokens hosts made, to revoke once no run can still use them, kept per board (as boardOf names
  * it): a token is its board's, and a host on another board can't revoke it. Never a token. A token isn't revoked
  * when its host stops: a run that host started outlives it, and its `mu run` needs the token to finish. Each run's
@@ -161,13 +173,14 @@ export async function startEngine(opts: { team: Board; dir: string; env?: Env; p
   let stopping = false
   let tail: NodeJS.Timeout | null = null
   const record = hostRecord(env)
+  const mine = `${JSON.stringify({ pid: process.pid, url: served.url, board: here })}\n`
   if (current) keepTokenIds(env, here, [...tokenIds(env, here), current])
   else log("the workers' serve printed a token parade can't read the id of: it can't be revoked later")
   // Stops the supervisor's queue (live runs go on) and the tail; the serve is stopped by the caller.
   const pause = async (): Promise<void> => {
     if (tail) clearInterval(tail)
     tail = null
-    rmSync(record, { force: true })
+    dropOwnRecord(record, mine)
     await sup.stop()
   }
 
@@ -205,7 +218,7 @@ export async function startEngine(opts: { team: Board; dir: string; env?: Env; p
   }
   mkdirSync(dirname(record), { recursive: true, mode: 0o700 })
   rmSync(record, { force: true })
-  writeFileSync(record, `${JSON.stringify({ pid: process.pid, url: served.url, board: here })}\n`, { mode: 0o600 })
+  writeFileSync(record, mine, { mode: 0o600 })
   log(`approved work runs: workers reach the board at ${served.url}`)
   await revokeEarlier(env, revoking)
   await revokeLegacy(env, revoking)

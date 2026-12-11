@@ -37,8 +37,15 @@ const engine: Promise<Engine | null> = process.env.MUSTER_URL
       log(`approved work isn't run: ${(error as Error).message}`)
       return null
     })
+/** How long a stop may take before the host exits regardless: dev.ts gives its children 6 s, so a bit beyond that. */
+const STOP_DEADLINE_MS = 10_000
 for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130]] as const) {
   process.once(signal, () => {
+    // A stop that hangs must not leave a host behind: a second one would find this one's watchers and serve still up.
+    setTimeout(() => {
+      log(`still stopping after ${STOP_DEADLINE_MS / 1000}s: exiting anyway`)
+      process.exit(code)
+    }, STOP_DEADLINE_MS).unref()
     hooks?.close()
     host.stop()
     void engine
