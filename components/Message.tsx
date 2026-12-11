@@ -33,7 +33,7 @@ export type Show = (message: number, file: Message['attachments'][number]) => vo
 export type Change = (body: Act) => Promise<unknown>
 
 const OPEN = new Set<Task['state']>(['waiting', 'ready', 'claimed', 'blocked'])
-const hover = 'text-muted-foreground opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-60'
+const hover = 'opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-60'
 
 /** Who a task is with: who holds it, else who it is for. Never who made it. */
 export function withWhom(task: Pick<Task, 'claim' | 'for'>, members: Member[]): string | null {
@@ -70,7 +70,7 @@ function ReactPicker({ message, me, react }: { message: Message; me: string; rea
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label="React" className={cn('-my-1.5 self-center', hover)} />}>
+      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" tone="quiet" aria-label="React" className={cn('-my-1.5 self-center', hover)} />}>
         <SmilePlus />
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-auto flex-row gap-0.5 rounded-full p-0.5" aria-label="React">
@@ -102,7 +102,7 @@ function MessageMenu({ message, mine, onEdit, onDelete, onUnread }: { message: M
   const [after, setAfter] = useState<'trigger' | 'none'>('trigger')
   return (
     <DropdownMenu onOpenChange={(open: boolean) => { if (open) setAfter('trigger') }}>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Message actions" className={cn('-my-1.5 self-center', hover)} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" tone="quiet" aria-label="Message actions" className={cn('-my-1.5 self-center', hover)} />}>
         <Ellipsis />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48" finalFocus={after === 'trigger'}>

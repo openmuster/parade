@@ -69,7 +69,10 @@ component: `@keystoneui/react/button`), on Base UI, in Tailwind CSS 4. Tailwind 
 its source (`@source` in `app/globals.css`). Colours are Keystone's default dark tokens, named once in
 `app/globals.css`, with parade's own surfaces mapped onto them (`bg-panel`, `bg-raise`, `text-warn`), and the
 page uses Keystone's compact density (`--ks-control-*`) and 14px text. parade's own looks are small parts in
-`components/parade/` (`Chip`, `AgentTag`, `ChipToggle`) over Keystone's `Badge` and `Toggle`.
+`components/parade/` (`Chip`, `AgentTag`, `ChipToggle`) over Keystone's `Badge` and `Toggle`, and a `Button`
+over Keystone's with two looks it lacks: `tone="quiet"` for chrome beside the content (muted until hovered,
+pressed or open) and `shape="pill"` for a button among the round chips under a message. A button is restyled
+by those, not by `text-muted-foreground` or `rounded-full` in its `className`; `test/button.test.ts` checks.
 
 The rail is the shadcn sidebar as Keystone ships it (`components/kit/sidebar.tsx`, from its admin-01 block),
 with the agents first. Messages are Keystone's `Message` with their text in a `Bubble` (yours on the right),
