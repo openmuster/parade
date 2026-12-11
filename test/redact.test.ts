@@ -1,0 +1,58 @@
+// redact(): what a line from a worker's thread may show on the page. Secret-shaped strings become [REDACTED]; prose
+// and commit SHAs stay as they are.
+import { describe, expect, it } from 'vitest'
+import { redact } from '../lib/redact.ts'
+
+const R = '[REDACTED]'
+
+describe('redact', () => {
+  it.each([
+    ['an Anthropic key', 'using sk-ant-api03-AbCdEf_0123456789-xyzXYZ now', `using ${R} now`],
+    ['a GitHub token', 'push with ghp_0123456789abcdefABCDEF0123456789abcd done', `push with ${R} done`],
+    ['a GitHub fine-grained token', 'github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz0123', R],
+    ['a Slack bot token', 'xoxb-1234567890-0987654321-AbCdEfGhIjKl', R],
+    ['a Slack user token', 'token xoxp-1234567890-0987654321-AbCdEf here', `token ${R} here`],
+    ['an AWS access key', 'aws AKIAIOSFODNN7EXAMPLE in env', `aws ${R} in env`],
+    ['a muster token', 'MUSTER_TOKEN was mu1.eyJhIjoxfQ.c2lnbmF0dXJlLWhlcmU and more', `MUSTER_TOKEN was ${R} and more`],
+  ])('redacts %s', (_name, text, want) => {
+    expect(redact(text)).toBe(want)
+  })
+
+  it('redacts a whole PEM block, over many lines', () => {
+    const pem = '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\nQyNTUxOQAAACBzZWNyZXQ=\n-----END OPENSSH PRIVATE KEY-----'
+    expect(redact(`key:\n${pem}\nafter`)).toBe(`key:\n${R}\nafter`)
+  })
+
+  it('redacts a PEM block cut short, to the end', () => {
+    expect(redact('-----BEGIN RSA PRIVATE KEY-----\nMIIEow')).toBe(R)
+  })
+
+  it.each([
+    ['API_KEY=abc123', `API_KEY=${R}`],
+    ['GITHUB_TOKEN=ghx-whatever more', `GITHUB_TOKEN=${R} more`],
+    ['export DB_PASSWORD="hunter two"', `export DB_PASSWORD=${R}`],
+    ["SECRET='s3cr3t' and on", `SECRET=${R} and on`],
+    ['KEY = spaced', `KEY = ${R}`],
+  ])('redacts the value of the assignment %s', (text, want) => {
+    expect(redact(text)).toBe(want)
+  })
+
+  it('leaves prose alone, words like key and token included', () => {
+    const prose = 'The key point: a token of thanks. Secrets stay secret, and the password field is required.'
+    expect(redact(prose)).toBe(prose)
+  })
+
+  it('leaves commit SHAs alone, short and long', () => {
+    const text = 'merged 3f2a9c1 and 0123456789abcdef0123456789abcdef01234567 at base e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+    expect(redact(text)).toBe(text)
+  })
+
+  it('is the same however many times it runs', () => {
+    const once = redact('API_KEY=abc sk-ant-api03-AbCdEf_0123456789 ok')
+    expect(redact(once)).toBe(once)
+  })
+
+  it('redacts every one in a line, not only the first', () => {
+    expect(redact('AKIAIOSFODNN7EXAMPLE and AKIAIOSFODNN7EXAMPLF')).toBe(`${R} and ${R}`)
+  })
+})
