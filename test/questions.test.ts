@@ -137,6 +137,26 @@ describe('a question for you', () => {
     expect((await snapshot(team, { channel: 'docs/guides', board: true }, {})).questions).toEqual(asked_)
     expect((await snapshot(team, { channel: 'dev' }, {})).questions).toEqual([])
   })
+  it('shows an agent\'s status lines with secrets as [REDACTED], wherever they are listed, and leaves the thread\'s messages as written', async () => {
+    const made = await team.as('editor').taskCreate({ channel: 'docs/guides', text: 'Deploy the site' })
+    const held = await team.as('writer').taskClaim({ id: made.task.id })
+    await team.as('writer').reply({ to: made.task.id, text: 'stuck on PASSWORD=opensesame' })
+    await team.as('writer').taskBlock({ id: made.task.id, token: held.token, kind: 'needs_input', reason: 'Is ghp_ABCDEFGHIJKLMNOPQRSTUVWX the right token?' })
+    const done = await team.as('editor').taskCreate({ channel: 'docs/guides', text: 'Rotate the key' })
+    const doing = await team.as('writer').taskClaim({ id: done.task.id })
+    await team.as('writer').taskComplete({ id: done.task.id, token: doing.token, result: 'set API_KEY=abc123abc123 on the host' })
+    const shown = '[REDACTED]'
+    const open = (await snapshot(team, { thread: made.task.id }, {})).open!
+    expect(open.task?.hold?.reason).toBe(`Is ${shown} the right token?`)
+    expect(open.replies[0]?.text).toBe('stuck on PASSWORD=opensesame')
+    const tasks = (await snapshot(team, { channel: 'docs/guides', board: true }, {})).tasks!.list
+    expect(tasks.find((task) => task.id === made.task.id)?.hold?.reason).toBe(`Is ${shown} the right token?`)
+    expect(tasks.find((task) => task.id === done.task.id)?.result).toBe(`set API_KEY=${shown} on the host`)
+    const threads = (await snapshot(team, { channel: 'docs/guides' }, {})).threads
+    expect(threads.find((thread) => thread.message.id === done.task.id)?.task?.result).toBe(`set API_KEY=${shown} on the host`)
+    const [question] = (await activity(team, { PARADE_STATE: join(dir, 'state') })).questions
+    expect(question?.question).toBe(`Is ${shown} the right token?`)
+  })
 })
 
 describe('who a question is for', () => {

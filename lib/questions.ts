@@ -5,6 +5,7 @@
 import { actorKind, type Board, type By, type Task } from '@openmuster/muster'
 import { plain, settled } from './text.ts'
 import { titleOf } from './brief.ts'
+import { redact } from './redact.ts'
 import { boardOf, openJobsIfAny, type Job } from './jobs.ts'
 import { APPROVAL, routeOf } from './routing.ts'
 
@@ -150,7 +151,7 @@ export async function questions(team: Board, env: Record<string, string | undefi
     // Held, but for lead: it stays open, to be listed once lead escalates it or the time runs out.
     if (!forOwner(task, ask, jobs, now)) continue
     const { message } = read
-    out.push({ id, channel: message.channel, title: titleOf(plain(settled(message.text, message.mentions), (actor) => actor.split('+').at(-1) ?? actor)), question: task.hold?.reason ?? null, by: actorOf(ask.by), at: ask.at, seq: ask.seq })
+    out.push({ id, channel: message.channel, title: titleOf(plain(settled(message.text, message.mentions), (actor) => actor.split('+').at(-1) ?? actor)), question: task.hold?.reason == null ? null : redact(task.hold.reason), by: actorOf(ask.by), at: ask.at, seq: ask.seq })
   }
   return out
 }

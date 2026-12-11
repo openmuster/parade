@@ -1,6 +1,7 @@
 import type { Board, Message, Task, TaskListing, ThreadSummary } from '@openmuster/muster'
 import { hostRunsWork, workDefaults, type WorkDefaults } from './jobs.ts'
 import { asking, type Asking } from './questions.ts'
+import { redact } from './redact.ts'
 import { members, type Member } from './roster.ts'
 import { pagesOf, THREAD_PAGE } from './store.ts'
 
@@ -11,6 +12,24 @@ export { THREAD_PAGE }
  * parade's key, which Start always asks for: only then is New work offered (with the repo paths of its defaults).
  */
 export type View = { channel?: string | null; thread?: number | null; board?: boolean; pages?: number; keyed?: boolean }
+
+/**
+ * A task as the page is sent it: the lines an agent writes about where it is (its result, why it failed, why it is held,
+ * what it said done with while checked) redacted (spec section 11). Its text and the thread's messages stay as written.
+ */
+export function shownTask<T extends Pick<Task, 'result' | 'reason' | 'hold' | 'verifying'>>(task: T): T
+export function shownTask<T extends Pick<Task, 'result' | 'reason' | 'hold' | 'verifying'>>(task: T | null): T | null
+export function shownTask<T extends Pick<Task, 'result' | 'reason' | 'hold' | 'verifying'>>(task: T | null): T | null {
+  if (!task) return task
+  const line = (said: string | null | undefined) => (typeof said === 'string' ? redact(said) : said)
+  return {
+    ...task,
+    result: line(task.result),
+    reason: line(task.reason),
+    hold: task.hold && { ...task.hold, reason: line(task.hold.reason) },
+    verifying: task.verifying && { ...task.verifying, result: line(task.verifying.result) },
+  }
+}
 
 /** The most of a task's brief a card is sent: it shows the start of it. */
 const BRIEF = 400
@@ -58,7 +77,7 @@ export async function snapshot(team: Board, view: View = {}, env: Record<string,
   if (view.thread) {
     try {
       const read = await team.readThread({ id: view.thread })
-      open = { message: read.message, replies: read.replies, task: read.task }
+      open = { message: read.message, replies: read.replies, task: shownTask(read.task) }
     } catch {
       open = null
     }
@@ -69,7 +88,7 @@ export async function snapshot(team: Board, view: View = {}, env: Record<string,
   let tasks: Snapshot['tasks'] = null
   if (view.board && channel && channels.some((entry) => entry.path === channel)) {
     const listed = await team.taskList({ channel, state: 'all', latest: true, limit: TASKS })
-    tasks = { list: listed.tasks.map((task) => (task.text.length > BRIEF ? { ...task, text: `${task.text.slice(0, BRIEF - 1)}…` } : task)), more: listed.more }
+    tasks = { list: listed.tasks.map((task) => shownTask(task.text.length > BRIEF ? { ...task, text: `${task.text.slice(0, BRIEF - 1)}…` } : task)), more: listed.more }
   } else if (view.board) tasks = { list: [], more: false }
   const port = Number(env.PARADE_WORK_PORT)
   const questions = await asking(team, [open?.task, ...(tasks?.list ?? []), ...threads.map((thread) => thread.task)], env)
@@ -87,7 +106,7 @@ async function threadsOf(team: Board, channel: string, pages: number): Promise<{
   let before: number | undefined
   for (let page = 0; page < pages; page++) {
     const read = await team.readChannel({ channel, limit: THREAD_PAGE, ...(before === undefined ? {} : { before }) })
-    threads.push(...read.threads)
+    threads.push(...read.threads.map((thread) => (thread.task ? { ...thread, task: shownTask(thread.task) } : thread)))
     if (read.older === null) return { threads, older: false, before: null }
     before = read.older
   }

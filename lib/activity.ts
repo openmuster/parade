@@ -5,6 +5,7 @@
 import { appendFileSync, mkdirSync, openSync, closeSync, readSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
+import { redact } from './redact.ts'
 import type { Activity } from './working.ts'
 
 export { show, type Activity, type Working } from './working.ts'
@@ -51,7 +52,8 @@ const short = (text: string, most = 160): string => {
 /** A tool call in a few words: the command, the file by its name, or the pattern. Never a file's contents. */
 export function toolSummary(name: string, input: unknown): string {
   const given = (input ?? {}) as Record<string, unknown>
-  const text = (key: string): string => (typeof given[key] === 'string' ? (given[key] as string) : '')
+  // Redacted before it is cut short: a token the cut splits would no longer be found.
+  const text = (key: string): string => (typeof given[key] === 'string' ? redact(given[key] as string) : '')
   if (name === 'Bash') return short(text('command'))
   if (text('file_path')) return basename(text('file_path'))
   if (text('pattern')) return short(text('pattern'))
@@ -111,6 +113,40 @@ export function claudeReader(): (line: string) => Parsed | null {
 }
 
 /**
+ * One file's message as the page is sent it: its text redacted as a whole (spec section 11), never piece by piece, as
+ * a token mostly comes split over several pieces. The last word stays back until a space, a line break or the next
+ * step ends it, so the start of a token is never sent before it can be seen whole. What was sent is only ever added
+ * to, or, when redacting more of the text changes what was sent (a PEM block's first line, say), sent again whole
+ * after a `turn`, which starts the page's text over.
+ */
+type Turn = { raw: string; shown: string; at: number }
+
+/** What to send for `turn`'s text: all of it with `whole`, else up to its last space or line break. */
+function settle(turn: Turn, whole: boolean): Activity[] {
+  const end = whole ? turn.raw.length : Math.max(turn.raw.lastIndexOf(' '), turn.raw.lastIndexOf('\n'), turn.raw.lastIndexOf('\t')) + 1
+  const shown = redact(turn.raw.slice(0, end))
+  if (shown === turn.shown) return []
+  const was = turn.shown
+  turn.shown = shown
+  if (shown.startsWith(was)) return [{ kind: 'text', text: shown.slice(was.length), at: turn.at }]
+  return [{ kind: 'turn', at: turn.at }, ...(shown ? [{ kind: 'text' as const, text: shown, at: turn.at }] : [])]
+}
+
+/** A line of activity as the page may see it: text held for `settle`, a step's words redacted, the rest as it is. */
+function redacted(activity: Activity, turn: Turn): Activity[] {
+  if (activity.kind === 'text') {
+    turn.raw += activity.text
+    turn.at = activity.at
+    return []
+  }
+  // Whatever comes next ends the text: what is left of it goes first, whole. A new message, a start or the end starts it over.
+  const before = activity.kind === 'tool' || activity.kind === 'tool-done' ? settle(turn, true) : []
+  if (activity.kind === 'start' || activity.kind === 'turn' || activity.kind === 'done') Object.assign(turn, { raw: '', shown: '' })
+  if (activity.kind === 'tool') return [...before, { ...activity, name: redact(activity.name), what: redact(activity.what) }]
+  return [...before, activity]
+}
+
+/**
  * A thread's activity as server-sent events: every line of every agent's file for that thread, from the
  * start, then new lines as they are written. A file that got shorter was started over by a new wake, and
  * is read again from its start. The page works out what to show (`show`); a file that ends in `done`
@@ -120,6 +156,8 @@ export function follow(dir: string, thread: number, options: { signal?: AbortSig
   const encode = new TextEncoder()
   const every = options.every ?? 250
   const read = new Map<string, number>()
+  // Each file's message so far, for redacting it whole (`settle`).
+  const turns = new Map<string, Turn>()
   // Each file's wake, while it hasn't said `done`: a wake that was killed never will, so it is said for it.
   const open = new Map<string, number>()
   const alive = options.alive ?? ((pid: number): boolean => {
@@ -161,7 +199,10 @@ export function follow(dir: string, thread: number, options: { signal?: AbortSig
           try {
             const size = statSync(join(dir, name)).size
             let from = read.get(name) ?? 0
-            if (size < from) from = 0
+            if (size < from) {
+              from = 0
+              turns.delete(name)
+            }
             if (size === from) continue
             const bytes = Buffer.alloc(size - from)
             const handle = openSync(join(dir, name), 'r')
@@ -173,14 +214,19 @@ export function follow(dir: string, thread: number, options: { signal?: AbortSig
             // Only whole lines: the writer may be in the middle of one.
             const whole = bytes.lastIndexOf(0x0a) + 1
             read.set(name, from + whole)
+            const turn = turns.get(name) ?? { raw: '', shown: '', at: 0 }
+            turns.set(name, turn)
+            const out: Activity[] = []
             for (const line of bytes.subarray(0, whole).toString('utf8').split('\n')) {
               if (!line) continue
               const activity = JSON.parse(line) as Activity
               if (activity.kind === 'start' && typeof activity.pid === 'number') open.set(name, activity.pid)
               else if (activity.kind === 'done') open.delete(name)
-              controller.enqueue(encode.encode(`data: ${JSON.stringify({ profile, activity })}\n\n`))
-              sent = true
+              out.push(...redacted(activity, turn))
             }
+            out.push(...settle(turn, false))
+            for (const activity of out) controller.enqueue(encode.encode(`data: ${JSON.stringify({ profile, activity })}\n\n`))
+            if (out.length) sent = true
           } catch {
             // Gone, or a line that isn't whole yet: the next look takes it.
           }
