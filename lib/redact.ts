@@ -22,11 +22,14 @@ const TOKENS: RegExp[] = [
 const VALUE = String.raw`("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?|[^\s"',}]+)`
 
 /**
- * `NAME=value` or `NAME: value`, the name maybe quoted (JSON): an uppercase identifier ending in KEY, TOKEN, SECRET or
- * PASSWORD, or the words password, secret and token. The value goes, the name stays. Case counts: `--sort-key=name`
- * and `monkey=banana` are left alone. Never across a line.
+ * `NAME=value` or `NAME: value`, the name maybe quoted (JSON). A name is one of key, token, secret, password, passwd or
+ * apikey, in any case, alone or as the last part of an identifier after `_` or `-` (`api_key`, `GITHUB_TOKEN`,
+ * `client-secret`), or after a camelCase step (`apiKey`, `githubApiToken`). The value goes, the name stays. A word
+ * that only ends in one (`monkey`, `keyboard`) is left alone. Never across a line.
  */
-const ASSIGNMENT = new RegExp(String.raw`(["']?)\b([A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)|password|secret|token)\b\1([ \t]*[=:][ \t]*)` + VALUE, 'g')
+const NAMED = String.raw`(?<![A-Za-z0-9_-])(["']?)((?:[A-Za-z0-9]+[_-])*(?:key|token|secret|password|passwd|apikey))\1([ \t]*[=:][ \t]*)`
+const ASSIGNMENT = new RegExp(NAMED + VALUE, 'gi')
+const CAMEL = new RegExp(String.raw`(?<![A-Za-z0-9_-])(["']?)([a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)*(?:Key|Token|Secret|Password))\1([ \t]*[=:][ \t]*)` + VALUE, 'g')
 
 /** A header's credentials: `Authorization: Bearer <value>` keeps the scheme. */
 const AUTHORIZATION = /\b(Authorization:[ \t]*(?:Bearer|Basic|Token)[ \t]+)[^\s"']+/gi
@@ -40,5 +43,6 @@ export function redact(text: string): string {
   out = out.replace(AUTHORIZATION, (whole, head: string) => (whole.slice(head.length) === R ? whole : `${head}${R}`))
   out = out.replace(USERINFO, `$1${R}@`)
   // A value already redacted stays as it is, so redact() of its own output changes nothing.
-  return out.replace(ASSIGNMENT, (whole, quote: string, name: string, equals: string, value: string) => (value === R ? whole : `${quote}${name}${quote}${equals}${R}`))
+  const hide = (whole: string, quote: string, name: string, equals: string, value: string) => (value === R ? whole : `${quote}${name}${quote}${equals}${R}`)
+  return out.replace(ASSIGNMENT, hide).replace(CAMEL, hide)
 }

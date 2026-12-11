@@ -60,16 +60,23 @@ describe('redact', () => {
 describe('redact, fix round 1', () => {
   it.each([
     ['monkey=banana'],
-    ['pnpm ls --sort-key=name'],
     ['KEY=\nnext line stays'],
-    ['the key: a word, and a token of thanks'],
+    ['a key point, and a token of thanks'],
+    ['keyboard=us and turkey=roast'],
     ['a secret recipe and the password field'],
   ])('leaves %j as it is', (text) => {
     expect(redact(text)).toBe(text)
   })
 
   it.each([
-    ['MONKEY=banana', `MONKEY=${R}`],
+    ['api_key=abc123', `api_key=${R}`],
+    ['github_token=ghx1y2z3', `github_token=${R}`],
+    ['db_password=hunter2', `db_password=${R}`],
+    ['client_secret: s3cr3t', `client_secret: ${R}`],
+    ['apiKey=abc123', `apiKey=${R}`],
+    ['githubApiToken: abc', `githubApiToken: ${R}`],
+    ['MY_API_KEY=abc', `MY_API_KEY=${R}`],
+    ['apikey=abc passwd=xyz', `apikey=${R} passwd=${R}`],
     ['password=hunter2', `password=${R}`],
     ['DB_PASSWORD: hunter2', `DB_PASSWORD: ${R}`],
     ['token: abc123def', `token: ${R}`],
