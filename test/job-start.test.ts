@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hostRecord } from '../lib/engine.ts'
 import { boardOf } from '../lib/jobs.ts'
 import { startServe, type Served } from '../lib/serve.ts'
+import { GUARDED } from '../lib/run-args.ts'
 import { issueNonce, NONCE_MS, NONCES_MAX, readCardValue, sheetHash, sheetLines, takeNonce, type Card } from '../lib/job-start.ts'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -131,6 +132,7 @@ describe('a Plan on a card', () => {
       '  Questions: lead first, then you · Budget $2 · Stops after 10m',
       "  The check runs your repo's code, as the agent changed it, on this Mac outside the sandbox.",
       '  Stages run in turn: once a stage is done, its branches are merged into parade/<work>/stage-<n>, and the next starts from that. A conflict stops the work and asks you.',
+      `  A stage before the last can't change guarded files (${GUARDED.join(', ')}): put such changes in the last stage.`,
       '',
       `  Repo: ${repo}`,
       '  Stage 1 · 1 task, from main',
@@ -177,6 +179,13 @@ describe('sheetLines against the CLI', () => {
 
   it.each([
     ['the one-task card', (value: Record<string, unknown>) => value],
+    ['a Plan in stages', (value: Record<string, unknown>) => {
+      value.tasks = [
+        { text: 'Read the keys', worker: 'worker', check: null },
+        { text: 'Show the marks\n\nOn each row.', worker: 'worker', check: 'true', waitsOn: [0] },
+      ]
+      return value
+    }],
     ['a goal with a multi-line task and full access', (value: Record<string, unknown>) => {
       value.access = 'full'
       value.hosts = ['example.com']

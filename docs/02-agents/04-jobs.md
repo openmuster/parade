@@ -190,6 +190,7 @@ shows the stages as they will run:
 Start "Show who signed" · Plan · 4 tasks in 3 stages
   …
   Stages run in turn: once a stage is done, its branches are merged into parade/<work>/stage-<n>, and the next starts from that. A conflict stops the work and asks you.
+  A stage before the last can't change guarded files (CLAUDE.md, AGENTS.md, .claude/, …): put such changes in the last stage.
 
   Repo: /src/app
   Stage 1 · 1 task, from main
@@ -198,8 +199,8 @@ Start "Show who signed" · Plan · 4 tasks in 3 stages
   …
 ```
 
-Start makes the tasks in one write with muster's `taskPlanStages`: each task of a stage needs every task of the
-stage before. The job records each task's `stage`. In a Plan a task's first line becomes its title on the board, so
+Start makes the tasks in one write with muster's `taskPlanStages`, each for its worker: each task of a stage needs
+every task of the stage before. The job records each task's `stage`. In a Plan a task's first line becomes its title on the board, so
 its text is one line, or that line, a blank line and the rest; anything else is refused, as the board would store
 other text than the sheet showed. A stage that another follows holds at most 20 tasks, as muster's does.
 
@@ -208,8 +209,10 @@ n's branches (`muster/<board>/<task>`, as completing each task brought it in) in
 
 - The merge runs in a scratch clone under `PARADE_WORKTREES` that borrows your repository's objects, never in your
   working tree, with git as the guard runs it: none of your global or system config, no hooks, no signing.
-- The only change to your repository is the one new branch `parade/<job>/stage-<n>`, fetched in from the clone with
-  hooks off and never forced. No branch of yours is merged into or moved.
+- The only change to your repository is the one new branch `parade/<job>/stage-<n>`: the merge is fetched in from
+  the clone to a ref of parade's own (`refs/parade/merging/…`, removed after), with hooks off and no transport but a
+  local folder, and the branch is made from it only if no branch of that name exists. No branch of yours is merged
+  into or moved.
 - The job records the branch and its commit (`stages`), and stage n+1's tasks run with `--base` at that
   commit, never the branch by name. Before each launch the host checks the branch is still at it; a branch
   moved or deleted since holds the task for you, as below.
@@ -218,14 +221,20 @@ The merge stops, and every ready task of stage n+1 is held for you as `needs_inp
 
 - stage n's branches conflict: the reason lists the files;
 - the merged branch changes guarded files (the list in [the check, and its guard](#the-check-and-its-guard)),
-  which would otherwise reach the next stage's workers: the reason lists them;
+  which would otherwise reach the next stage's workers. A stage before the last can't change them: put such changes
+  in the last stage. The reason lists the files and the tasks whose branches change them: cancel the work, or take
+  those changes out of those tasks' branches and answer;
 - a task's branch isn't in your repository, or a task of stage n isn't completed;
 - `parade/<job>/stage-<n>` is already in your repository and doesn't hold every branch of the stage.
 
 The held tasks are escalated first, so lead never takes the question, whatever the card's `questions`. No agent
 resolves a conflict. To go on, merge the stage's branches into `parade/<job>/stage-<n>` yourself (or fix the task's
 branch), then answer one of the held tasks: the host merges again, takes a stage branch that holds every branch of
-the stage as it is, and lets the rest of the stage go. Or cancel the rest of the work. The last stage is not merged:
+the stage as it is, and lets the rest of the stage go. Or cancel the rest of the work.
+
+When a task of a stage fails or is canceled, the later stages would wait on it for ever: the host cancels every task
+of the later stages and says so once in the work thread ("Stages 2–3 won't run: #12 failed. Its later tasks were
+canceled."). The job then closes when the rest settles. The last stage is not merged:
 its branches are yours to review and merge, as a Task's are.
 
 ## What runs

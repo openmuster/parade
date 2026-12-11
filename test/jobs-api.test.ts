@@ -199,9 +199,9 @@ describe('a Plan', () => {
     const { id: _id, ref: _ref, card: hash, approvedAt: _at, answers: _a, runs: _r, escalated: _e, closed: _c, ...approved } = saved
     expect(hash).toBe(cardHash(approved))
     // The first stage is let go; the second waits on all of it.
-    expect((await team.task(tasks[0]!))?.state).toBe('ready')
+    expect(await team.task(tasks[0]!)).toMatchObject({ state: 'ready', for: 'worker' })
     for (const later of [tasks[1]!, tasks[2]!]) {
-      expect(await team.task(later)).toMatchObject({ state: 'waiting', needs: [tasks[0]] })
+      expect(await team.task(later)).toMatchObject({ state: 'waiting', needs: [tasks[0]], for: 'worker' })
     }
     // Each task's text as the sheet showed it, labelled with the job.
     const texts = await Promise.all(tasks.map(async (task) => (await team.readThread({ id: task })).message))

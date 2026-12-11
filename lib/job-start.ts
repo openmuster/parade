@@ -13,7 +13,7 @@ import { stateDir } from './activity.ts'
 import { GIT, GIT_ENV } from './guard-match.ts'
 import { boardOf, canonical, cardHash, hostRecord, JOB_LABEL, newJobId, saveJob, worktreeRootOf, type Job } from './jobs.ts'
 import { CONTROL, CONTROL_BUT_NEWLINE, DURATION, HOST } from './card-rules.ts'
-import { allowedHosts, verifyCommand } from './run-args.ts'
+import { allowedHosts, GUARDED, verifyCommand } from './run-args.ts'
 import { updateJob } from './job-write.ts'
 import { channelRefusal, muRefusal, secretsAtBase } from './start-refusals.ts'
 import { LEAD, validWorker } from './trust.ts'
@@ -240,6 +240,7 @@ export function sheetLines(card: Card, sha: string): string[] {
     `  Questions: ${card.questions === 'lead' ? 'lead first, then you' : 'you'} · Budget $${card.budget} · Stops after ${card.timeout}`,
     ...(card.tasks.some((task) => task.check) ? ["  The check runs your repo's code, as the agent changed it, on this Mac outside the sandbox."] : []),
     ...(stages ? ['  Stages run in turn: once a stage is done, its branches are merged into parade/<work>/stage-<n>, and the next starts from that. A conflict stops the work and asks you.'] : []),
+    ...(stages && stages.length > 1 ? [`  A stage before the last can't change guarded files (${GUARDED.join(', ')}): put such changes in the last stage.`] : []),
     '',
     `  Repo: ${card.repo}`,
     ...(stages
@@ -282,7 +283,7 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
         stages: stages.map((stage) => stage.map((at) => {
           const task = card.tasks[at]!
           const verify = verifyOf(task)
-          return { ...titled(task.text)!, labels: { [JOB_LABEL]: id }, ...(verify ? { check: { command: verify, attempts: ATTEMPTS } } : {}) }
+          return { ...titled(task.text)!, assignee: task.worker, labels: { [JOB_LABEL]: id }, ...(verify ? { check: { command: verify, attempts: ATTEMPTS } } : {}) }
         })),
       })
       // In the card's order, each with its stage, from 1.

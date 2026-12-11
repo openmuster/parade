@@ -5,7 +5,7 @@
 // the host's part a real board, served, with the spawn of `mu run` captured: no agent runs.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -126,7 +126,8 @@ describe('mergeStage', () => {
 
     const merged = await mergeStage(owner, job([{ id: 1, stage: 1 }, { id: 2, stage: 1 }]), 1, { root: scratch, branchOf })
 
-    expect(merged).toEqual({ guarded: ['.github/workflows/ci.yml', 'CLAUDE.md'] })
+    // The names, and the task whose branch changes them.
+    expect(merged).toEqual({ guarded: ['.github/workflows/ci.yml', 'CLAUDE.md'], tasks: [2] })
     expect(snapshot()).toEqual(before)
   })
 
@@ -166,6 +167,54 @@ describe('mergeStage', () => {
     const merged = await mergeStage(owner, job([{ id: 1, stage: 1 }, { id: 2, stage: 1 }]), 1, { root: scratch, branchOf })
 
     expect(merged).toEqual({ branch: 'parade/job-t1-abcd/stage-1', tip: resolved })
+  })
+
+  it('runs nothing that the owner repo\'s config or a branch\'s content names: no hook, driver, filter, fsmonitor or rewritten transport', async () => {
+    const marks = join(root, 'marks')
+    mkdirSync(marks)
+    /** A program that leaves a mark if anything runs it. */
+    const marker = (name: string): string => {
+      const file = join(root, `${name}.sh`)
+      writeFileSync(file, `#!/bin/sh\necho ran >> '${join(marks, name)}'\ncat\n`)
+      chmodSync(file, 0o755)
+      return file
+    }
+    // A branch whose content names drivers and filters, with a link out of the tree and a submodule.
+    git(owner, 'checkout', '-q', '-b', 'muster/abcd1234/1')
+    put('.gitattributes', '* merge=evil filter=evil diff=evil\n')
+    symlinkSync('/etc/passwd', join(owner, 'link'))
+    put('src/shared.txt', 'ONE\ntwo\nthree\n')
+    git(owner, 'add', '-A')
+    git(owner, 'update-index', '--add', '--cacheinfo', `160000,${base},sub`)
+    put('.gitmodules', '[submodule "sub"]\n\tpath = sub\n\turl = /nonexistent\n')
+    git(owner, 'add', '.gitmodules')
+    git(owner, 'commit', '-q', '-m', 'one')
+    git(owner, 'checkout', '-q', 'main')
+    branch(2, { 'src/shared.txt': 'one\ntwo\nTHREE\n' })
+    // The owner repo's own config, as hostile as it can be.
+    const hooks = join(root, 'hooks')
+    mkdirSync(hooks)
+    for (const hook of ['reference-transaction', 'post-checkout', 'post-merge']) {
+      writeFileSync(join(hooks, hook), `#!/bin/sh\necho ${hook} >> '${join(marks, 'hook')}'\n`)
+      chmodSync(join(hooks, hook), 0o755)
+    }
+    const set = (key: string, value: string) => git(owner, 'config', key, value)
+    set('core.hooksPath', hooks)
+    set('core.fsmonitor', marker('fsmonitor'))
+    set('merge.evil.driver', `${marker('merge')} %O %A %B`)
+    set('filter.evil.clean', marker('clean'))
+    set('filter.evil.smudge', marker('smudge'))
+    set('diff.evil.textconv', marker('textconv'))
+    set('diff.external', marker('extdiff'))
+    put('.gitattributes-owner', '* merge=evil filter=evil diff=evil\n')
+    set('core.attributesFile', join(owner, '.gitattributes-owner'))
+    set('core.sshCommand', marker('ssh'))
+    set('protocol.ext.allow', 'always')
+    set(`url.ext::${marker('ext')} %S.insteadOf`, scratch)
+
+    await mergeStage(owner, job([{ id: 1, stage: 1 }, { id: 2, stage: 1 }]), 1, { root: scratch, branchOf }).catch(() => undefined)
+
+    expect(readdirSync(marks)).toEqual([])
   })
 
   it('runs none of the owner repo\'s hooks', async () => {
@@ -342,20 +391,28 @@ describe('the host, stage by stage', () => {
 
     const resolved = git(owner, 'rev-parse', 'refs/heads/parade/job-tstage-abcd/stage-1')
     for (const id of ids[1]!) expect(baseOf(launched(id)!)).toBe(resolved)
+    // The question is settled for the whole stage: none of it is the owner's any more.
+    expect(loadJob('job-tstage-abcd', env)?.escalated.filter((id) => ids[1]!.includes(id))).toEqual([])
   }, 60_000)
 
-  it('holds the next stage, and launches nothing, when its stage branch moved since the merge', async () => {
-    const { job, ids } = await plan(2, 1, (at) => ({ [`src/${at}.txt`]: `${at}\n` }))
+  it('holds the next stage, and launches nothing, when its stage branch moved since the merge; put back and answered, all of it goes', async () => {
+    const { job, ids } = await plan(2, 2, (at) => ({ [`src/${at}.txt`]: `${at}\n` }))
     const merged = await mergeStage(owner, job, 1, { root: scratch, branchOf: (id) => `muster/${createHash('sha256').update(served.url.replace(/\/$/, '')).digest('hex').slice(0, 8)}/${id}` }) as { branch: string; tip: string }
     saveJob({ ...job, stages: { 1: merged } }, env)
     // Something moves the branch after the merge, before stage 2 starts.
     git(owner, 'branch', '-f', merged.branch, base)
 
     await start()
-    await until('stage 2 held', async () => (await team.task(ids[1]![0]!))?.state === 'blocked')
+    await until('stage 2 held', async () => (await Promise.all(ids[1]!.map((id) => team.task(id)))).every((task) => task?.state === 'blocked'))
 
     expect((await team.task(ids[1]![0]!))?.hold).toMatchObject({ kind: 'needs_input', reason: expect.stringContaining('moved since parade merged it') })
     expect(argvs).toEqual([])
+
+    // The owner puts it back and answers one: the recorded stage holds again, and the rest of the stage is let go.
+    git(owner, 'branch', '-f', merged.branch, merged.tip)
+    await team.taskAnswer({ ids: [ids[1]![0]!], text: 'put it back' })
+    await until('both of stage 2 launched', () => ids[1]!.every((id) => launched(id) !== undefined))
+    for (const id of ids[1]!) expect(baseOf(launched(id)!)).toBe(merged.tip)
   }, 60_000)
 
   it('holds the next stage when stage 1 changes guarded files, and names them', async () => {
@@ -365,8 +422,34 @@ describe('the host, stage by stage', () => {
     await start()
     await until('stage 2 held', async () => (await team.task(ids[1]![0]!))?.state === 'blocked')
 
-    expect((await team.task(ids[1]![0]!))?.hold).toMatchObject({ kind: 'needs_input', reason: expect.stringContaining('"CLAUDE.md"') })
+    const reason = (await team.task(ids[1]![0]!))!.hold!.reason!
+    expect(reason).toContain('"CLAUDE.md"')
+    expect(reason).toContain(`cancel the work, or take those changes out of #${ids[0]![1]} and answer`)
     expect(argvs).toEqual([])
     expect(snapshot()).toEqual(before)
+  }, 60_000)
+
+  it('cancels the later stages when a task of a stage is canceled, says so in the work thread, and closes the job', async () => {
+    const root = await team.post({ channel: 'work', text: 'Show who signed' })
+    const made = await team.taskPlanStages({ channel: 'work', stages: [[{ title: 'first 1' }, { title: 'first 2' }], [{ title: 'second 1' }], [{ title: 'third 1' }]] })
+    const ids = made.stages.map((stage) => stage.map((task) => task.id))
+    const job: Job = {
+      id: 'job-tcancel-abcd', board: here, channel: 'work', thread: root.id, repo: owner, base, access: 'sandboxed', hosts: [], budget: 1, timeout: '5m', questions: 'owner',
+      tasks: ids.flatMap((stage, index) => stage.map((id) => ({ id, worker: 'worker', check: null, stage: index + 1 }))),
+      card: 'x', approvedAt: '2026-12-11T10:00:00.000Z', answers: {}, runs: {}, escalated: [], closed: false,
+    }
+    saveJob(job, env)
+    imported(ids[0]![0]!, { 'src/0.txt': '0\n' })
+    const { token } = await team.taskClaim({ id: ids[0]![0]! })
+    await team.taskComplete({ id: ids[0]![0]!, token, result: 'done' })
+    await team.taskCancel({ id: ids[0]![1]! })
+
+    await start()
+    await until('the job closed', () => loadJob(job.id, env)?.closed === true)
+
+    for (const id of [...ids[1]!, ...ids[2]!]) expect((await team.task(id))?.state).toBe('canceled')
+    const said = (await team.readThread({ id: root.id })).replies.map((reply) => reply.text)
+    expect(said).toEqual([`Stages 2–3 won't run: #${ids[0]![1]} was canceled. Its later tasks were canceled.`])
+    expect(argvs).toEqual([])
   }, 60_000)
 })

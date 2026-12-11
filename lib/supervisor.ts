@@ -542,7 +542,11 @@ export function supervisor(opts: {
     if (recorded) {
       // The next stage starts from the branch by name: it must still be the commit that was merged and looked at.
       const at = await ownerGit(job.repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', `refs/heads/${recorded.branch}^{commit}`])
-      if (at.code === 0 && at.out.trim() === recorded.tip) return true
+      if (at.code === 0 && at.out.trim() === recorded.tip) {
+        // A stage held since (its branch moved, then put back) is let go with the task the owner answered.
+        await letGo(job, stage)
+        return true
+      }
       log(`${job.id}: ${recorded.branch} is ${at.code === 0 ? `at ${at.out.trim()}` : 'gone'}, not at ${recorded.tip} as merged`)
       await holdStage(job, stage, stageReason(stage, () => `${recorded.branch} ${at.code === 0 ? 'moved' : 'is gone'} since parade merged it at ${recorded.tip}, so stage ${stage + 1} doesn't start from it. Put it back at that commit, then answer, or cancel the rest of the work.`))
       return false
@@ -576,7 +580,8 @@ export function supervisor(opts: {
       await holdStage(job, stage, stageReason(stage, (names) => `its branches conflict in ${names}, so stage ${stage + 1} doesn't start. Merge them into ${branch} yourself, then answer to start stage ${stage + 1}.`, merged.conflict))
     } else if ('guarded' in merged) {
       log(`${job.id}: stage ${stage} changes guarded files: ${merged.guarded.map((name) => JSON.stringify(name)).join(', ')}`)
-      await holdStage(job, stage, stageReason(stage, (names) => `its branches change guarded files: ${names}, so stage ${stage + 1} doesn't start from them. Take those changes out of the stage's branches and answer, or cancel the rest of the work.`, merged.guarded))
+      const from = merged.tasks.length > 0 ? merged.tasks.map((task) => `#${task}`).join(', ') : branch
+      await holdStage(job, stage, stageReason(stage, (names) => `its branches change guarded files: ${names}, so stage ${stage + 1} doesn't start from them. A stage before the last can't change guarded files: cancel the work, or take those changes out of ${from} and answer.`, merged.guarded))
     } else {
       log(`${job.id}: stage ${stage} isn't merged: ${merged.held}`)
       const { held } = merged
@@ -610,6 +615,13 @@ export function supervisor(opts: {
 
   /** The tasks of the stage after `stage` that the host held for it, let go now that it merged. */
   async function letGo(job: Job, stage: number): Promise<void> {
+    const next = job.tasks.filter((t) => (t.stage ?? 1) === stage + 1).map((t) => t.id)
+    // The stage's question is settled for all of it: none of it is the owner's to answer any more.
+    if (loadJob(job.id, env)?.escalated.some((id) => next.includes(id))) {
+      await updateJob(job.id, (fresh) => {
+        fresh.escalated = fresh.escalated.filter((id) => !next.includes(id))
+      }, env)
+    }
     for (const task of job.tasks.filter((t) => (t.stage ?? 1) === stage + 1)) {
       const now = await team.task(task.id)
       if (now?.state !== 'blocked' || now.hold?.kind !== 'needs_input' || !now.hold.reason?.startsWith(stageHeld(stage))) continue
@@ -795,10 +807,42 @@ export function supervisor(opts: {
     await closeIfDone(job)
   }
 
+  /**
+   * A Plan's task that failed or was canceled: the later stages wait on it for ever, so they are canceled, and the work
+   * thread (the task's own, for a job with none) says so once. Their states, as they are after. Only what isn't settled
+   * yet is canceled, so a second look cancels and says nothing.
+   */
+  async function cancelLater(job: Job, states: (string | undefined)[]): Promise<(string | undefined)[]> {
+    const stageOf = (at: number): number => job.tasks[at]!.stage ?? 1
+    const ended = job.tasks.findIndex((_, at) => (states[at] === 'failed' || states[at] === 'canceled') && job.tasks.some((_, later) => stageOf(later) > stageOf(at)))
+    if (ended < 0) return states
+    const stage = stageOf(ended)
+    const after = [...states]
+    let canceled = 0
+    for (const [at, task] of job.tasks.entries()) {
+      if (stageOf(at) <= stage || (after[at] !== undefined && SETTLED.has(after[at]!))) continue
+      try {
+        await team.taskCancel({ id: task.id })
+        after[at] = 'canceled'
+        canceled++
+      } catch (error) {
+        log(`#${task.id}: couldn't be canceled after #${job.tasks[ended]!.id} of stage ${stage} ended: ${message(error)}`)
+      }
+    }
+    if (canceled === 0) return after
+    const last = Math.max(...job.tasks.map((_, at) => stageOf(at)))
+    const which = last === stage + 1 ? `Stage ${stage + 1}` : `Stages ${stage + 1}–${last}`
+    const line = `${which} won't run: #${job.tasks[ended]!.id} ${states[ended] === 'failed' ? 'failed' : 'was canceled'}. Its later tasks were canceled.`
+    log(`${job.id}: ${line}`)
+    await team.reply({ to: job.thread ?? job.tasks[ended]!.id, text: line }).catch((error: unknown) => log(`${job.id}: couldn't say so in its thread: ${message(error)}`))
+    return after
+  }
+
   async function closeIfDone(id: string): Promise<void> {
     const job = loadJob(id, env)
     if (!job || job.closed) return
-    const states = await Promise.all(job.tasks.map((t) => team.task(t.id).then((task) => task?.state)))
+    const states = stopped ? [] : await cancelLater(job, await Promise.all(job.tasks.map((t) => team.task(t.id).then((task) => task?.state))))
+    if (stopped) return
     // Before the job can close: a completed task's branch is looked at however its end was seen, by event or by its
     // run, and a look that didn't settle keeps the job open for the sweep to look again.
     let unsettled = false
