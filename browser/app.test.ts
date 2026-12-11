@@ -2347,9 +2347,11 @@ describe('type, surfaces and edges', () => {
     // The italic face is there to be had, and nothing is faked when a face is missing.
     const faces = await page.evaluate(async () => {
       const family = getComputedStyle(document.body).fontFamily
-      return { synthesis: getComputedStyle(document.body).fontSynthesis, styles: (await document.fonts.load(`italic 400 14px ${family}`)).map((face) => face.style) }
+      return { synthesis: getComputedStyle(document.body).fontSynthesisStyle, weight: getComputedStyle(document.body).fontSynthesisWeight, styles: (await document.fonts.load(`italic 400 14px ${family}`)).map((face) => face.style) }
     })
     expect(faces.synthesis).toBe('none')
+    // Bold is still synthesised, for fallback faces (emoji, CJK) that ship none.
+    expect(faces.weight).toBe('auto')
     expect(faces.styles).toContain('italic')
     // On a wide screen a message's lines stop at about 75 letters (38em of Geist), short of the column.
     const body = page.locator('.prose-message', { hasText: 'a line that goes on' }).first()
