@@ -15,7 +15,8 @@
 // saying where the task's clone is. muster posts it as the worker with the owner's serve token, so it carries no run
 // stamp. It is skipped only when it is under the owner's principal and the task's own worker profile, unstamped, never
 // edited by anyone, and in the shape of that note for this task's branch. The check's report, which `mu run` posts the
-// same way, is skipped on the same terms; a judge's report never is.
+// same way, is skipped on the same terms, as are its refusal note and its note that a run moved refs (ref names only);
+// a judge's report never is.
 //
 // What guards this is who can write such a post, not its words. An unstamped post under the owner's principal and a
 // worker profile comes from the host-started `mu run` (the agent under it holds only a run token, whose writes are
@@ -123,11 +124,21 @@ const refusalText = new Set(Object.entries(REFUSAL_NOTES).map(([reason, note]) =
 export const isRefusalNotice = (text: string): boolean => refusalText.has(text)
 
 /**
+ * muster's note that a run moved refs in the owner's repository, as movedReason() in node_modules/@openmuster/muster/
+ * dist/steps-B7D_A5LK.js (0.3.1-alpha.20) writes it, lines 1975-1978, for the thread: up to 10 ref names, then
+ * ", and <n> more". Only ref-shaped names, so no prose fits in it. (Another worktree of the same repository moving a
+ * branch while a run goes is enough to post it.)
+ */
+const REF = 'refs/[A-Za-z0-9._/-]+'
+export const movedNotice = new RegExp(`^This task's run changed refs in the repository: ${REF}(?:, ${REF}){0,9}(?:, and \\d+ more)?\\. muster changed nothing back: look at them\\.$`)
+
+/**
  * Whether a post is taken as muster's own, for the task's run: by the owner's principal (muster writes with the owner's
- * serve token), under the task's own worker profile, unstamped, in the shape of its runner notice or its check's report.
+ * serve token), under the task's own worker profile, unstamped, in the shape of its runner notice, its check's report,
+ * its refusal note or its moved-refs note.
  */
 const isNotice = (by: By, owner: string, data: Record<string, unknown> | undefined, text: unknown, taskId: number, worker: string | undefined): boolean =>
-  worker !== undefined && validWorker(worker) && by.principal === owner && by.profile === worker && data?.run === undefined && typeof text === 'string' && (runnerNotice(taskId).test(text) || checkReport.test(text) || isRefusalNotice(text))
+  worker !== undefined && validWorker(worker) && by.principal === owner && by.profile === worker && data?.run === undefined && typeof text === 'string' && (runnerNotice(taskId).test(text) || checkReport.test(text) || isRefusalNotice(text) || movedNotice.test(text))
 
 /**
  * Whether one message in task `taskId`'s thread is from outside. `ownRun`: what `ownRunMessages` read, so a message
