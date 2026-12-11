@@ -52,11 +52,12 @@ const quote = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
  * What the host runs in the task's clone: the guard first, so a worker that edited the files it protects fails
  * before anything installs. The guard reads the base from the owner's repository, so it is given that path and
  * the base as a full commit SHA (the host resolves the ref when the job starts). Node and pnpm are absolute
- * paths so a `PATH` or a shim in the clone cannot pick the program. Every interpolated value is quoted; the
- * check is the card's own command text and is left as written. The guard does not stop the check itself from
- * running code the agent wrote, which spec section 12.2 accepts.
+ * paths so a `PATH` or a shim in the clone cannot pick the program. Every interpolated value is quoted, the
+ * check too: it is the card's own command text, run whole by `/bin/sh -c` as one word, so a `;`, `||`, `&` or
+ * newline in it can never run anything after a guard or an install that failed. The guard does not stop the check
+ * itself from running code the agent wrote, which spec section 12.2 accepts.
  */
 export function verifyCommand(check: string, guard: string, repo: string, base: string, bins: { node?: string; pnpm?: string } = {}): string {
   const node = bins.node ?? process.execPath
-  return `${quote(node)} ${quote(guard)} ${quote(repo)} ${quote(base)} && ${quote(bins.pnpm ?? 'pnpm')} install --frozen-lockfile && ${check}`
+  return `${quote(node)} ${quote(guard)} ${quote(repo)} ${quote(base)} && ${quote(bins.pnpm ?? 'pnpm')} install --frozen-lockfile && ${quote('/bin/sh')} -c ${quote(check)}`
 }

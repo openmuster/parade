@@ -191,11 +191,13 @@ const request = (headers: Record<string, string>, method = 'GET') => new Request
 
 describe('who a request is taken from', () => {
   it('this machine reads without a key, and writes only from its own page', () => {
-    expect(refused(request({ host: '127.0.0.1:4310' }), {}, {})).toBeNull()
-    expect(refused(request({ host: '127.0.0.1:4310', origin: 'http://127.0.0.1:4310' }, 'POST'), { write: true }, {})).toBeNull()
-    expect(refused(request({ host: '127.0.0.1:4310', origin: 'http://evil.test' }, 'POST'), { write: true }, {})?.status).toBe(403)
-    expect(refused(request({ host: '127.0.0.1:4310', origin: 'http://127.0.0.1:4311' }, 'POST'), { write: true }, {})?.status).toBe(403)
-    expect(refused(request({ host: '127.0.0.1:4310' }, 'POST'), { write: true }, {})?.status).toBe(403)
+    // This test's own state folder (test/setup.ts), with no host running work in it.
+    const local = { PARADE_STATE: process.env.PARADE_STATE }
+    expect(refused(request({ host: '127.0.0.1:4310' }), {}, local)).toBeNull()
+    expect(refused(request({ host: '127.0.0.1:4310', origin: 'http://127.0.0.1:4310' }, 'POST'), { write: true }, local)).toBeNull()
+    expect(refused(request({ host: '127.0.0.1:4310', origin: 'http://evil.test' }, 'POST'), { write: true }, local)?.status).toBe(403)
+    expect(refused(request({ host: '127.0.0.1:4310', origin: 'http://127.0.0.1:4311' }, 'POST'), { write: true }, local)?.status).toBe(403)
+    expect(refused(request({ host: '127.0.0.1:4310' }, 'POST'), { write: true }, local)?.status).toBe(403)
   })
   it('refuses a name it was not told to answer for', () => {
     expect(refused(request({ host: 'evil.test' }), {}, {})?.status).toBe(403)

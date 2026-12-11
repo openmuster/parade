@@ -1,7 +1,7 @@
 // Lead, the coordinator of approved work. Inside a job whose card says "questions: lead first", a worker's question
 // or approval hold wakes lead (the one wake not started by the owner: docs/02-agents/01-how-an-agent-is-woken.md).
 // Lead can't write to the owner's tasks (muster answers `task_not_owned`), so it only decides, in a fenced
-// `parade-lead` block in its reply, and the host applies that decision as the owner, under caps kept in the job
+// `parade-lead` block that names the task (lib/lead-block.ts), and the host applies that decision as the owner, under caps kept in the job
 // file. Lead read a worker's words to decide, so its reply is steerable: the host acts on it only in the thread of
 // a task that is waiting on lead right now, once per block, and sends anything touchy to the owner instead.
 import { actorKind, command, type Board, type Duration, type Message, type Watch, type WatchContext } from '@openmuster/muster'
@@ -11,6 +11,7 @@ import { boardOf, jobOfTask, type Job } from './jobs.ts'
 import { askIndex, ASKED, type Ask } from './questions.ts'
 import { stateDir } from './activity.ts'
 import { APPROVAL, ESCALATE_AFTER, routeOf } from './routing.ts'
+import { parseLeadReply, type LeadReply } from './lead-block.ts'
 import { LEAD, outsideInTask, ownRunMessages, validWorker } from './trust.ts'
 import type { Decision } from './wake.ts'
 
@@ -21,49 +22,10 @@ export { LEAD }
 export const TASK_CAP = 3
 export const JOB_CAP = 20
 
-export type LeadReply =
-  | { do: 'answer'; text: string }
-  | { do: 'approve'; text: string }
-  | { do: 'escalate'; question: string; options: { label: string; leadsTo: string }[]; pick: number | null; blocks: number[] }
+export { parseLeadReply, type LeadReply }
 
 /** A question about any of these is the owner's to answer, whatever lead says. */
 export const SENSITIVE = /\b(scope|dependenc|repo|network|secret|credential|token|permission|budget|access)\w*/i
-
-const FENCE = /^```parade-lead[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/gm
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const words = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
-
-/**
- * Lead's decision, from the one `parade-lead` block in its reply. Null when there is none, more than one (lead may
- * be quoting a worker's), or it isn't exactly one of the three shapes: an escalation has 2 to 4 options and a pick,
- * counted from 0, that is one of them or null.
- */
-export function parseLeadReply(text: string): LeadReply | null {
-  const blocks = [...text.matchAll(FENCE)]
-  if (blocks.length !== 1) return null
-  let value: unknown
-  try {
-    value = JSON.parse(blocks[0]![1]!)
-  } catch {
-    return null
-  }
-  if (!isObject(value)) return null
-  if (value.do === 'answer' || value.do === 'approve') return words(value.text) ? { do: value.do, text: value.text.trim() } : null
-  if (value.do !== 'escalate') return null
-  const { question, options, pick, blocks: held } = value
-  if (!words(question) || !Array.isArray(options) || options.length < 2 || options.length > 4) return null
-  if (!options.every((option) => isObject(option) && words(option.label) && words(option.leadsTo))) return null
-  if (pick !== null && !(typeof pick === 'number' && Number.isInteger(pick) && pick >= 0 && pick < options.length)) return null
-  if (!Array.isArray(held) || !held.every((id) => typeof id === 'number' && Number.isInteger(id) && id > 0)) return null
-  return {
-    do: 'escalate',
-    question: question.trim(),
-    options: (options as { label: string; leadsTo: string }[]).map((option) => ({ label: option.label.trim(), leadsTo: option.leadsTo.trim() })),
-    pick: pick as number | null,
-    blocks: held as number[],
-  }
-}
 
 /**
  * Words the host posts as the owner on lead's or a worker's behalf name nobody: a mention there would wake an agent on
@@ -89,11 +51,14 @@ function capReason(job: Job, taskId: number): string | null {
   return null
 }
 
-/** Why a question is the owner's whatever lead would say, if it is. */
-function autoReason(input: { job: Job; taskId: number; question: string; outside: boolean }): string | null {
-  if (input.outside) return 'the thread has words from outside in it'
+const OUTSIDE = 'the thread has words from outside in it'
+
+/** Why a question is the owner's whatever lead would say, if it is. `said`: lead's own answer or approval. */
+function autoReason(input: { job: Job; taskId: number; question: string; outside: boolean; said?: string }): string | null {
+  if (input.outside) return OUTSIDE
   if (input.question.trim() === '') return "the worker didn't say what it asks"
-  const named = input.question.match(SENSITIVE)
+  // Lead's own words too: what it read can steer it into an answer about any of these.
+  const named = input.question.match(SENSITIVE) ?? input.said?.match(SENSITIVE)
   if (named) return `it is about scope, access, secrets or money ("${named[0]}")`
   return capReason(input.job, input.taskId)
 }
@@ -105,8 +70,10 @@ function autoReason(input: { job: Job; taskId: number; question: string; outside
 export function decideLead(input: { reply: LeadReply | null; job: Job; taskId: number; question: string; outside: boolean; kind?: string }): { apply: 'answer' | 'approve'; text: string } | { escalate: string } {
   const { reply, taskId } = input
   if (reply === null) return { escalate: escalation(taskId, "lead couldn't phrase this") }
+  // Lead read words from outside: its question and options may be theirs, so the owner gets the fixed text only.
+  if (input.outside) return { escalate: escalation(taskId, OUTSIDE) }
   if (reply.do === 'escalate') return { escalate: formatted(reply, taskId) }
-  const reason = autoReason(input)
+  const reason = autoReason({ ...input, said: reply.text })
   if (reason) return { escalate: escalation(taskId, reason) }
   if (input.kind !== undefined) {
     if (reply.do === 'approve' && input.kind !== APPROVAL) return { escalate: escalation(taskId, `lead tried to approve it, but #${taskId} asks a question`) }
@@ -178,7 +145,7 @@ async function factsOf(team: Board, job: Job, id: number, block: NonNullable<Awa
   const messages: Message[] = [block.read.message, ...block.read.replies].filter((message) => !message.deleted)
   const reason = block.read.task?.hold?.reason?.trim() ?? ''
   const question = reason || (messages.filter((message) => ownRun.has(message.id)).at(-1)?.text ?? '')
-  const outside = (job.outside ?? []).includes(id) || worker === undefined || !validWorker(worker) || messages.some((message) => outsideInTask(message, owner, ownRun))
+  const outside = (job.outside ?? []).includes(id) || worker === undefined || !validWorker(worker) || messages.some((message) => outsideInTask(message, owner, ownRun, id))
   return { question, outside }
 }
 
@@ -274,7 +241,7 @@ export function leadWatchers(opts: LeadOptions & { wake: { script: () => string;
     // Too late: the owner is shown the question once lead's time is up, whether or not the timer said so.
     if (routeOf({ kind: block.ask.kind, job, taskId: id, askedAt: block.ask.at, now: now() }) !== 'lead') return ignore('lead\'s time is up: the question is the owner\'s')
     const facts = await factsOf(team, job, id, block)
-    const decision = decideLead({ reply: parseLeadReply(event.message.text), job, taskId: id, ...facts, kind: block.ask.kind })
+    const decision = decideLead({ reply: parseLeadReply(event.message.text, id), job, taskId: id, ...facts, kind: block.ask.kind })
     await applyLead(context.board, job, id, decision, { env, log, kind: block.ask.kind, block: { read: team, seq: block.ask.seq } })
   }
 

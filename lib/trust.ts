@@ -2,9 +2,11 @@
 // writes under the same profile, `worker`, so the profile says nothing about which task a run is for: one run's words
 // in another task's thread are a stranger's there. The board stamps what a run's token writes with the task it was
 // made for (`data.run.task` on `message.posted` and `message.edited`), from its own record of the token, and that is
-// what this reads. In a task's thread, words are ours only when they are the board's, the owner's own, lead's, or
-// that task's own run's. Everything else is outside: synced text, a connected agent, another principal, another
-// task's run, and a roster agent that isn't lead (`parade-lead`; a profile named plain `lead` is no one of parade's). A message is ours only if its post and every edit to it were: muster
+// what this reads. In a task's thread, words are ours only when they are the board's, the owner's own, that task's own
+// run's, or lead's (`parade-lead`) when the message is exactly one well-formed decision block for that task
+// (lib/lead-block.ts). Everything else is outside: synced text, a connected agent, another principal, another task's
+// run, lead's other words, and a roster agent that isn't lead (a profile named plain `lead` is no one of parade's).
+// A message is ours only if its post and every edit to it were: muster
 // lets a profile edit any message of that profile (so one run edits another's) and lets others edit a task's first
 // message (holding the task `edited`), so who posted it says nothing of what it says now. lib/lead.ts and
 // lib/supervisor.ts both ask this, and nothing else.
@@ -13,7 +15,8 @@
 // saying where the task's clone is. muster posts it as the worker with the owner's serve token, so it carries no run
 // stamp. It is skipped only when it is under the owner's principal and the task's own worker profile, unstamped, never
 // edited by anyone, and in the shape of that note for this task's branch. The check's report, which `mu run` posts the
-// same way, is skipped on the same terms; a judge's report never is.
+// same way, is skipped on the same terms, as are its refusal note and its note that a run moved refs (ref names only);
+// a judge's report never is.
 //
 // What guards this is who can write such a post, not its words. An unstamped post under the owner's principal and a
 // worker profile comes from the host-started `mu run` (the agent under it holds only a run token, whose writes are
@@ -25,6 +28,7 @@
 // questions go to the owner, which shows.
 import { untrustedOf, type Board, type BoardEvent } from '@openmuster/muster'
 import { config } from '../parade.config.ts'
+import { parseLeadReply } from './lead-block.ts'
 
 /** parade's coordinator's profile: its own, so a session the owner runs by hand as `lead` is not taken for it (R27). */
 export const LEAD = 'parade-lead'
@@ -37,9 +41,14 @@ export const runTaskOf = (data: Record<string, unknown> | undefined): number | n
   return typeof run?.task === 'number' ? run.task : null
 }
 
-/** Whether a writer is ours in a task's thread, given whether the write was that task's own run's. */
-const ours = (by: By, owner: string, ownRun: boolean): boolean =>
-  by.principal === 'board' || (by.principal === owner && (by.profile === null || by.profile === LEAD || ownRun))
+/**
+ * Whether a write is ours in task `taskId`'s thread, given whether it was that task's own run's. Lead's is ours only
+ * when its text is one well-formed decision block for this task, and nothing else: lead reads workers' words, so
+ * anything else it writes (prose, a block for another task, one quoted from a worker) may be theirs.
+ */
+const ours = (by: By, owner: string, ownRun: boolean, text: unknown, taskId: number): boolean =>
+  by.principal === 'board' ||
+  (by.principal === owner && (by.profile === null || ownRun || (by.profile === LEAD && typeof text === 'string' && parseLeadReply(text, taskId) !== null)))
 
 /**
  * What the log says of a task's thread: the messages the task's own run posted and nobody but ours edited (the set),
@@ -115,18 +124,28 @@ const refusalText = new Set(Object.entries(REFUSAL_NOTES).map(([reason, note]) =
 export const isRefusalNotice = (text: string): boolean => refusalText.has(text)
 
 /**
+ * muster's note that a run moved refs in the owner's repository, as movedReason() in node_modules/@openmuster/muster/
+ * dist/steps-B7D_A5LK.js (0.3.1-alpha.20) writes it, lines 1975-1978, for the thread: up to 10 ref names, then
+ * ", and <n> more". Only ref-shaped names, so no prose fits in it. (Another worktree of the same repository moving a
+ * branch while a run goes is enough to post it.)
+ */
+const REF = 'refs/[A-Za-z0-9._/-]+'
+export const movedNotice = new RegExp(`^This task's run changed refs in the repository: ${REF}(?:, ${REF}){0,9}(?:, and \\d+ more)?\\. muster changed nothing back: look at them\\.$`)
+
+/**
  * Whether a post is taken as muster's own, for the task's run: by the owner's principal (muster writes with the owner's
- * serve token), under the task's own worker profile, unstamped, in the shape of its runner notice or its check's report.
+ * serve token), under the task's own worker profile, unstamped, in the shape of its runner notice, its check's report,
+ * its refusal note or its moved-refs note.
  */
 const isNotice = (by: By, owner: string, data: Record<string, unknown> | undefined, text: unknown, taskId: number, worker: string | undefined): boolean =>
-  worker !== undefined && validWorker(worker) && by.principal === owner && by.profile === worker && data?.run === undefined && typeof text === 'string' && (runnerNotice(taskId).test(text) || checkReport.test(text) || isRefusalNotice(text))
+  worker !== undefined && validWorker(worker) && by.principal === owner && by.profile === worker && data?.run === undefined && typeof text === 'string' && (runnerNotice(taskId).test(text) || checkReport.test(text) || isRefusalNotice(text) || movedNotice.test(text))
 
 /**
  * Whether one message in task `taskId`'s thread is from outside. `ownRun`: what `ownRunMessages` read, so a message
  * edited by a writer not ours is outside whoever posted it.
  */
-export const outsideInTask = (said: { id: number; by: By; untrusted?: unknown }, owner: string, ownRun: ReadonlySet<number> & { readonly edited?: ReadonlySet<number>; readonly notices?: ReadonlySet<number> }): boolean =>
-  (said.untrusted ?? null) !== null || (ownRun.edited?.has(said.id) ?? false) || (!(ownRun.notices?.has(said.id) ?? false) && !ours(said.by, owner, ownRun.has(said.id)))
+export const outsideInTask = (said: { id: number; by: By; text?: string; untrusted?: unknown }, owner: string, ownRun: ReadonlySet<number> & { readonly edited?: ReadonlySet<number>; readonly notices?: ReadonlySet<number> }, taskId: number): boolean =>
+  (said.untrusted ?? null) !== null || (ownRun.edited?.has(said.id) ?? false) || (!(ownRun.notices?.has(said.id) ?? false) && !ours(said.by, owner, ownRun.has(said.id), said.text, taskId))
 
 /**
  * Whether one event in task `taskId`'s thread (a message posted or edited) brought words from outside. With `worker`,
@@ -135,7 +154,7 @@ export const outsideInTask = (said: { id: number; by: By; untrusted?: unknown },
  */
 export const eventOutsideInTask = (event: Pick<BoardEvent, 'by' | 'data'> & { type?: string }, owner: string, taskId: number, worker?: string): boolean =>
   untrustedOf(event as BoardEvent) !== null ||
-  (!(event.type === 'message.posted' && isNotice(event.by, owner, event.data, event.data?.text, taskId, worker)) && !ours(event.by, owner, runTaskOf(event.data) === taskId))
+  (!(event.type === 'message.posted' && isNotice(event.by, owner, event.data, event.data?.text, taskId, worker)) && !ours(event.by, owner, runTaskOf(event.data) === taskId, event.data?.text, taskId))
 
 /** How many events one read of a thread's log takes. */
 const PAGE = 1000
@@ -174,7 +193,7 @@ export async function ownRunMessages(team: Board, taskId: number, worker?: strin
 export async function threadOutside(team: Board, taskId: number, owner: string, worker?: string): Promise<boolean> {
   try {
     const [{ message, replies }, ownRun] = await Promise.all([team.readThread({ id: taskId }), ownRunMessages(team, taskId, worker)])
-    return [message, ...replies].filter((said) => !said.deleted).some((said) => outsideInTask(said, owner, ownRun))
+    return [message, ...replies].filter((said) => !said.deleted).some((said) => outsideInTask(said, owner, ownRun, taskId))
   } catch {
     return true
   }

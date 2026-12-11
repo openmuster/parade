@@ -56,12 +56,16 @@ export const config = {
       // decides, in a `parade-lead` block (LEAD.md), and parade's host applies that as the owner, under caps. A
       // worker's words can wake it and are what it reads, so it gets as little as will do: Bash for these `mu`
       // commands only (it reads, replies and reacts; no `mu label`, nothing that writes a task), and Write, which
-      // `acceptEdits` allows in the folder it starts in and no other, for a page to show. No Read, Edit, Grep or Glob,
+      // `acceptEdits` allows in the folder it starts in and no other: its reply.md. No Read, Edit, Grep or Glob,
       // and no `mu download`, whose `--to` writes a file into any folder (a LaunchAgents plist, say). No `mu reply`
-      // either, which posts any file (`--file ~/.ssh/id_rsa`) or text the shell built: `lead-reply <thread>` posts
-      // only reply.md from lead's folder (scripts/lead-reply.ts).
+      // either, which posts any file (`--file ~/.ssh/id_rsa`), and whose text the shell could build (`"$(cat …)"`).
+      // Whether Claude Code's prefix allow rule refuses a command substitution inside an allowed command is
+      // unverified: its docs say deny and ask rules reach into one, and say nothing of allow rules. So lead holds
+      // no command that takes free text: `lead-reply <thread>` posts only reply.md from lead's folder, and only to
+      // the thread the wake was for (scripts/lead-reply.ts). Each wake starts in an empty folder of its own
+      // (lib/wake.ts), and `--setting-sources user` keeps Claude Code from reading project settings there.
       command: [
-        'claude', '--print', '--strict-mcp-config', '--disable-slash-commands',
+        'claude', '--print', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'user',
         '--tools', 'Bash,Write',
         '--permission-mode', 'acceptEdits',
         '--allowedTools', 'Bash(mu read:*)', 'Bash(lead-reply:*)', 'Bash(mu react:*)',

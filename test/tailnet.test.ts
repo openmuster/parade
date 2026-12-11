@@ -33,7 +33,7 @@ describe('a tailnet name, through a TLS passthrough', () => {
     expect(refused(request({ host: 'localhost:4310', origin: 'http://localhost:4310' }, 'POST'), { write: true }, env)?.status).toBe(401)
     expect(refused(request({ host: '127.0.0.1:4310', cookie: 'parade_key=sesame' }), {}, env)).toBeNull()
     // With no other name, this machine is still answered without one.
-    expect(refused(request({ host: '127.0.0.1:4310' }), {}, { ALLOW_HOSTS: ' , ' })).toBeNull()
+    expect(refused(request({ host: '127.0.0.1:4310' }), {}, { ALLOW_HOSTS: ' , ', PARADE_STATE: process.env.PARADE_STATE })).toBeNull()
   })
 })
 

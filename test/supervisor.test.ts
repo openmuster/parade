@@ -791,6 +791,30 @@ describe('supervisor', () => {
     await s.start()
     expect(logs.some((line) => line.includes('job-bad-zzzz.json'))).toBe(true)
   })
+  it('escalation belongs to one question: once the owner answers, the next question on the task is lead\'s again', async () => {
+    const id = await task('ask twice')
+    const j = job([id], { questions: 'lead' })
+    const s = (sup = supervisor({ team, served, spawn: capture([]), env, worktreeRoot, guard: GUARD, log: (line) => logs.push(line) }))
+    follow(s)
+    await s.start()
+    const ask = async (reason: string) => {
+      const claim = await team.as('worker').taskClaim({ id })
+      await team.as('worker').taskBlock({ id, token: claim.token, kind: 'needs_input', reason })
+    }
+    // Question 1 goes to the owner.
+    await ask('Weekly or monthly?')
+    await applyLead(team, loadJob(j.id, env)!, id, { escalate: 'Needs your answer.' }, { env })
+    expect(loadJob(j.id, env)!.escalated).toEqual([id])
+    // The owner answers: the task leaves blocked, and the escalation goes with that question.
+    await team.taskAnswer({ ids: [id], text: 'Weekly.' })
+    await until('the escalation cleared', () => loadJob(j.id, env)!.escalated.length === 0)
+    // Question 2 is lead's to settle, not skipped as the owner's.
+    await until('ready again', async () => (await stateOf(id)) === 'ready')
+    await ask('Which day?')
+    await applyLead(team, loadJob(j.id, env)!, id, { apply: 'answer', text: 'Fridays.' }, { env })
+    expect(loadJob(j.id, env)!.answers).toEqual({ [id]: 1 })
+    expect((await team.readThread({ id })).replies.at(-1)!.text).toBe('lead answered: Fridays.')
+  }, SLOW)
 })
 
 
