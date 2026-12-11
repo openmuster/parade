@@ -5,7 +5,7 @@ import { ExternalLink, ImageOff } from 'lucide-react'
 import { cardOf, type Chart, type Node, type Rich, type Spec } from '@/lib/cards'
 import { TINTS } from '@/lib/tint'
 import { cn } from '@/lib/utils'
-import { buttonVariants } from '@keystoneui/react/button'
+import { buttonVariants } from '@/components/parade/button'
 import { Card as Frame, CardContent, CardDescription, CardTitle } from '@keystoneui/react/card'
 import { DescriptionList, DescriptionListDetails, DescriptionListItem, DescriptionListTerm } from '@keystoneui/react/description-list'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@keystoneui/react/table'
@@ -159,7 +159,7 @@ function Piece({ node }: { node: Node }): ReactNode {
         </figure>
       )
     case 'LinkButton':
-      return <a href={node.url} {...away} className={cn(buttonVariants({ variant: 'outline', size: 'xs' }), 'w-fit rounded-full no-underline')}>{node.label} <ExternalLink data-icon="inline-end" /></a>
+      return <a href={node.url} {...away} className={cn(buttonVariants({ variant: 'outline', size: 'xs', shape: 'pill' }), 'w-fit no-underline')}>{node.label} <ExternalLink data-icon="inline-end" /></a>
     case 'Image':
       return <span className="flex items-center gap-1.5 text-sm text-muted-foreground italic"><ImageOff className="size-3.5" aria-hidden /> {node.alt}</span>
   }

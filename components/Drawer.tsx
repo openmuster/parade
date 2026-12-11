@@ -11,7 +11,7 @@ import type { Pending } from '@/lib/store'
 import { useWorking } from '@/hooks/use-working'
 import { cn } from '@/lib/utils'
 import { Bubble, BubbleContent } from '@keystoneui/react/bubble'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { Message as MessageShape, MessageAvatar, MessageContent, MessageHeader } from '@keystoneui/react/message'
 import { Spinner } from '@keystoneui/react/spinner'
 import { Face, whoIsId } from './bits'
@@ -49,8 +49,6 @@ export function PendingList(props: { pending: Pending[]; me: Member; onRetry: (e
     ),
   )
 }
-
-const iconButton = 'text-muted-foreground'
 
 /**
  * A thread, open beside its channel as in Slack: the root message on top, the replies under it, and a composer of
@@ -117,15 +115,15 @@ export function ThreadDrawer(props: {
     // Focusable itself (not in the tab order), so a click on a message's text keeps the focus in it, and Escape closes it.
     <aside ref={self} tabIndex={-1} className={cn('panel drawer flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel outline-none', 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:[grid-area:2/1/3/2]')} aria-label={`Thread in #${channel}`} data-thread-open={id}>
       <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
-        <Button variant="ghost" size="icon-sm" className={cn(iconButton, 'md:hidden')} aria-label={`Back to #${channel}`} onClick={props.onClose}><ChevronLeft /></Button>
+        <Button variant="ghost" size="icon-sm" tone="quiet" className="md:hidden" aria-label={`Back to #${channel}`} onClick={props.onClose}><ChevronLeft /></Button>
         <h2 tabIndex={-1} className="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-sm outline-none">
           <span className="font-semibold">Thread</span>
           <span className="truncate font-mono text-muted-foreground">#{channel}</span>
         </h2>
         <FollowToggle thread={id} cursor={props.cursor} />
         {open.task && <TaskActions task={open.task} me={props.me.id} onMove={props.onMove} onCancel={props.onCancel} />}
-        <Button variant="ghost" size="icon-sm" className={cn(iconButton, 'max-md:hidden')} aria-label="Show the preview" title="Show the preview" onClick={props.onPreview}><AppWindow /></Button>
-        <Button variant="ghost" size="icon-sm" className={cn(iconButton, 'max-md:hidden')} aria-label="Close the thread" title="Close (Esc)" onClick={props.onClose}><X /></Button>
+        <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Show the preview" title="Show the preview" onClick={props.onPreview}><AppWindow /></Button>
+        <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Close the thread" title="Close (Esc)" onClick={props.onClose}><X /></Button>
       </div>
       {props.asked && open.task && <QuestionBanner task={open.task} by={props.asked.by} members={members} />}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3 max-md:px-1 max-md:py-2" ref={scroller} onScroll={(event) => { const el = event.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>
@@ -178,12 +176,12 @@ export function ThreadDrawerOpening({ channel, onClose }: { channel: string; onC
   return (
     <aside className={cn('panel drawer flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel', 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:[grid-area:2/1/3/2]')} aria-label={`Opening a thread in #${channel}`} aria-busy="true">
       <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
-        <Button variant="ghost" size="icon-sm" className={cn(iconButton, 'md:hidden')} aria-label={`Back to #${channel}`} onClick={onClose}><ChevronLeft /></Button>
+        <Button variant="ghost" size="icon-sm" tone="quiet" className="md:hidden" aria-label={`Back to #${channel}`} onClick={onClose}><ChevronLeft /></Button>
         <h2 className="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-sm">
           <span className="font-semibold">Thread</span>
           <span className="truncate font-mono text-muted-foreground">#{channel}</span>
         </h2>
-        <Button variant="ghost" size="icon-sm" className={cn(iconButton, 'max-md:hidden')} aria-label="Close the thread" title="Close (Esc)" onClick={onClose}><X /></Button>
+        <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Close the thread" title="Close (Esc)" onClick={onClose}><X /></Button>
       </div>
       <div className="flex flex-1 items-center justify-center"><Spinner className="text-muted-foreground" /></div>
     </aside>
