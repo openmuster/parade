@@ -91,7 +91,8 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
   const full = sheet ? sheet.full : card?.access === 'full'
   // The lines' room, kept while they are read: about as many as the server writes for this card (sheetLines), its
   // access taking two (two lines sandboxed, one long one that wraps with full access). On a
-  // phone they wrap past any count, so the region is as tall as it may grow, from the start.
+  // phone they wrap past any count, so the region keeps a fixed 40dvh from the start: tall enough for a
+  // one-task sheet's wrapped lines, and short enough that a refused Start's words still fit on the screen.
   const room = card ? 7 + (card.outside ? 1 : 0) + (card.tasks.some((task) => task.check) ? 1 : 0) + card.tasks.reduce((sum, task) => sum + (task.text.includes('\n') ? task.text.split('\n').length + 1 : 1), 0) : 0
   return (
     <Modal open={card !== null} onOpenChange={(open) => { if (!open) props.onClose() }}>
@@ -122,7 +123,7 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
           aria-busy={!sheet}
           tabIndex={0}
           style={{ minHeight: `min(50dvh, calc(${room}lh + 1.5rem + 2px))` }}
-          className={cn('max-h-[50dvh] min-h-24 overflow-auto max-sm:h-[50dvh] rounded-md [scrollbar-width:thin] border bg-panel p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50', full && 'border-destructive')}
+          className={cn('max-h-[50dvh] min-h-24 overflow-auto max-sm:h-[40dvh] rounded-md [scrollbar-width:thin] border bg-panel p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50', full && 'border-destructive')}
         >
           {sheet ? sheet.lines.join('\n') : !problem && <Spinner className="size-4" aria-label="Reading the sheet" />}
         </div>
