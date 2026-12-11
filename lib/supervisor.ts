@@ -49,7 +49,7 @@ import { boardOf, jobOfTask, jobsDir, loadJob, openJobs, pruneLogs, stageBranch,
 import { unnamed } from './lead.ts'
 import { APPROVAL } from './routing.ts'
 import { runArgs } from './run-args.ts'
-import { mergeStage } from './stages.ts'
+import { mergeStage, SAFE } from './stages.ts'
 import { tokenId, workerEnv, type Served } from './serve.ts'
 import { eventOutsideInTask, threadOutside, validWorker } from './trust.ts'
 
@@ -435,10 +435,10 @@ export function supervisor(opts: {
   /** The task's branch as `mu run --task-worktree` names it: the board by the start of a hash of its address, the one runs are given. */
   const branchOf = (id: number): string => taskBranch(opts.served.url, id)
 
-  /** Git in the owner's repository as check-guard runs it: nothing of the host's git config or environment, no replace refs. */
+  /** Git in the owner's repository as check-guard runs it: nothing of the host's git config or environment, no replace refs, SAFE's settings. */
   const ownerGit = (repo: string, args: string[]): Promise<{ code: number; out: string; err: string }> =>
     new Promise((resolve) => {
-      execFile(GIT, ['-C', repo, ...args], { encoding: 'utf8', env: GIT_ENV as NodeJS.ProcessEnv, maxBuffer: 1 << 28, timeout: 60_000 }, (error, out, err) => {
+      execFile(GIT, ['-C', repo, ...SAFE, ...args], { encoding: 'utf8', env: GIT_ENV as NodeJS.ProcessEnv, maxBuffer: 1 << 28, timeout: 60_000 }, (error, out, err) => {
         const code = error ? (typeof error.code === 'number' ? error.code : -1) : 0
         resolve({ code, out, err: err.trim() || (error ? error.message : '') })
       })

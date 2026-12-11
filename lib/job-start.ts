@@ -18,6 +18,7 @@ import { updateJob } from './job-write.ts'
 import { channelRefusal, muRefusal, secretsAtBase } from './start-refusals.ts'
 import { LEAD, validWorker, workThreadOutside } from './trust.ts'
 import { stagesOf } from './proposal.ts'
+import { SAFE } from './stages.ts'
 import { claimWorkStart, releaseWorkStart, saveWorkThread, workThreadOf } from './work-thread.ts'
 import { workSlug } from './work-type.ts'
 
@@ -134,11 +135,11 @@ export function pageCard(value: unknown): { card: Card; sha: string; hash: strin
   return { card, sha, hash: sheetHash(card, sha) }
 }
 
-/** The commit the card's base names in the owner's repository, by git as the guard runs it: none of the host's config or environment. */
+/** The commit the card's base names in the owner's repository, by git as the guard runs it: none of the host's config or environment, and SAFE's settings over the repository's. */
 export function baseCommit(repo: string, ref: string): string {
   if (!existsSync(repo) || !statSync(repo).isDirectory()) refuse(`the card's repo ${repo} is not a folder`)
   try {
-    const sha = execFileSync(GIT, ['-C', repo, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`], { env: GIT_ENV as NodeJS.ProcessEnv, encoding: 'utf8', timeout: 30_000 }).trim()
+    const sha = execFileSync(GIT, ['-C', repo, ...SAFE, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`], { env: GIT_ENV as NodeJS.ProcessEnv, encoding: 'utf8', timeout: 30_000 }).trim()
     if (/^[0-9a-f]{40}$/.test(sha)) return sha
   } catch {}
   return refuse(`the card's base ${ref} names no commit in ${repo}`)
