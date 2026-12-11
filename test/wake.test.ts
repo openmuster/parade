@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -6,7 +6,7 @@ import { board, type Board, type Message } from '@openmuster/muster'
 import { config } from '../parade.config.ts'
 import { watchers } from '../lib/board.ts'
 import { actorId } from '../lib/roster.ts'
-import { agentEnv, decide, recent, wakesKey, workdir } from '../lib/wake.ts'
+import { agentEnv, decide, leadFolder, recent, wakesKey, workdir } from '../lib/wake.ts'
 
 // A real board in a temporary folder and the real watcher and wake script. Only the agent's CLI is stood in
 // for: a shell script that records how it was started and, unless told to fail, replies through `mu`.
@@ -198,6 +198,32 @@ describe('where and with what an agent starts', () => {
     const claude = agentEnv({ PATH: '/usr/bin' }, 'claude', 12)
     expect(claude.PATH?.split(':')).not.toContain(join(import.meta.dirname, '..', 'bin'))
     expect(claude.PARADE_LEAD_THREAD).toBeUndefined()
+  })
+  it('clears steering files only from parade\'s own folder for lead, and refuses a folder the owner named that holds them', () => {
+    const root = mkdtempSync(join(tmpdir(), 'parade-lead-folder-'))
+    try {
+      const seed = (base: string) => {
+        mkdirSync(join(base, '.claude'), { recursive: true })
+        for (const file of ['CLAUDE.md', 'AGENTS.md', 'reply.md', join('.claude', 'settings.json')]) writeFileSync(join(base, file), 'x')
+      }
+      const own = join(root, 'parade-lead')
+      seed(own)
+      const made = leadFolder(own, 7, true)
+      expect('folder' in made && made.folder.startsWith(join(own, '7-'))).toBe(true)
+      for (const file of ['CLAUDE.md', 'AGENTS.md', 'reply.md', '.claude']) expect(existsSync(join(own, file))).toBe(false)
+      // Two wakes on one thread never share a folder.
+      expect((leadFolder(own, 7, true) as { folder: string }).folder).not.toBe((made as { folder: string }).folder)
+      // A cwd from parade.config.ts (a repo, a home folder) is never cleared.
+      const named = join(root, 'repo')
+      seed(named)
+      expect(leadFolder(named, 7, false)).toEqual({ refused: expect.stringContaining('CLAUDE.md') })
+      for (const file of ['CLAUDE.md', 'AGENTS.md', 'reply.md', join('.claude', 'settings.json')]) expect(existsSync(join(named, file))).toBe(true)
+      const clean = join(root, 'clean')
+      mkdirSync(clean)
+      expect(leadFolder(clean, 7, false)).toEqual({ folder: expect.stringContaining(join(clean, '7-')) })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
   it('forgets wakes older than the window', () => {
     expect(recent('100,5000,9000', 10_000, 6000)).toEqual([5000, 9000])

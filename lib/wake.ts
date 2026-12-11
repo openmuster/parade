@@ -8,7 +8,7 @@
 // It always exits 0. Anything else is a failed delivery to muster, which tries again four more times, and
 // each try is a paid session: a wake that went wrong is marked on the thread with a `warning` reaction.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -69,14 +69,20 @@ export const STEERING = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.claude',
 
 /**
  * Lead's folder for one wake: a new, empty folder of this wake's own under lead's folder (`<base>/<thread>-<random>`),
- * so a `reply.md` an earlier or concurrent wake left is never posted by this one. Whatever steers Claude Code (STEERING)
- * and a `reply.md` are removed from `base` first, which every wake's folder sits in: lead could write there when all
- * its wakes shared it. The caller removes the folder once the wake is over.
+ * so a `reply.md` an earlier or concurrent wake left is never posted by this one. The caller removes it once the wake
+ * is over. `base` holds every wake's folder, and Claude Code reads instructions from the folders above the one it
+ * starts in; lead could write in `base` when all its wakes shared it. `own`: `base` is parade's own folder for lead
+ * (no `cwd` in parade.config.ts), and whatever steers Claude Code (STEERING) and a `reply.md` are removed from it.
+ * A folder the owner named is never cleared: if anything of STEERING is there, the result is why lead isn't woken.
  */
-export function leadFolder(base: string, thread: number): string {
+export function leadFolder(base: string, thread: number, own: boolean): { folder: string } | { refused: string } {
   mkdirSync(base, { recursive: true })
-  for (const name of [...STEERING, REPLY_FILE]) rmSync(join(base, name), { recursive: true, force: true })
-  return mkdtempSync(join(base, `${thread}-`))
+  if (own) for (const name of [...STEERING, REPLY_FILE]) rmSync(join(base, name), { recursive: true, force: true })
+  else {
+    const found = STEERING.filter((name) => existsSync(join(base, name)))
+    if (found.length > 0) return { refused: `lead's folder ${base} holds ${found.join(', ')}, which would steer every wake: take them out, or give lead no cwd` }
+  }
+  return { folder: mkdtempSync(join(base, `${thread}-`)) }
 }
 
 /** Where an agent starts: its own folder, made if missing. Never inside this repository. */
@@ -275,8 +281,14 @@ export async function wake(thread: number, env: Env = process.env, now: () => nu
     }
     // Lead decides once per wake, from a folder of that wake's own, and carries no session from one wake to the next.
     const lead = profile === LEAD
-    const cwd = lead ? leadFolder(home, thread) : home
-    if (lead) folder = cwd
+    const made = lead ? leadFolder(home, thread, agent.cwd === undefined) : null
+    if (made && 'refused' in made) {
+      process.stderr.write(`wake: ${made.refused}\n`)
+      await mark(team, decision.on.id, 'warning')
+      return 0
+    }
+    const cwd = made ? made.folder : home
+    if (made) folder = cwd
     else mkdirSync(cwd, { recursive: true })
     await team.label({ id: read.message.id, set: { [key]: [...times, now()].join(',') } })
     await mark(team, decision.on.id, 'eyes')

@@ -324,6 +324,20 @@ describe('lead\'s watchers', () => {
     expect((await taskOf(theirs)).state).toBe('blocked')
   })
 
+  it('applies no decision whose block names another task: the question goes to the owner (a crossed decision)', async () => {
+    const other = (await team.taskCreate({ channel: 'dev', text: 'Another task' })).task.id
+    const id = await held()
+    await settle()
+    expect(runsOf('parade-lead')).toBe(1)
+    // Well formed, by lead, in #id, but decided for the other task.
+    await team.as('parade-lead').reply({ to: id, text: fence({ task: other, do: 'answer', text: 'Weekly.' }) })
+    await settle()
+    expect((await taskOf(id)).state).toBe('blocked')
+    expect(loadJob('job-a-1111', env)!.answers).toEqual({})
+    expect(loadJob('job-a-1111', env)!.escalated).toContain(id)
+    expect((await repliesOf(id)).filter((reply) => reply.text.startsWith('lead answered:'))).toEqual([])
+  })
+
   it('ignores a reply that came before the block, to a task not blocked, or once escalated', async () => {
     const made = (await team.taskCreate({ channel: 'dev', text: 'Pick the day' })).task.id
     const card = { ...approved, board: here, tasks: [{ id: made, worker: 'worker', check: null }] }

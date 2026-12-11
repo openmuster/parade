@@ -56,7 +56,7 @@ export const config = {
       // decides, in a `parade-lead` block (LEAD.md), and parade's host applies that as the owner, under caps. A
       // worker's words can wake it and are what it reads, so it gets as little as will do: Bash for these `mu`
       // commands only (it reads, replies and reacts; no `mu label`, nothing that writes a task), and Write, which
-      // `acceptEdits` allows in the folder it starts in and no other, for a page to show. No Read, Edit, Grep or Glob,
+      // `acceptEdits` allows in the folder it starts in and no other: its reply.md. No Read, Edit, Grep or Glob,
       // and no `mu download`, whose `--to` writes a file into any folder (a LaunchAgents plist, say). No `mu reply`
       // either, which posts any file (`--file ~/.ssh/id_rsa`), and whose text the shell could build (`"$(cat …)"`).
       // Whether Claude Code's prefix allow rule refuses a command substitution inside an allowed command is
