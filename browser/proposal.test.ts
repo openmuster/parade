@@ -161,6 +161,58 @@ describe('the proposal card', () => {
     await page.close()
   })
 
+  it('takes hosts and a budget typed key by key, read when the edit is done', async () => {
+    hostRuns(true)
+    const { channel, root } = await workThread(block(proposalOf([task(1), task(2)])))
+    const page = await open(`/?c=${channel}&t=${root}`)
+    const sent = jobRoutes(page)
+    await card(page).getByRole('button', { name: 'Edit' }).click()
+    const hosts = card(page).getByLabel('Hosts')
+    await hosts.fill('')
+    await hosts.pressSequentially('a.com, b.com')
+    expect(await hosts.inputValue()).toBe('a.com, b.com')
+    const budget = card(page).getByLabel('Budget, $ a task')
+    await budget.fill('')
+    await budget.pressSequentially('2.5')
+    expect(await budget.inputValue()).toBe('2.5')
+    await card(page).getByRole('button', { name: 'Done' }).click()
+    await card(page).getByText('$2.5 a task').waitFor()
+    await card(page).getByText('a.com, b.com').waitFor()
+    await card(page).getByRole('button', { name: 'Start' }).click()
+    await expect.poll(() => sent.sheet.length).toBe(1)
+    expect(sent.sheet[0]!.card).toMatchObject({ hosts: ['a.com', 'b.com'], budget: 2.5 })
+    await page.close()
+  })
+
+  it('turns red for full access, and the sheet asks for its own box', async () => {
+    hostRuns(true)
+    const { channel, root } = await workThread(block(proposalOf([task(1), task(2)], { access: 'full' })))
+    const page = await open(`/?c=${channel}&t=${root}`)
+    void page.route('**/api/jobs/sheet', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: { lines: ['Start "Show who signed each change" · Tasks · 2 tasks', '  FULL ACCESS: no sandbox.'], full: true, nonce: 'nonce-1', hash: 'h' } }) }))
+    await card(page).waitFor()
+    expect(await card(page).getAttribute('data-full')).toBe('')
+    await card(page).getByText('Full access', { exact: true }).waitFor()
+    await card(page).getByRole('button', { name: 'Start' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Start sheet' })
+    await expect.poll(() => sheet.getAttribute('data-full')).toBe('')
+    expect(await sheet.getByRole('button', { name: 'Start 2 tasks' }).isDisabled()).toBe(true)
+    await sheet.getByRole('checkbox', { name: /full access/i }).waitFor()
+    await page.close()
+  })
+
+  it('draws no card from a block lead wrote under another principal', async () => {
+    hostRuns(true)
+    const channel = `dev/work-${++made}`
+    const root = await team.post({ channel, text: 'Show who signed' })
+    // The same profile name, written by someone else on the board: not parade's lead.
+    await team.backend.reply({ principal: 'local:user:stranger', profile: 'parade-lead' } as never, { to: root.id, text: block(proposalOf([task(1)])) })
+    const page = await open(`/?c=${channel}&t=${root.id}`)
+    await page.getByText('"title": "Show who signed each change"').first().waitFor()
+    expect(await card(page).count()).toBe(0)
+    expect(await page.getByText("lead's proposal didn't parse").count()).toBe(0)
+    await page.close()
+  })
+
   it('draws no card from a block anyone but lead wrote', async () => {
     hostRuns(true)
     const channel = `dev/work-${++made}`
@@ -173,7 +225,7 @@ describe('the proposal card', () => {
     await page.close()
   })
 
-  it('groups more than 4 tasks into stages, later ones folded, suggests a split past 8, and keeps Start for tasks that wait', async () => {
+  it('groups more than 4 tasks into stages, later ones folded, suggests a split past 8, and holds Start back for tasks that wait', async () => {
     hostRuns(true)
     const nine = [task(1), task(2), task(3, [0]), task(4, [2]), task(5), task(6), task(7), task(8), task(9)]
     const { channel, root } = await workThread(block(proposalOf(nine)))
@@ -212,6 +264,19 @@ describe('the proposal card', () => {
     const asked = (await team.readThread({ id: root })).replies.at(-1)!
     expect(asked.by).toEqual({ principal: me, profile: null })
     expect(asked.mentions).toEqual([`${me}+parade-lead`])
+    await page.close()
+  })
+})
+
+describe('lead in the agents list', () => {
+  it('says lead answers in work threads, and offers no mention', async () => {
+    const page = await open('/?c=dev&v=agents')
+    const lead = page.getByRole('listitem', { name: 'Lead', exact: true })
+    await lead.getByText('Lead answers in work threads').waitFor()
+    expect(await lead.getByRole('button', { name: /^Mention in/ }).count()).toBe(0)
+    await page.getByRole('listitem', { name: 'Claude' }).getByRole('button', { name: /^Mention in/ }).waitFor()
+    // Someone else's session under the same profile name is not parade's lead: no note on it.
+    expect(await page.getByRole('listitem', { name: 'parade-lead' }).getByText('Lead answers in work threads').count()).toBe(0)
     await page.close()
   })
 })

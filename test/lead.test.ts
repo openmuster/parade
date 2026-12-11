@@ -555,11 +555,21 @@ describe('a work thread', () => {
     expect(runsOf('parade-lead')).toBe(1)
   })
 
-  it('wakes no lead when the root is not the owner\'s own', async () => {
-    const id = (await team.as('claude').post({ channel: 'dev/x', text: `@[${me}+parade-lead] propose this` })).id
-    saveWorkThread({ thread: id, channel: 'dev/x', board: here, at: new Date().toISOString() }, env)
+  it('wakes no lead when the recorded root is not the owner\'s description, though the owner names lead below it', async () => {
+    // A root by an agent, and a task's first message: the owner names lead in each, which decide() alone would wake on.
+    const byAgent = (await team.as('claude').post({ channel: 'dev/x', text: 'a plan of mine' })).id
+    const task = (await team.taskCreate({ channel: 'dev/y', text: 'Say hello' })).task.id
+    for (const [id, channel] of [[byAgent, 'dev/x'], [task, 'dev/y']] as const) {
+      saveWorkThread({ thread: id, channel, board: here, at: new Date().toISOString() }, env)
+      await team.reply({ to: id, text: `@[${me}+parade-lead] propose this` })
+    }
     await settle()
     expect(runsOf('parade-lead')).toBe(0)
+    // The same reply under the owner's own recorded root does wake it.
+    const own = await root({ channel: 'dev/z' })
+    await settle()
+    expect(runsOf('parade-lead')).toBe(1)
+    expect(runText()).toContain(`PARADE_LEAD_THREAD=${own}\n`)
   })
 })
 

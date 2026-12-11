@@ -120,6 +120,32 @@ with. ⌘Enter (Ctrl+Enter off a Mac) takes a Task or a Goal to the Start sheet:
 sent them, then Start. Full access turns the sheet red and Start waits for its own box. A refused Start shows the
 server's words as they are and fetches a fresh sheet, as the try spent its nonce.
 
+## Starting from lead's proposal
+
+Enter in New work sends the description to lead instead (see [lead in a work
+thread](./01-how-an-agent-is-woken.md#lead-in-a-work-thread-proposing-new-work)). `POST /api/jobs/propose
+{channel, text, type, settings}` answers `{channel, thread}`. It asks first, with the description as a one-task card on
+the composer's settings, everything Start would: the card's fields, the repo at its base, secrets there, a `mu` a
+sandbox can use, the host running work on this board, and the channel. Only then does it make the work's channel,
+`<channel>/<slug>`, with no budget, post the description there as you, naming lead, and record the thread in
+`PARADE_STATE/work-threads/`. It always asks for the key, as Start does. A description has no control character
+but a line break or a tab, and is at most 20,000 characters.
+
+Lead's proposal is drawn as a card in that thread: one row per task with its check as written or "no check", who
+answers questions, access, hosts, repo and base, budget and time limit, and lead's estimate, marked as one. More
+than 4 tasks are grouped into stages by what they wait on; more than 8 suggest splitting the work. A proposal is
+refused past 50 tasks, a title over 200 characters, a task's text over 20,000, a check over 2,000, 20 hosts, or
+$10,000. Edit changes values on the card only. Start opens the Start sheet for the card as shown, which names the
+work thread (`thread`): the sheet and Start refuse a thread parade didn't record on this board, a card for
+another channel than its thread's, and a thread whose work has started. Start makes no new channel: it sets the
+work channel's budget (the card's budget times its tasks) and makes the job there, which records its `thread`.
+The thread is marked started (a file made only if new) before anything is made, so of two Starts only one makes
+anything. If a Start fails before its job is saved, the mark is taken back and the budget cleared; if it fails
+after (letting the tasks go), the job is closed, its tasks called off, and the thread stays started.
+
+A proposal whose tasks wait on each other can't be started yet: a card has no dependencies, and its tasks would
+all run at once. `pnpm job start` refuses a card that names a work thread: start a proposal from the page.
+
 ## The card
 
 The job as you approve it, less what parade fills in. `test/fixtures/cards/one-task.json`:
@@ -337,6 +363,7 @@ pnpm host
 ## Not yet
 
 On the page, New work starts a one-task Task or Goal through the Start sheet (see [starting one from the
-page](#starting-one-from-the-page)). Asking lead to plan (Enter in New work), lead's proposal card, and the work
-view with live state are not done yet; until then a Plan starts with `pnpm job`. Plans with stages, budget and
+page](#starting-one-from-the-page)), or asks lead for a proposal (see [starting from lead's
+proposal](#starting-from-leads-proposal)). A proposal whose tasks wait on each other, and the work view with live
+state, are not done yet; until then such a Plan starts with `pnpm job`. Plans with stages, budget and
 deadline pauses, and cleaning up clones (`mu worktrees prune`) are not done either.

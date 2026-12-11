@@ -47,6 +47,8 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 export function ProposalCard(props: { proposal: Proposal; channel: string; thread: number; actions?: ProposalActions }) {
   const [shown, setShown] = useState(props.proposal)
   const [editing, setEditing] = useState(false)
+  // Hosts and budget as typed, read once the edit is done: "a.com," and "2." are on the way to a value, not one.
+  const [raw, setRaw] = useState<Raw>({ hosts: '', budget: '' })
   const [details, setDetails] = useState(false)
   const [asking, setAsking] = useState(false)
   const [sheet, setSheet] = useState<WorkCard | null>(null)
@@ -114,7 +116,7 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
           <ol className="divide-y">{proposal.tasks.map((_, at) => row(at))}</ol>
         )}
         {editing ? (
-          <Settings proposal={proposal} set={set} />
+          <Settings proposal={proposal} set={set} raw={raw} setRaw={(change) => setRaw((now) => ({ ...now, ...change }))} />
         ) : (
           <DescriptionList size="sm">
             <Item term="Questions go to">{proposal.questions === 'lead' ? 'lead first' : 'me'}</Item>
@@ -131,7 +133,11 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
         <CardFooter className="flex flex-col items-stretch gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant={full ? 'destructive' : 'default'} disabled={why !== null} onClick={(event) => { event.stopPropagation(); setSheet(proposalToCard(proposal, props.channel, props.thread)) }}>Start</Button>
-            <Button size="sm" variant="outline" aria-pressed={editing} onClick={() => setEditing((now) => !now)}>{editing ? 'Done' : 'Edit'}</Button>
+            <Button size="sm" variant="outline" aria-pressed={editing} onClick={() => {
+              if (editing) set({ hosts: raw.hosts.split(/[\s,]+/).filter(Boolean), budget: raw.budget.trim() === '' ? Number.NaN : Number(raw.budget) })
+              else setRaw({ hosts: shown.hosts.join(', '), budget: String(shown.budget) })
+              setEditing(!editing)
+            }}>{editing ? 'Done' : 'Edit'}</Button>
             <Button size="sm" variant="outline" aria-expanded={asking} onClick={() => setAsking((now) => !now)}>Ask lead</Button>
             <span className="flex-1" />
             <Button size="sm" variant="ghost" tone="quiet" aria-expanded={details} onClick={() => setDetails((now) => !now)}>Details</Button>
@@ -153,8 +159,11 @@ function Item(props: { term: string; children: React.ReactNode }) {
   )
 }
 
-/** The card's settings as fields, changed here only. */
-function Settings(props: { proposal: Proposal; set: (change: Partial<Proposal>) => void }) {
+/** Hosts and budget as the owner types them. */
+type Raw = { hosts: string; budget: string }
+
+/** The card's settings as fields, changed here only. Hosts and budget are kept as typed (`raw`) until Done. */
+function Settings(props: { proposal: Proposal; set: (change: Partial<Proposal>) => void; raw: Raw; setRaw: (change: Partial<Raw>) => void }) {
   const { proposal, set } = props
   const id = useId()
   return (
@@ -175,7 +184,7 @@ function Settings(props: { proposal: Proposal; set: (change: Partial<Proposal>) 
       </Field>
       <Field className="col-span-2">
         <FieldLabel htmlFor={`${id}-hosts`}>Hosts</FieldLabel>
-        <Input id={`${id}-hosts`} size="sm" className="font-mono" value={proposal.hosts.join(', ')} autoComplete="off" spellCheck={false} onChange={(event) => set({ hosts: event.target.value.split(/[\s,]+/).filter(Boolean) })} />
+        <Input id={`${id}-hosts`} size="sm" className="font-mono" value={props.raw.hosts} autoComplete="off" spellCheck={false} onChange={(event) => props.setRaw({ hosts: event.target.value })} />
       </Field>
       <Field className="col-span-2">
         <FieldLabel htmlFor={`${id}-repo`}>Repo</FieldLabel>
@@ -187,7 +196,7 @@ function Settings(props: { proposal: Proposal; set: (change: Partial<Proposal>) 
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-budget`}>Budget, $ a task</FieldLabel>
-        <Input id={`${id}-budget`} size="sm" inputMode="decimal" value={String(proposal.budget)} autoComplete="off" onChange={(event) => set({ budget: Number(event.target.value) })} />
+        <Input id={`${id}-budget`} size="sm" inputMode="decimal" value={props.raw.budget} autoComplete="off" onChange={(event) => props.setRaw({ budget: event.target.value })} />
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-timeout`}>Time limit</FieldLabel>

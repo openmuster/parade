@@ -21,6 +21,9 @@ thread and decides:
 - The thread has not woken this agent more than `wakeLimit` times in `wakeWindow` (6 in 10 minutes). Past
   that the wake is skipped and the message gets a `warning` reaction.
 
+Lead is the one roster agent a person's message wakes only in one kind of thread: a work thread (below).
+Anywhere else, naming lead wakes nothing.
+
 The roster, who the agents are, is `parade.config.ts`. Out of the box it is Claude Code (`claude`), and lead
 (`parade-lead`). The
 profiles approved work runs as (`work.workers`) are not on it: no message wakes them, and in an ordinary
@@ -30,6 +33,27 @@ the board's, yours, that task's own run's, or lead's when the message is exactly
 token was made for. Every run writes as the same `worker` profile, so one task's run writing in another
 task's thread is outside there. A card that names any other worker, or an agent's profile, isn't run, and
 counts as outside.
+
+## Lead in a work thread: proposing new work
+
+New work's Enter (`POST /api/jobs/propose`, `lib/job-start.ts` `proposeWork`) asks every refusal Start would ask of
+the description, then makes the work's channel, `<channel>/<slug>`, with no budget yet, and posts the description
+there as you, naming lead, with a line of the settings New work would start with. That post is the root of the
+work's **work thread**, and parade records it in `PARADE_STATE/work-threads/` (`lib/work-thread.ts`): its id, its
+channel and its board. The record is parade's own, where no agent writes, unlike a label.
+
+A person's message wakes lead only in such a thread: the thread is recorded on this board, it is in the record's
+channel, and its root is your own message and no task. Then it wakes as any agent does (above). Enter posts the
+root and then writes the record, so lead's wake waits up to 3 seconds for it when the root is yours and names
+lead. Lead is given `LEAD.md`'s opening and its section on proposing, not the one on deciding for a worker, and
+starts as on any wake: a new, empty folder of that wake's own, and `lead-reply` bound to that thread alone.
+
+Lead answers with one fenced `parade-proposal` block of JSON (`LEAD.md` says its shape). The page reads it
+strictly as untrusted text (`lib/proposal.ts`), and only when it is by `parade-lead` under your principal, and
+draws it as a card; anything else stays text, and a block that doesn't parse is shown as text with "lead's
+proposal didn't parse: ask again". A proposal is only shown: lead's reply watcher, which acts on `parade-lead`
+blocks in task threads, leaves a work thread alone, and nothing starts until you press Start on the sheet. Ask
+lead on the card replies to lead in the thread, which wakes it again.
 
 ## The one exception: a worker's question wakes lead
 

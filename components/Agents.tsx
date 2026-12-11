@@ -6,6 +6,7 @@ import { browserStore, draftKey, keepDraft, readDraft } from '@/lib/drafts'
 import type { Member } from '@/lib/roster'
 import { titleOf } from '@/lib/brief'
 import { handle } from '@/lib/text'
+import { LEAD } from '@/lib/lead-profile'
 import { cn } from '@/lib/utils'
 import { Badge, BadgeDot } from '@keystoneui/react/badge'
 import { Button } from '@/components/parade/button'
@@ -111,6 +112,8 @@ export function Agents(props: {
               {value.rows.map((row) => {
                 const member = props.members.find((entry) => entry.id === row.id)
                 const name = member && person && row.mention ? handle(member, person) : null
+                // parade's own lead (a roster agent): woken by a person only in a work thread, so it is offered no mention.
+                const lead = member?.kind === 'agent' && member.profile === LEAD
                 const where = row.last?.channel ?? props.here
                 const agent = row.kind !== 'person'
                 const here = isHere(row, now)
@@ -155,7 +158,7 @@ export function Agents(props: {
                         </button>
                       )}
                       {agent && <AgentQueue name={row.name} items={row.queue} running={row.working !== null} onThread={props.onThread} />}
-                      {(agent || row.last || (name && where)) && (
+                      {(agent || row.last || (name && where) || lead) && (
                         <span className="flex flex-wrap gap-1.5 pt-1">
                           {agent && <MakerMenu row={row} onMaker={props.onMaker} />}
                           {row.last && (
@@ -163,7 +166,8 @@ export function Agents(props: {
                               <Hash data-icon="inline-start" /> <span className="min-w-0 truncate">Open #{row.last.channel}</span>
                             </Button>
                           )}
-                          {name && where && (
+                          {lead && <span className="text-xs text-muted-foreground">Lead answers in work threads: New work, then Enter.</span>}
+                          {name && where && !lead && (
                             <Button variant="outline" size="xs" tone="quiet" className="max-w-full min-w-0" title={`Mention in #${where}`} onClick={() => props.onMention(where, name)}>
                               <AtSign data-icon="inline-start" /> <span className="min-w-0 truncate">Mention in #{where}</span>
                             </Button>
