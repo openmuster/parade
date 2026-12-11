@@ -6,7 +6,7 @@ import type { Connected, ConnectSetup } from '@/lib/connect'
 import { read, Refused, write } from '@/lib/client'
 import { focusField } from '@/lib/dialog-focus'
 import { useJudged } from '@/hooks/use-judged'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@keystoneui/react/field'
 import { Input } from '@keystoneui/react/input'
@@ -125,7 +125,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
 
   return (
     <>
-      <Button variant="outline" size="xs" className="connect-agent text-muted-foreground" onClick={() => { setJudged(false); setOpen(true) }}>
+      <Button variant="outline" size="xs" tone="quiet" className="connect-agent" onClick={() => { setJudged(false); setOpen(true) }}>
         <Plug data-icon="inline-start" /> Connect an agent
       </Button>
       <Modal open={open} onOpenChange={(next) => (next ? (setJudged(false), setOpen(true)) : close())}>

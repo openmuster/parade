@@ -9,7 +9,7 @@ import { titleOf } from '@/lib/brief'
 import { handle } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Badge, BadgeDot } from '@keystoneui/react/badge'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@keystoneui/react/item'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@keystoneui/react/dropdown-menu'
 import { clientOf, MAKER_NAMES, MAKERS, type Maker } from '@/lib/maker'
@@ -58,7 +58,7 @@ function MakerMenu({ row, onMaker }: { row: AgentRow; onMaker: (actor: string, m
   const confirmed = row.source === 'confirmed' ? row.maker : null
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="xs" className="maker-menu text-muted-foreground" aria-label={`Set ${row.name}’s maker`} />}>
+      <DropdownMenuTrigger render={<Button variant="outline" size="xs" tone="quiet" className="maker-menu" aria-label={`Set ${row.name}’s maker`} />}>
         <span className="face-from" data-source={row.source ?? 'none'}>{faceFrom(row)}</span> <ChevronDown data-icon="inline-end" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-44">
@@ -168,12 +168,12 @@ export function Agents(props: {
                         <span className="flex flex-wrap gap-1.5 pt-1">
                           {agent && <MakerMenu row={row} onMaker={props.onMaker} />}
                           {row.last && (
-                            <Button variant="outline" size="xs" className="max-w-full min-w-0 text-muted-foreground" title={`Open #${row.last.channel}`} onClick={() => props.onChannel(row.last!.channel)}>
+                            <Button variant="outline" size="xs" tone="quiet" className="max-w-full min-w-0" title={`Open #${row.last.channel}`} onClick={() => props.onChannel(row.last!.channel)}>
                               <Hash data-icon="inline-start" /> <span className="min-w-0 truncate">Open #{row.last.channel}</span>
                             </Button>
                           )}
                           {name && where && (
-                            <Button variant="outline" size="xs" className="max-w-full min-w-0 text-muted-foreground" title={`Mention in #${where}`} onClick={() => props.onMention(where, name)}>
+                            <Button variant="outline" size="xs" tone="quiet" className="max-w-full min-w-0" title={`Mention in #${where}`} onClick={() => props.onMention(where, name)}>
                               <AtSign data-icon="inline-start" /> <span className="min-w-0 truncate">Mention in #{where}</span>
                             </Button>
                           )}

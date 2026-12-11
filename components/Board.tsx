@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { DndContext, DragOverlay, MouseSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core'
 import { ArrowRight, Hand, Link2, Plus, RotateCcw } from 'lucide-react'
 import type { TaskListing } from '@openmuster/muster'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@keystoneui/react/field'
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 import { Textarea } from '@keystoneui/react/textarea'
@@ -235,7 +235,7 @@ function ColumnView(props: { column: Column; count: number; fades: boolean; lift
         <h3 id={id} className="truncate text-sm font-medium">{COLUMN_NAMES[column]}</h3>
         <span className="text-xs text-muted-foreground tabular-nums">{props.count}</span>
         <span className="flex-1" />
-        {props.onAdd && <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label={`New task in ${COLUMN_NAMES[column]}`} onClick={props.onAdd}><Plus /></Button>}
+        {props.onAdd && <Button variant="ghost" size="icon-xs" tone="quiet" aria-label={`New task in ${COLUMN_NAMES[column]}`} onClick={props.onAdd}><Plus /></Button>}
       </header>
       {/* A card's corners (rounded-sm) are the column's less this 8px padding, so the curves at its foot share a centre. */}
       <div role="listbox" aria-labelledby={id} className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
