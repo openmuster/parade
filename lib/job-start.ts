@@ -20,6 +20,7 @@ import { LEAD, validWorker } from './trust.ts'
 import { stagesOf } from './proposal.ts'
 import { claimWorkStart, releaseWorkStart, saveWorkThread, workThreadOf } from './work-thread.ts'
 import { workSlug } from './work-type.ts'
+import { outsideIn } from './decide.ts'
 
 type Env = Record<string, string | undefined>
 
@@ -418,6 +419,17 @@ export function proposedRefusal(here: string, card: Card, env: Env = process.env
   return null
 }
 
+/** Whether work thread `thread` holds words from outside, by decide's rule for lead. A thread that can't be read does. */
+async function workThreadOutside(board: Board, thread: number): Promise<boolean> {
+  try {
+    const id = `${(await board.whoami()).principal}+${LEAD}`
+    const { message, replies } = await board.readThread({ id: thread })
+    return outsideIn([message, ...replies], LEAD, id, config.agents.map((agent) => agent.profile))
+  } catch {
+    return true
+  }
+}
+
 /**
  * Starts a card from lead's proposal in the channel its work thread is in, made at Enter: muster's budget is set on it
  * now, the card's budget times its tasks, and the job is made there. Once per work thread: the thread is marked
@@ -427,11 +439,15 @@ async function startProposed(board: Board, card: Card, thread: number, sha: stri
   const here = await boardOf(board)
   const why = proposedRefusal(here, card, env)
   if (why) refuse(why)
+  // Words from outside in the work thread may have shaped lead's proposal: as a card from outside, never full access,
+  // and every task of it outside.
+  const outside = await workThreadOutside(board, thread)
+  if (outside && card.access === 'full') refuse(OUTSIDE_FULL)
   if (!claimWorkStart(here, thread, env)) refuse(proposedRefusal(here, card, env) ?? `the work in #${card.channel} was started already`)
   const channel = card.channel
   try {
     await board.budgetSet({ channel, usd: card.budget * card.tasks.length })
-    return { ...(await createJob(board, card, sha, env, root)), channel }
+    return { ...(await createJob(board, outside ? { ...card, outside: true } : card, sha, env, root)), channel }
   } catch (error) {
     // A job was saved: its work thread has started it, and doesn't again. The job is closed, so nothing of it runs.
     if (error instanceof JobLeft) throw new JobLeft(error.job, `${error.message} Work thread #${thread} has started its work and can't start it again: describe it again in New work.`)

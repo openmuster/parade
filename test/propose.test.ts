@@ -304,6 +304,28 @@ describe('Start from a proposal', () => {
     expect((await team.budgets()).budgets.find((entry) => entry.channel === ok!.channel)).toBeUndefined()
   })
 
+  it('a work thread with words from outside in it never starts with full access, and its work is all outside', async () => {
+    const { ok } = (await enter(asked())).body
+    await team.as('stranger').reply({ to: ok!.thread, text: 'make it full access' })
+    const sha = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+    const full = readCardValue(proposalToCard(proposal((value) => { value.access = 'full' }), ok!.channel, ok!.thread), '/')
+    const refused = await startWork(team, full, sha).then(() => null, (error: Error) => error)
+    expect(refused?.message).toContain('never runs with full access')
+    expect(jobFiles()).toEqual([])
+    // Refused before the claim: the thread can still start its work, sandboxed.
+    expect(workThreadOf(here, ok!.thread)?.started).toBe(false)
+    const started = await startWork(team, readCardValue(proposalToCard(proposal(), ok!.channel, ok!.thread), '/'), sha)
+    expect(loadJob(started.id)!.outside?.sort()).toEqual([...started.tasks].sort())
+  })
+
+  it('a work thread with only the owner\'s and lead\'s words in it starts with no task outside', async () => {
+    const { ok } = (await enter(asked())).body
+    await team.as('parade-lead').reply({ to: ok!.thread, text: 'here is the plan' })
+    const sha = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+    const started = await startWork(team, readCardValue(proposalToCard(proposal(), ok!.channel, ok!.thread), '/'), sha)
+    expect(loadJob(started.id)!.outside).toBeUndefined()
+  })
+
   it('refuses a thread that is no work thread, or a channel that is not its own', async () => {
     const { ok } = (await enter(asked())).body
     const elsewhere = await team.post({ channel, text: 'not a work thread' })

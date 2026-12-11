@@ -19,7 +19,7 @@ import { askedDecision, LEAD } from './lead.ts'
 import { boardOf } from './jobs.ts'
 import { byPerson } from './message.ts'
 import { actorId, agentFor, type Agent } from './roster.ts'
-import { decide as decideFor, type Decision, type Wakeable } from './decide.ts'
+import { decide as decideFor, outsideIn, type Decision, type Wakeable } from './decide.ts'
 import { workThreadOf } from './work-thread.ts'
 import { REPLY_FILE } from '../scripts/lead-reply.ts'
 
@@ -123,7 +123,8 @@ const RECORD_WAIT_MS = 3_000
 /**
  * Whether a person's message wakes lead (any wake but `asked`): only in a work thread, the root New work's Enter posted
  * in the work's channel and recorded (lib/work-thread.ts), where the root is the owner's own and no task; then as
- * `decide` says for any agent. Anywhere else lead isn't woken by a mention: its tools and brief are for approved work.
+ * `decide` says for any agent, and never while the thread holds words from outside (decide's rule), named or not.
+ * Anywhere else lead isn't woken by a mention: its tools and brief are for approved work.
  */
 export async function proposeDecision(team: Board, read: { message: Message; task: unknown }, messages: Message[], id: string, env: Env, wait: number = RECORD_WAIT_MS): Promise<Decision> {
   const here = await boardOf(team)
@@ -137,6 +138,8 @@ export async function proposeDecision(team: Board, read: { message: Message; tas
   }
   if (!record || record.channel !== root.channel) return { wake: false, why: 'lead is woken by a person only in a work thread New work made' }
   if (!byPerson(root.by, owner) || read.task !== null) return { wake: false, why: "the work thread's root is not the owner's description" }
+  // Lead's proposal becomes a card the owner starts: no word from outside may shape it, named or not (askedDecision's rule).
+  if (outsideIn(messages, LEAD, id, config.agents.map((agent) => agent.profile))) return { wake: false, why: 'the work thread has words from outside in it' }
   return decide(messages, LEAD, id)
 }
 
