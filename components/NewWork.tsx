@@ -47,8 +47,9 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   const [problem, setProblem] = useState('')
   const [sheet, setSheet] = useState<WorkCard | null>(null)
   const [sending, setSending] = useState(false)
-  // The words from outside parade last handed over: while the box holds them, it is outside text.
-  const [handedBody, setHandedBody] = useState<string | null>(null)
+  // Words from outside parade were handed over: the box is outside text, whatever is done to it, until a Start, a
+  // close, a new hand-over or Clear outside text. Never read off the box's words: one letter changed would release it.
+  const [outside, setOutside] = useState(false)
   const id = useId()
   const checkId = useId()
   const mac = useMemo(() => (typeof navigator === 'undefined' ? true : onMac()), [])
@@ -60,17 +61,21 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   useEffect(() => {
     if (!initial) return
     setText(initial.text)
-    setHandedBody(initial.outside?.body ?? null)
+    setOutside(!!initial.outside)
     setChosen(null)
     setCheck(null)
     setProblem('')
   }, [initial])
-  // Full access is asked for each time: a composer closed and opened again is Sandboxed.
+  // Full access is asked for each time: a composer closed and opened again is Sandboxed. Outside text closed goes
+  // with its lock, so the box never opens again holding outside words as the owner's.
   useEffect(() => {
-    if (!props.open) setEdits(({ access: _access, ...rest }) => rest)
+    if (props.open) return
+    setEdits(({ access: _access, ...rest }) => rest)
+    if (outside) {
+      clear()
+      setOutside(false)
+    }
   }, [props.open])
-
-  const outside = handedBody !== null && text.includes(handedBody.trim())
   const locked = typed(text).type
   const type = locked ?? chosen ?? guessType(text)
   const guessed = !locked && chosen === null
@@ -89,10 +94,18 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     setSheet(outside ? { ...next.card, questions: 'owner', outside: true } : next.card)
   }
 
-  const clear = () => {
+  function clear() {
     setText('')
     setChosen(null)
     setCheck(null)
+  }
+
+  /** The box emptied and the outside words let go of: what is written next is the owner's. */
+  const letGo = () => {
+    clear()
+    setProblem('')
+    setOutside(false)
+    document.getElementById(id)?.focus()
   }
 
   // Enter: the description to lead, in a work channel and thread of its own (POST /api/jobs/propose). Nothing starts.
@@ -119,7 +132,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   const started = (work: Started) => {
     setSheet(null)
     setText('')
-    setHandedBody(null)
+    setOutside(false)
     setChosen(null)
     setCheck(null)
     props.onStarted(work)
@@ -207,7 +220,10 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
           </Pick>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className={cn('min-w-0 flex-1 text-sm text-pretty', problem ? 'text-warn' : 'text-muted-foreground')}>{problem || (outside ? FROM_OUTSIDE : '')}</p>
+          <div className="min-w-0 flex-1 text-sm text-pretty">
+            <p role="status" className={cn('m-0 inline', problem ? 'text-warn' : 'text-muted-foreground')}>{problem || (outside ? FROM_OUTSIDE : '')}</p>
+            {outside && <> <button type="button" className="text-link underline underline-offset-2" onClick={letGo}>Clear outside text</button></>}
+          </div>
           <Button variant="outline" aria-keyshortcuts="Enter" isLoading={sending} disabled={outside} title={outside ? FROM_OUTSIDE : undefined} onClick={() => void ask()}>
             Ask lead to plan
             <Kbd aria-hidden><CornerDownLeft /></Kbd>

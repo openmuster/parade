@@ -449,6 +449,57 @@ describe('run it here', () => {
     await page.close()
   })
 
+  it('keeps words from outside locked however they are edited, until the composer closes or they are cleared as outside', async () => {
+    hostRuns(true)
+    const TEXT = 'Rename the build step'
+    const id = await askOutside('asks-sticky', TEXT)
+    const { page } = await quietAsker(`/?c=asks-sticky&t=${id}`)
+    const runIt = () => drawer(page).getByRole('button', { name: 'Run it here' }).click()
+    await runIt()
+    const box = page.getByRole('dialog', { name: 'New work in #asks-sticky' })
+    const words = box.getByLabel('Describe the work')
+    const access = box.getByRole('button', { name: /^Access: Sandboxed/ })
+    const ask = box.getByRole('button', { name: /^Ask lead to plan/ })
+    await box.waitFor()
+    expect(await access.isDisabled()).toBe(true)
+
+    // One letter changed: still the outside words, still locked.
+    await words.fill(`/task ${TEXT.replace('build', 'bulid')}`)
+    expect(await access.isDisabled()).toBe(true)
+    expect(await ask.isDisabled()).toBe(true)
+    // Cleared, and other words written over them: locked all the same.
+    await words.fill('')
+    expect(await access.isDisabled()).toBe(true)
+    expect(await ask.isDisabled()).toBe(true)
+    await words.fill('My own words')
+    expect(await access.isDisabled()).toBe(true)
+    expect(await ask.isDisabled()).toBe(true)
+
+    // Closed and opened again: the outside words are gone with the lock, and the box is the owner's.
+    await page.keyboard.press('Escape')
+    await box.waitFor({ state: 'hidden' })
+    // On the same page, from the palette: nothing read afresh but the composer's own state.
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('dialog').getByRole('combobox').fill('new work')
+    await page.getByRole('option', { name: /New work/ }).click()
+    await box.waitFor()
+    expect(await words.inputValue()).toBe('')
+    expect(await access.isDisabled()).toBe(false)
+    expect(await ask.isDisabled()).toBe(false)
+    await page.keyboard.press('Escape')
+    await box.waitFor({ state: 'hidden' })
+
+    // Handed over again, then let go of with its own button: an empty box, unlocked.
+    await runIt()
+    await box.waitFor()
+    expect(await access.isDisabled()).toBe(true)
+    await box.getByRole('button', { name: 'Clear outside text' }).click()
+    expect(await words.inputValue()).toBe('')
+    expect(await access.isDisabled()).toBe(false)
+    expect(await ask.isDisabled()).toBe(false)
+    await page.close()
+  })
+
   it('isn\'t offered while the asker is listening: it will resume on your answer', async () => {
     hostRuns(true)
     startedBefore('asks-live')
