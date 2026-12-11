@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { composing } from '@/lib/keys'
 import { cn } from '@/lib/utils'
 import type { WorkSummary, WorkTask, WorkTaskState } from '@/lib/work-state'
@@ -33,10 +33,10 @@ const EDGE: Record<WorkTaskState, string> = {
   done: 'border-l-success',
 }
 
-/** A state's dot. Working pulses: the one thing on the card that moves. */
-export function StateDot({ state, className }: { state: WorkTaskState; className?: string }) {
+/** A state's dot. Working pulses: the one thing on the card that moves. `title`: it names its state to whoever points at it. */
+export function StateDot({ state, className, title = false }: { state: WorkTaskState; className?: string; title?: boolean }) {
   return (
-    <span className={cn('relative inline-flex size-2 flex-none rounded-full', DOT[state], className)} aria-hidden>
+    <span className={cn('relative inline-flex size-2 flex-none rounded-full', DOT[state], className)} title={title ? STATE_NAMES[state] : undefined} aria-hidden>
       {state === 'working' && <span className="absolute -inset-[3px] rounded-full border-[1.5px] border-live motion-safe:animate-pulse-ring" />}
     </span>
   )
@@ -69,6 +69,7 @@ export type WorkActions = {
 export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 'id' | 'title' | 'closed' | 'questions' | 'thread' | 'tasks'>; task: WorkTask; actions: WorkActions }) {
   const [busy, setBusy] = useState<string | null>(null)
   const why = actions.off
+  const named = useId()
   const run = (name: string, todo: () => Promise<unknown>) => async () => {
     setBusy(name)
     try {
@@ -80,7 +81,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
   const press = (name: string, label: string, todo: () => Promise<unknown>, extra: { variant?: 'default' | 'outline' | 'destructive'; off?: string | null } = {}) => {
     const off = why ?? extra.off ?? null
     return (
-      <Button size="sm" variant={extra.variant ?? 'default'} disabled={off !== null || busy !== null} isLoading={busy === name} title={off ?? undefined} aria-description={off ?? undefined} onClick={run(name, todo)}>
+      <Button size="sm" variant={extra.variant ?? 'default'} disabled={off !== null || busy !== null} isLoading={busy === name} title={off ?? undefined} aria-describedby={off !== null ? `${named}-off` : undefined} onClick={run(name, todo)}>
         {label}
       </Button>
     )
@@ -105,20 +106,14 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
       break
     case 'checkFailed':
       facts = <>attempt {task.attempt} of {task.attempts}{task.check ? <> · <code className="font-mono">{task.check}</code></> : null}</>
-      note = "Accept anyway needs the check held for you: this one failed for good, so retry it, or look at its work in its thread."
-      main = (
-        <>
-          {press('retry', 'Retry', () => act({ do: 'jobRetry' }), { off: work.closed ? 'This work was stopped.' : null })}
-          {press('accept', 'Accept anyway', () => act({ do: 'checkAccept' }), { variant: 'outline', off: note })}
-        </>
-      )
+      note = task.retry ? null : cantRetry(work.closed)
+      main = press('retry', 'Retry', () => act({ do: 'jobRetry' }), { off: note })
       break
-    case 'stopped': {
+    case 'stopped':
       facts = task.exit !== undefined ? `exit ${task.exit}` : task.stalled ? 'stalled' : 'stopped'
-      const cant = work.closed ? 'This work was stopped: start it again as new work.' : task.stalled || task.exit !== undefined || task.line !== 'Canceled' ? null : 'A canceled task stays canceled.'
-      main = press('retry', 'Restart', () => act({ do: 'jobRetry' }), { variant: 'outline', off: cant })
+      note = task.retry ? null : cantRetry(work.closed)
+      main = press('retry', 'Restart', () => act({ do: 'jobRetry' }), { variant: 'outline', off: note })
       break
-    }
     case 'waiting':
       facts = 'waits its turn'
       break
@@ -128,12 +123,12 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
   }
 
   return (
-    <li className={cn('work-task flex flex-col gap-1.5 rounded-lg border border-l-[3px] bg-card px-3 py-2.5', EDGE[task.state])} data-task={task.id} data-state={task.state} aria-label={`#${task.id} ${task.title}: ${STATE_NAMES[task.state]}`}>
+    <li className={cn('work-task flex flex-col gap-1.5 rounded-lg border border-l-[3px] bg-card px-3 py-2.5', EDGE[task.state])} data-task={task.id} data-state={task.state} aria-labelledby={`${named}-id ${named}-title ${named}-state`}>
       <div className="flex min-w-0 items-center gap-2">
         <StateDot state={task.state} />
-        <button type="button" className="font-mono text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => actions.openTask(task.id)} aria-label={`Open #${task.id}'s thread`}>#{task.id}</button>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{task.title}</span>
-        <span className="state flex-none text-xs font-medium text-muted-foreground">{STATE_NAMES[task.state]}</span>
+        <button type="button" id={`${named}-id`} className="font-mono text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => actions.openTask(task.id)} title={`Open #${task.id}'s thread`}>#{task.id}</button>
+        <span id={`${named}-title`} className="min-w-0 flex-1 truncate text-sm font-medium">{task.title}</span>
+        <span id={`${named}-state`} className="state flex-none text-xs font-medium text-muted-foreground">{STATE_NAMES[task.state]}</span>
       </div>
       {/* Two lines kept, said or not, so the card is as tall in every state. */}
       <p className={cn('line m-0 line-clamp-2 min-h-[2lh] text-sm break-words text-foreground/90', (task.state === 'waiting' || task.state === 'lead') && 'text-muted-foreground')}>{task.line}</p>
@@ -141,23 +136,44 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
       {task.state === 'needs' && task.asked !== undefined && <Question work={work} task={task} actions={actions} />}
       <div className="flex h-8 items-center gap-2" role="group" aria-label={`What to do with #${task.id}`}>
         {main}
-        {(why ?? note) && <span className="off min-w-0 truncate text-xs text-muted-foreground" title={(why ?? note)!}>{why ?? note}</span>}
+        {/* Why an action is off, in words on the card, not only in a tooltip. */}
+        {(why ?? note) && <span id={`${named}-off`} className="off line-clamp-2 min-w-0 text-xs leading-tight text-muted-foreground">{why ?? note}</span>}
       </div>
     </li>
   )
 }
 
-/** Stop is the whole work's: it says so, and asks once more before it closes the work. */
+/** Why Retry or Restart can do nothing for a task (`retry` null). */
+const cantRetry = (closed: boolean): string => (closed ? 'This work was stopped: start it again as new work.' : 'Nothing to restart: its claim lapses and the host starts it again, or it was canceled.')
+
+/**
+ * Stop is the whole work's: it says so, and asks once more before it closes the work. The safe answer takes the place
+ * the first button had, and the focus, so a double click keeps the work running; Escape keeps it running too.
+ */
 function StopWork({ work, busy, off, onStop }: { work: Pick<WorkSummary, 'title' | 'tasks'>; busy: string | null; off: string | null; onStop: () => Promise<void> }) {
   const [sure, setSure] = useState(false)
-  if (!sure) return <Button size="sm" variant="outline" disabled={off !== null || busy !== null} title={off ?? undefined} onClick={() => setSure(true)}>Stop work</Button>
+  const keep = useRef<HTMLButtonElement>(null)
+  const stop = useRef<HTMLButtonElement>(null)
+  const back = useRef(false)
+  useEffect(() => {
+    if (sure) keep.current?.focus()
+    else if (back.current) {
+      back.current = false
+      stop.current?.focus()
+    }
+  }, [sure])
+  const cancel = () => {
+    back.current = true
+    setSure(false)
+  }
+  if (!sure) return <Button ref={stop} size="sm" variant="outline" disabled={off !== null || busy !== null} title={off ?? undefined} onClick={() => setSure(true)}>Stop work</Button>
   return (
-    <>
+    <span className="contents" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel() } }}>
+      <Button ref={keep} size="sm" variant="outline" disabled={busy !== null} onClick={cancel}>Keep it running</Button>
       <Button size="sm" variant="destructive" isLoading={busy === 'stop'} disabled={off !== null || busy !== null} onClick={() => void onStop().finally(() => setSure(false))}>
         Stop all {work.tasks.length === 1 ? 'of it' : `${work.tasks.length} tasks`}
       </Button>
-      <Button size="sm" variant="ghost" tone="quiet" disabled={busy !== null} onClick={() => setSure(false)}>Keep it running</Button>
-    </>
+    </span>
   )
 }
 
@@ -168,6 +184,8 @@ function StopWork({ work, busy, off, onStop }: { work: Pick<WorkSummary, 'title'
  */
 function Question({ work, task, actions }: { work: Pick<WorkSummary, 'questions' | 'thread'>; task: WorkTask; actions: WorkActions }) {
   const escalation = task.escalation ?? null
+  // An approval hold (a worker's "ready to merge") is approved, not answered.
+  const approval = task.hold === 'awaiting_approval'
   const options = escalation?.options ?? []
   const [picked, setPicked] = useState<string>(escalation?.pick != null ? String(escalation.pick) : '')
   const [text, setText] = useState('')
@@ -177,7 +195,7 @@ function Question({ work, task, actions }: { work: Pick<WorkSummary, 'questions'
   const answerText = (): string => {
     const chosen = picked === '' ? null : options[Number(picked)]
     const words = text.trim()
-    if (!chosen) return words
+    if (!chosen) return words || (approval ? 'Approved.' : '')
     return `${letter(Number(picked))}. ${chosen.label}${words ? `\n\n${words}` : ''}`
   }
   const off = actions.off
@@ -219,12 +237,12 @@ function Question({ work, task, actions }: { work: Pick<WorkSummary, 'questions'
           ))}
         </RadioGroup>
       )}
-      <Label htmlFor={field} className="sr-only">Your answer to #{task.id}</Label>
+      <Label htmlFor={field} className="sr-only">{approval ? `Approve #${task.id}…` : `Your answer to #${task.id}`}</Label>
       <Textarea
         id={field}
         rows={2}
         value={text}
-        placeholder={options.length > 0 ? 'Add a note (optional)' : 'Your answer'}
+        placeholder={approval ? 'Approve… with a note (optional)' : options.length > 0 ? 'Add a note (optional)' : 'Your answer'}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !composing(event.nativeEvent)) {
@@ -233,10 +251,10 @@ function Question({ work, task, actions }: { work: Pick<WorkSummary, 'questions'
           }
         }}
       />
-      <p className="receiver m-0 text-xs text-foreground/80">Blocks #{task.id}. {off ? 'Your answer will wait on the board.' : `The host runs #${task.id} again on your answer.`}</p>
+      <p className="receiver m-0 text-xs text-foreground/80">Blocks #{task.id}. {off ? `The ${approval ? 'approval' : 'answer'} will wait on the board.` : `The host runs #${task.id} again once ${approval ? 'approved' : 'answered'}.`}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" disabled={!canAnswer} isLoading={busy === 'answer'} title={off ?? undefined} onClick={() => void answer()}>
-          {picked !== '' && options[Number(picked)] ? `Answer ${letter(Number(picked))}` : 'Answer'}
+          {approval ? 'Approve' : picked !== '' && options[Number(picked)] ? `Answer ${letter(Number(picked))}` : 'Answer'}
         </Button>
         <Button size="sm" variant="outline" disabled={off !== null || askWhy !== null || busy !== null} isLoading={busy === 'ask'} title={off ?? askWhy ?? undefined} onClick={() => void ask()}>Ask lead</Button>
         {askWhy && !off && <span className="text-xs text-muted-foreground">{askWhy}</span>}

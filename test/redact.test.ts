@@ -56,3 +56,31 @@ describe('redact', () => {
     expect(redact('AKIAIOSFODNN7EXAMPLE and AKIAIOSFODNN7EXAMPLF')).toBe(`${R} and ${R}`)
   })
 })
+
+describe('redact, fix round 1', () => {
+  it.each([
+    ['monkey=banana'],
+    ['pnpm ls --sort-key=name'],
+    ['KEY=\nnext line stays'],
+    ['the key: a word, and a token of thanks'],
+    ['a secret recipe and the password field'],
+  ])('leaves %j as it is', (text) => {
+    expect(redact(text)).toBe(text)
+  })
+
+  it.each([
+    ['MONKEY=banana', `MONKEY=${R}`],
+    ['password=hunter2', `password=${R}`],
+    ['DB_PASSWORD: hunter2', `DB_PASSWORD: ${R}`],
+    ['token: abc123def', `token: ${R}`],
+    ['SECRET="a \\"quoted\\" one" after', `SECRET=${R} after`],
+    ['{"TOKEN": "x1y2z3", "name": "ok"}', `{"TOKEN": ${R}, "name": "ok"}`],
+    ['Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.e30.abc', `Authorization: Bearer ${R}`],
+    ['git clone https://ada:s3cretpass@github.com/x/y.git', `git clone https://ada:${R}@github.com/x/y.git`],
+    ['gho_0123456789abcdefABCDEF0123456789abcd and ghs_0123456789abcdefABCDEF01', `${R} and ${R}`],
+    ['session ASIAIOSFODNN7EXAMPLE here', `session ${R} here`],
+  ])('redacts %j', (text, want) => {
+    expect(redact(text)).toBe(want)
+    expect(redact(want)).toBe(want)
+  })
+})

@@ -266,13 +266,17 @@ export function App() {
   }
   // A work's view (spec section 7): its work thread beside its tasks. The work list is read only by a page with the key.
   const working = view?.work ?? null
-  const jobs = useJobs(snapshot?.cursor ?? null, working !== null)
+  const jobs = useJobs(snapshot?.cursor ?? null, working)
   const works = jobs.list?.jobs ?? []
-  const work = working ? (works.find((entry) => entry.id === working) ?? null) : null
-  const openWork = (id: string) => {
-    const found = works.find((entry) => entry.id === id)
-    if (found) go({ channel: found.channel, thread: found.thread, board: false, work: found.id })
-  }
+  const work = working && jobs.detail?.job?.id === working ? jobs.detail.job : null
+  // The rail knows a work by its id alone: its channel and thread come with its detail, and the address takes them then.
+  const openWork = (id: string) => go({ channel: view?.channel ?? null, thread: null, board: false, work: id })
+  useEffect(() => {
+    if (!view?.work || !work || (view.channel === work.channel && view.thread === work.thread)) return
+    const next = { ...view, channel: work.channel, thread: work.thread }
+    history.replaceState(null, '', toUrl(next))
+    setView(next)
+  }, [view, work])
   /** Goes to a thread, at one of its replies when given one (`#m<id>`). */
   const goTo = (next: View, reply: number | null) => {
     history.pushState(null, '', toUrl(next) + (reply ? `#m${reply}` : ''))
@@ -608,7 +612,7 @@ export function App() {
   const workActions: Omit<WorkActions, 'off'> = {
     act: async (body) => {
       const done = await act<unknown>(body)
-      if (done) toast(body.do === 'jobStop' ? 'Work stopped' : body.do === 'takeOver' ? `#${body.task} is yours to answer` : body.do === 'checkAccept' ? `#${body.task} is accepted` : `#${body.task} runs again`)
+      if (done) toast(body.do === 'jobStop' ? 'Work stopped' : body.do === 'takeOver' ? `#${body.task} is yours to answer` : `#${body.task} runs again`)
       await jobs.refresh()
       return done
     },
@@ -702,9 +706,9 @@ export function App() {
       {/* On a phone the drawer lies over the channel: the channel stays as it was under it, out of reach until it closes. */}
       {working && (
         <>
-          {open ? threadDrawer(open) : view?.thread ? <ThreadDrawerOpening channel={where} onClose={closeThread} /> : <NoWorkThread channel={work?.channel ?? where} onChannel={() => go({ channel: work?.channel ?? where, thread: null, board: false })} />}
+          {open ? threadDrawer(open) : view?.thread || !work ? <ThreadDrawerOpening channel={where} onClose={closeThread} /> : <NoWorkThread channel={work?.channel ?? where} onChannel={() => go({ channel: work?.channel ?? where, thread: null, board: false })} />}
           <Resizer key="work" label="Resize the work thread and its tasks" onChange={setSplit} />
-          <WorkView id={working} work={work} loaded={jobs.list !== null || jobs.refused} hostDown={jobs.list?.hostDown ?? false} actions={workActions} live={<Live live={state.live} notice={notice} />} />
+          <WorkView id={working} work={work} loaded={jobs.detail !== null || jobs.refused} hostDown={jobs.detail?.hostDown ?? jobs.list?.hostDown ?? false} actions={workActions} live={<Live live={state.live} notice={notice} />} />
         </>
       )}
       <section className={cn(panel, 'stream', (listing || working) && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>

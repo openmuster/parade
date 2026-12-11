@@ -1,8 +1,8 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import type { WorkSummary } from '@/lib/work-state'
+import type { WorkSummary, WorkTaskState } from '@/lib/work-state'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { Spinner } from '@keystoneui/react/spinner'
 import { STATE_NAMES, StateDot, WorkTaskCard, type WorkActions } from './cards/WorkTaskCard'
@@ -15,20 +15,44 @@ export const HOST_DOWN = "parade's host isn't running: nothing starts or stops, 
  * from GET /api/jobs, which takes them from the job's record and the board, never from the channel's other tasks.
  * Over them, one line that always keeps its room: the host running the work, or a banner when it isn't.
  */
+/** The states a task turning into is said aloud: the ones that want the owner. */
+const ANNOUNCED: ReadonlySet<WorkTaskState> = new Set(['needs', 'checkFailed', 'stopped'])
+
+/** What changed for the owner since the last read, in a sentence: a task that now needs them, failed or stopped. */
+function useAnnounce(work: WorkSummary | null): string {
+  const was = useRef<{ id: string; states: Map<number, WorkTaskState> } | null>(null)
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    if (!work) return
+    const before = was.current?.id === work.id ? was.current.states : null
+    was.current = { id: work.id, states: new Map(work.tasks.map((task) => [task.id, task.state])) }
+    // The first read of a work says nothing: only a change is news.
+    if (!before) return
+    const turned = work.tasks.filter((task) => ANNOUNCED.has(task.state) && before.get(task.id) !== task.state)
+    if (turned.length > 0) setSaid(turned.map((task) => `#${task.id} ${task.title}: ${STATE_NAMES[task.state]}`).join('. '))
+  }, [work])
+  return said
+}
+
 export function WorkView(props: { id: string; work: WorkSummary | null; loaded: boolean; hostDown: boolean; actions: Omit<WorkActions, 'off'>; live?: ReactNode }) {
   const { work } = props
   const off = props.hostDown ? HOST_DOWN : null
+  const said = useAnnounce(work)
   return (
     <section className="panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel" aria-label="Work">
       <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
-        {work && <StateDot state={work.state} />}
+        {/* The dot and the state keep their room before the work is read, so the title doesn't move when they come. */}
+        <span className="flex size-2 flex-none items-center">{work && <StateDot state={work.state} title />}</span>
         <h2 className="m-0 min-w-0 flex-1 truncate text-sm font-semibold">{work?.title ?? 'Work'}</h2>
-        {work && <span className="flex-none text-xs text-muted-foreground">{work.closed ? 'Stopped' : STATE_NAMES[work.state]}</span>}
+        <span className="w-24 flex-none text-end text-xs text-muted-foreground">{work ? STATE_NAMES[work.state] : ''}</span>
         {props.live}
       </div>
       {/* One line, always there, so the cards never move when the host comes or goes. */}
+      {/* Said once, when the host goes: the line below stays a status, there either way. */}
+      <div role="alert" className="sr-only">{props.hostDown ? HOST_DOWN : ''}</div>
+      <div data-announce role="status" aria-live="polite" className="sr-only">{said}</div>
       <div
-        role={props.hostDown ? 'alert' : 'status'}
+        role="status"
         className={cn('host flex h-12 flex-none items-center border-b px-3 text-xs text-pretty', props.hostDown ? 'border-warn/40 bg-warn/[0.06] text-warn' : 'text-muted-foreground')}
         data-host={props.hostDown ? 'down' : 'up'}
       >

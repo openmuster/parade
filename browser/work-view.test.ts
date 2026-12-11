@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { chromium, type Browser, type Page, type Route } from 'playwright'
 import { board, type Board } from '@openmuster/muster'
-import type { WorkList, WorkSummary, WorkTask } from '../lib/work-state.ts'
+import type { WorkSummary, WorkTask } from '../lib/work-state.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 
@@ -56,18 +56,28 @@ const tasks = (): WorkTask[] => [
     id: 13, title: 'Ship the marks', state: 'needs', line: 'Raise the cap, or ship without marks?', asked: 77,
     escalation: { question: 'Raise the core wasm cap by 3 KB, or ship without web signer marks?', reason: null, options: [{ label: 'Raise the cap', leadsTo: 'marks on web, merge today' }, { label: 'Marks off on web', leadsTo: 'no cap change' }], pick: 1 },
   },
-  { id: 14, title: 'Fix the tests', state: 'checkFailed', line: 'FAIL src/pager.test.ts', attempt: 3, attempts: 3, check: 'pnpm test' },
-  { id: 15, title: 'Write the docs', state: 'stopped', line: 'the agent exited 137', exit: 137 },
+  { id: 14, title: 'Fix the tests', state: 'checkFailed', line: 'FAIL src/pager.test.ts', attempt: 3, attempts: 3, check: 'pnpm test', retry: 'reopen' },
+  { id: 15, title: 'Write the docs', state: 'stopped', line: 'the agent exited 137', exit: 137, retry: 'reopen' },
   { id: 16, title: 'Then the notes', state: 'waiting', line: 'Waiting on #15' },
   { id: 17, title: 'Trim the bundle', state: 'done', line: 'Bundle down 2 KB', branch: 'muster/1a2b3c4d/17' },
 ]
 const workOf = (over: Partial<WorkSummary> = {}): WorkSummary => ({ id: JOB, title: 'Show who signed each change', channel, thread: root, closed: false, questions: 'lead', state: 'needs', tasks: tasks(), ...over })
 
-/** Answers GET /api/jobs with `list()`, read at each ask, and POST /api/act, keeping what the page sent. */
-function routes(page: Page, list: () => WorkList) {
+type Listed = { hostDown: boolean; jobs: WorkSummary[] }
+
+/**
+ * Answers GET /api/jobs from `list()`, read at each ask (the rail's briefs, or one work in full for `?id=`), and POST
+ * /api/act, keeping what the page sent.
+ */
+function routes(page: Page, list: () => Listed) {
   const sent: Record<string, unknown>[] = []
   const reply = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: body }) })
-  void page.route('**/api/jobs', (route) => reply(route, list()))
+  void page.route('**/api/jobs**', (route) => {
+    const now = list()
+    const id = new URL(route.request().url()).searchParams.get('id')
+    if (id !== null) return reply(route, { hostDown: now.hostDown, job: now.jobs.find((job) => job.id === id) ?? null })
+    return reply(route, { hostDown: now.hostDown, jobs: now.jobs.map(({ id: job, title, state }) => ({ id: job, title, state })) })
+  })
   void page.route('**/api/act', (route) => {
     sent.push(route.request().postDataJSON() as Record<string, unknown>)
     return reply(route, {})
@@ -76,6 +86,7 @@ function routes(page: Page, list: () => WorkList) {
 }
 
 const card = (page: Page, id: number) => page.locator(`li.work-task[data-task="${id}"]`)
+const buttonsOf = async (page: Page, id: number) => (await card(page, id).getByRole('group', { name: `What to do with #${id}` }).getByRole('button').allInnerTexts()).map((text) => text.trim())
 const workPath = () => `/?c=${encodeURIComponent(channel)}&t=${root}&v=work&w=${JOB}`
 
 beforeAll(async () => {
@@ -115,7 +126,7 @@ describe('the work view', () => {
     await page.locator('aside.drawer').getByText('With keys checked against the account directory.').waitFor()
     expect(await page.getByRole('region', { name: 'Work' }).getByRole('heading').innerText()).toBe('Show who signed each change')
 
-    const buttons = async (id: number) => (await card(page, id).getByRole('group', { name: `What to do with #${id}` }).getByRole('button').allInnerTexts()).map((text) => text.trim())
+    const buttons = (id: number) => buttonsOf(page, id)
     expect(await card(page, 11).getAttribute('data-state')).toBe('working')
     expect(await card(page, 11).innerText()).toContain('Reading src/pager.ts')
     expect(await buttons(11)).toEqual(['Stop work'])
@@ -125,11 +136,10 @@ describe('the work view', () => {
     await card(page, 13).getByRole('group', { name: 'Needs your answer on #13' }).waitFor()
     expect(await card(page, 14).innerText()).toContain('attempt 3 of 3')
     expect(await card(page, 14).innerText()).toContain('FAIL src/pager.test.ts')
-    expect(await buttons(14)).toEqual(['Retry', 'Accept anyway'])
+    // Muster fails a task whose check used its attempts: there is no hold to accept it from, so no Accept anyway.
+    expect(await buttons(14)).toEqual(['Retry'])
     expect(await card(page, 14).getByRole('button', { name: 'Retry' }).isEnabled()).toBe(true)
-    // Muster fails a task whose check used its attempts: there is no hold for Accept anyway, and it says so.
-    expect(await card(page, 14).getByRole('button', { name: 'Accept anyway' }).isDisabled()).toBe(true)
-    expect(await card(page, 14).locator('.off').innerText()).toMatch(/failed for good/)
+    expect(await page.getByRole('button', { name: /Accept anyway/ }).count()).toBe(0)
     expect(await card(page, 15).innerText()).toContain('exit 137')
     expect(await buttons(15)).toEqual(['Restart'])
     expect(await buttons(16)).toEqual([])
@@ -171,6 +181,16 @@ describe('the work view', () => {
     await card(page, 14).getByRole('button', { name: 'Retry' }).click()
     await card(page, 15).getByRole('button', { name: 'Restart' }).click()
     // Stop is the whole work's, and asks once more.
+    // Stop is the whole work's: it asks again, the safe answer first and focused, so a second click keeps it running.
+    await card(page, 11).getByRole('button', { name: 'Stop work' }).dblclick()
+    expect(await buttonsOf(page, 11)).toEqual(['Stop work'])
+    await card(page, 11).getByRole('button', { name: 'Stop work' }).click()
+    expect(await buttonsOf(page, 11)).toEqual(['Keep it running', 'Stop all 7 tasks'])
+    await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Keep it running')
+    await page.keyboard.press('Escape')
+    await card(page, 11).getByRole('button', { name: 'Stop work' }).waitFor()
+    await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Stop work')
+    expect(sent.some((body) => body.do === 'jobStop')).toBe(false)
     await card(page, 11).getByRole('button', { name: 'Stop work' }).click()
     await card(page, 11).getByRole('button', { name: 'Stop all 7 tasks' }).click()
     await expect.poll(() => sent.filter((body) => body.do !== 'answer' && body.do !== 'reply')).toEqual([
@@ -195,7 +215,7 @@ describe('the work view', () => {
     const after = await Promise.all([11, 13, 17].map(async (id) => (await card(page, id).boundingBox())!.y))
     expect(after).toEqual(before)
     for (const id of [11, 12, 13, 14, 15]) {
-      const all = card(page, id).getByRole('button', { name: /Stop work|Take over|Answer|Ask lead|Retry|Accept anyway|Restart/ })
+      const all = card(page, id).getByRole('button', { name: /Stop work|Take over|Answer|Ask lead|Retry|Restart/ })
       for (const button of await all.all()) expect(await button.isDisabled(), `#${id} ${await button.innerText()}`).toBe(true)
       expect(await card(page, id).locator('.off').innerText()).toContain("parade's host isn't running")
     }
@@ -218,5 +238,31 @@ describe('the work view', () => {
     expect(await keyless.getByRole('navigation').getByRole('list', { name: 'Work' }).count()).toBe(0)
     expect(await keyless.locator('[data-work]').count()).toBe(0)
     await keyless.close()
+  })
+})
+
+describe('the work view, fix round 1', () => {
+  it('says why Restart can do nothing, an approval asks to approve, and a task turning to Needs you is announced', async () => {
+    let list: WorkTask[] = [
+      { id: 21, title: 'Crashed run', state: 'stopped', line: 'Its run ended', exit: 1, retry: null },
+      { id: 22, title: 'Merge it', state: 'needs', line: 'ready to merge: branch muster/1a2b3c4d/22', asked: 90, hold: 'awaiting_approval', escalation: null },
+      { id: 23, title: 'Read more', state: 'working', line: 'Reading' },
+    ]
+    const page = await open(workPath(), true, (at) => routes(at, () => ({ hostDown: false, jobs: [workOf({ tasks: list })] })))
+    await card(page, 21).waitFor()
+    expect(await card(page, 21).getByRole('button', { name: 'Restart' }).isDisabled()).toBe(true)
+    expect(await card(page, 21).locator('.off').innerText()).toMatch(/\S/)
+    expect(await card(page, 21).locator('.off').isVisible()).toBe(true)
+    // Each card is named by its own words: its number, title and state.
+    expect(await card(page, 21).getAttribute('aria-labelledby')).toBeTruthy()
+    expect(await card(page, 21).getAttribute('aria-label')).toBeNull()
+    await card(page, 22).getByRole('button', { name: 'Approve' }).waitFor()
+    expect(await card(page, 22).getByRole('textbox', { name: /Approve/ }).count()).toBe(1)
+    expect(await card(page, 22).getByText('Your answer').count()).toBe(0)
+    list = [list[0]!, list[1]!, { ...list[2]!, state: 'needs', line: 'Which way?', asked: 91, escalation: null }]
+    await expect.poll(() => page.locator('[data-announce]').innerText(), { timeout: 15_000 }).toContain('#23 Read more: Needs you')
+    // The rail's dot says its state to whoever points at it.
+    expect(await page.locator('[data-work] [title]').first().getAttribute('title')).toBe('Needs you')
+    await page.close()
   })
 })

@@ -1,6 +1,7 @@
-// What the page may show of words it didn't write (a worker's last line, a check's output): secret-shaped strings
-// become [REDACTED] (spec section 11). Meant for display only: it is a net for the shapes that leak most, not a
-// guarantee, so nothing that holds a secret is sent to the page on purpose. Prose and commit SHAs pass unchanged.
+// What the page may show of words it didn't write (a worker's last line, a check's output, an escalated question):
+// secret-shaped strings become [REDACTED] (spec section 11). Meant for display only: it is a net for the shapes that
+// leak most, not a guarantee, so nothing that holds a secret is sent to the page on purpose. Prose and commit SHAs
+// pass unchanged.
 
 const R = '[REDACTED]'
 
@@ -10,19 +11,34 @@ const TOKENS: RegExp[] = [
   /-----BEGIN [A-Z0-9 ]+-----[\s\S]*?(?:-----END [A-Z0-9 ]+-----|$)/g,
   /\bsk-ant-[A-Za-z0-9_-]{8,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
-  /\bghp_[A-Za-z0-9]{16,}/g,
+  /\bgh[pousr]_[A-Za-z0-9]{16,}/g,
   /\bxox[bp]-[A-Za-z0-9-]{10,}/g,
-  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
   // muster's: `mu1.<claims>.<signature>`, base64url.
   /\bmu1\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*/g,
 ]
 
-/** `NAME=value` where the name ends in KEY, TOKEN, SECRET or PASSWORD: the value goes, quoted or not; the name stays. */
-const ASSIGNMENT = /\b([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD))(\s*=\s*)("[^"\n]*"?|'[^'\n]*'?|[^\s"']+)/gi
+/** What follows a name: a quoted value (escaped quotes and all, or cut short), else a run of anything but space and quotes. */
+const VALUE = String.raw`("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?|[^\s"',}]+)`
+
+/**
+ * `NAME=value` or `NAME: value`, the name maybe quoted (JSON): an uppercase identifier ending in KEY, TOKEN, SECRET or
+ * PASSWORD, or the words password, secret and token. The value goes, the name stays. Case counts: `--sort-key=name`
+ * and `monkey=banana` are left alone. Never across a line.
+ */
+const ASSIGNMENT = new RegExp(String.raw`(["']?)\b([A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)|password|secret|token)\b\1([ \t]*[=:][ \t]*)` + VALUE, 'g')
+
+/** A header's credentials: `Authorization: Bearer <value>` keeps the scheme. */
+const AUTHORIZATION = /\b(Authorization:[ \t]*(?:Bearer|Basic|Token)[ \t]+)[^\s"']+/gi
+
+/** A password in an address: `scheme://user:password@host` keeps the user. */
+const USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:)[^\s@/]+@/gi
 
 export function redact(text: string): string {
   let out = text
   for (const shape of TOKENS) out = out.replace(shape, R)
+  out = out.replace(AUTHORIZATION, (whole, head: string) => (whole.slice(head.length) === R ? whole : `${head}${R}`))
+  out = out.replace(USERINFO, `$1${R}@`)
   // A value already redacted stays as it is, so redact() of its own output changes nothing.
-  return out.replace(ASSIGNMENT, (whole, name: string, equals: string, value: string) => (value === R ? whole : `${name}${equals}${R}`))
+  return out.replace(ASSIGNMENT, (whole, quote: string, name: string, equals: string, value: string) => (value === R ? whole : `${quote}${name}${quote}${equals}${R}`))
 }

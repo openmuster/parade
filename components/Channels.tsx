@@ -7,7 +7,7 @@ import { browserStore } from '@/lib/drafts'
 import type { ChannelUnread } from '@/lib/reads'
 import { cn } from '@/lib/utils'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubItem } from '@/components/kit/sidebar'
-import type { WorkSummary } from '@/lib/work-state'
+import type { WorkBrief } from '@/lib/work-state'
 import { unreadLabel, UnreadBadge } from './Unread'
 import { STATE_NAMES, StateDot } from './cards/WorkTaskCard'
 
@@ -102,7 +102,7 @@ export function Channels(props: { paths: string[]; current: string | null; unrea
  * The rail's Work list (spec section 7): each work of this board, the latest first, with a dot for its most urgent
  * task's state. Shown only to a page with the key, which GET /api/jobs asks for. A work's line opens its view.
  */
-export function WorkList(props: { works: Pick<WorkSummary, 'id' | 'title' | 'state' | 'closed'>[]; current: string | null; onOpen: (id: string) => void }) {
+export function WorkList(props: { works: WorkBrief[]; current: string | null; onOpen: (id: string) => void }) {
   return (
     <SidebarMenu className="max-md:flex-row max-md:items-center max-md:gap-1" aria-label="Work">
       {props.works.map((work) => (
@@ -111,13 +111,13 @@ export function WorkList(props: { works: Pick<WorkSummary, 'id' | 'title' | 'sta
             isActive={work.id === props.current}
             className={line}
             aria-current={work.id === props.current}
-            aria-label={`${work.title}: ${work.closed && work.state !== 'done' ? 'Stopped' : STATE_NAMES[work.state]}`}
+            aria-label={`${work.title}: ${STATE_NAMES[work.state]}`}
             title={work.title}
             data-work={work.id}
             data-state={work.state}
             onClick={() => props.onOpen(work.id)}
           >
-            <StateDot state={work.state} className="mx-0.5" />
+            <StateDot state={work.state} className="mx-0.5" title />
             <span className="min-w-0 flex-1 truncate">{work.title}</span>
           </SidebarMenuButton>
         </SidebarMenuItem>

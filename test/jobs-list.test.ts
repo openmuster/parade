@@ -11,7 +11,7 @@ import { hostRecord } from '../lib/host-record.ts'
 import { boardOf, cardHash, jobsDir, saveJob, type Job } from '../lib/jobs.ts'
 import { formatted } from '../lib/lead.ts'
 import { ESCALATE_AFTER } from '../lib/routing.ts'
-import type { WorkList } from '../lib/work-state.ts'
+import { readThreads, workList, type WorkDetail, type WorkList } from '../lib/work-state.ts'
 
 const KEY = 'test-key-0123456789abcdef'
 const HOST = '127.0.0.1:4310'
@@ -58,11 +58,20 @@ const liveRun = (id: number): number => {
   return child.pid!
 }
 
-const get = (cookie: string | null = `parade_key=${KEY}`): Request => new Request(`http://${HOST}/api/jobs`, { headers: { host: HOST, ...(cookie ? { cookie } : {}) } })
+const get = (cookie: string | null = `parade_key=${KEY}`, query = ''): Request => new Request(`http://${HOST}/api/jobs${query}`, { headers: { host: HOST, ...(cookie ? { cookie } : {}) } })
 
+/** The rail's list: each work's id, title and state, and nothing more. */
 async function list(): Promise<WorkList> {
   const response = await GET(get())
   const body = (await response.json()) as { ok: WorkList; error?: unknown }
+  expect(body.error).toBeUndefined()
+  return body.ok
+}
+
+/** One work in full, as its view reads it. */
+async function detail(id: string): Promise<WorkDetail> {
+  const response = await GET(get(`parade_key=${KEY}`, `?id=${encodeURIComponent(id)}`))
+  const body = (await response.json()) as { ok: WorkDetail; error?: unknown }
   expect(body.error).toBeUndefined()
   return body.ok
 }
@@ -81,7 +90,8 @@ const task = async (text = 'Fix the pager', extra: Record<string, unknown> = {})
 const claim = async (id: number, verifier = false): Promise<string> => (await worker.taskClaim({ id, ...(verifier ? { verifier: VERIFIER } : {}) } as Parameters<Board['taskClaim']>[0]) as { token: string }).token
 
 const one = async (id: number) => {
-  const found = (await list()).jobs.flatMap((entry) => entry.tasks).find((entry) => entry.id === id)
+  const works = await Promise.all((await list()).jobs.map(async (entry) => (await detail(entry.id)).job))
+  const found = works.flatMap((entry) => entry?.tasks ?? []).find((entry) => entry.id === id)
   expect(found).toBeDefined()
   return found!
 }
@@ -94,11 +104,12 @@ describe('GET /api/jobs', () => {
 
   it('says when the host is down, and still reads the work from the job files and the board', async () => {
     const id = await task()
-    job([id])
+    const saved = job([id])
     hostUp(false)
     const read = await list()
     expect(read.hostDown).toBe(true)
-    expect(read.jobs.map((entry) => entry.tasks[0]!.id)).toEqual([id])
+    expect(read.jobs.map((entry) => entry.id)).toEqual([saved.id])
+    expect((await detail(saved.id)).job!.tasks.map((entry) => entry.id)).toEqual([id])
     hostUp(true)
     expect((await list()).hostDown).toBe(false)
   })
@@ -250,12 +261,115 @@ describe('GET /api/jobs', () => {
     await worker.taskComplete({ id: done, token: await claim(done), result: 'ok' })
     const asking = await task('Fix the pager')
     await worker.taskBlock({ id: asking, token: await claim(asking), kind: 'needs_input', reason: 'Which?' })
-    job([done, asking], { escalated: [asking] })
-    const [work] = (await list()).jobs
+    const saved = job([done, asking], { escalated: [asking] })
+    // The rail's list carries only what the rail draws.
+    expect((await list()).jobs).toEqual([{ id: saved.id, title: 'Write the notes', state: 'needs' }])
+    const work = (await detail(saved.id)).job
     expect(work!.state).toBe('needs')
     expect(work!.title).toBe('Write the notes')
     expect(work!.channel).toBe(channel)
     // Paths stay off the list: the page needs none of them here.
     expect(JSON.stringify(work)).not.toContain('/src/app')
+  })
+})
+
+describe('GET /api/jobs, fix round 1', () => {
+  it('a work id that is not this board\'s, or not one, reads as no work', async () => {
+    expect((await detail('job-nothere-abcd')).job).toBeNull()
+    expect((await detail('../etc')).job).toBeNull()
+  })
+
+  it('redacts what the host sent up: the question, the reason, and each option', async () => {
+    const id = await task()
+    const token = await claim(id)
+    await worker.taskBlock({ id, token, kind: 'needs_input', reason: 'Which key?' })
+    await team.reply({ to: id, text: formatted({ do: 'escalate', question: 'Use API_KEY=abc123 here?', options: [{ label: 'Use ghp_0123456789abcdefABCDEF0123456789abcd', leadsTo: 'set TOKEN=xyz' }, { label: 'No', leadsTo: 'ask again' }], pick: null, blocks: [] }, id) })
+    job([id], { escalated: [id] })
+    const got = await one(id)
+    expect(got.escalation).toEqual({ question: 'Use API_KEY=[REDACTED] here?', reason: null, options: [{ label: 'Use [REDACTED]', leadsTo: 'set TOKEN=[REDACTED]' }, { label: 'No', leadsTo: 'ask again' }], pick: null })
+  })
+
+  it('shows no escalation older than the question asked now', async () => {
+    const id = await task()
+    let token = await claim(id)
+    await worker.taskBlock({ id, token, kind: 'needs_input', reason: 'Q1?' })
+    await team.reply({ to: id, text: "Needs your answer on #" + id + ": lead didn't answer within 10 minutes. The question is above in this thread." })
+    await team.taskAnswer({ ids: [id], text: 'A1' })
+    await new Promise((done) => setTimeout(done, 20))
+    token = await claim(id)
+    await worker.taskBlock({ id, token, kind: 'needs_input', reason: 'Q2?' })
+    job([id])
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + ESCALATE_AFTER + 1000)
+    try {
+      const got = await one(id)
+      expect(got.state).toBe('needs')
+      expect(got.line).toBe('Q2?')
+      expect(got.escalation).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says what Restart would do: clear a stall, reopen a failure, or nothing', async () => {
+    const stalled = await task()
+    const failed = await task()
+    await worker.taskFail({ id: failed, token: await claim(failed), reason: 'crashed' })
+    const canceled = await task()
+    await team.taskCancel({ id: canceled })
+    const gone = await task()
+    await claim(gone)
+    job([stalled, failed, canceled, gone], { runs: { [stalled]: { pid: null, run: 3, state: 'exited', exit: 0, stalled: true }, [gone]: { pid: 999_999, run: 1, state: 'running' } } })
+    expect((await one(stalled)).retry).toBe('stall')
+    expect((await one(failed)).retry).toBe('reopen')
+    expect((await one(canceled)).retry).toBeNull()
+    expect((await one(gone)).retry).toBeNull()
+    const closed = await task()
+    await worker.taskFail({ id: closed, token: await claim(closed), reason: 'crashed' })
+    job([closed], { closed: true })
+    expect((await one(closed)).retry).toBeNull()
+  })
+
+  it('names the branch the thread names, before the one it works out', async () => {
+    const id = await task()
+    const token = await claim(id)
+    await worker.reply({ to: id, text: `Brought in as muster/0badc0de/${id}` })
+    await worker.taskComplete({ id, token, result: 'ok' })
+    job([id])
+    expect((await one(id)).branch).toBe(`muster/0badc0de/${id}`)
+  })
+})
+
+describe('workList: what one read costs', () => {
+  it('reads a board once in two seconds while nothing moves, and once for asks made together', async () => {
+    const id = await task()
+    job([id])
+    const spy = vi.spyOn(team, 'readThread')
+    try {
+      await Promise.all([workList(team), workList(team)])
+      const first = spy.mock.calls.length
+      expect(first).toBeGreaterThan(0)
+      await workList(team)
+      expect(spy.mock.calls.length).toBe(first)
+      // The board moved: read again.
+      await team.post({ channel, text: 'news' })
+      await workList(team)
+      expect(spy.mock.calls.length).toBeGreaterThan(first)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('reads at most six threads at once', async () => {
+    let now = 0
+    let most = 0
+    const slow = async (n: number) => {
+      most = Math.max(most, ++now)
+      await new Promise((done) => setTimeout(done, 5))
+      now--
+      return n
+    }
+    expect(await readThreads(Array.from({ length: 20 }, (_, n) => n), slow)).toEqual(Array.from({ length: 20 }, (_, n) => n))
+    expect(most).toBe(6)
   })
 })
