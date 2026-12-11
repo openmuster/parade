@@ -150,7 +150,7 @@ describe('proposalToCard', () => {
       questions: 'lead',
       tasks: [
         { text: 'Step 1\n\nDo step 1.', worker: 'worker', check: 'pnpm test' },
-        { text: 'Step 2\n\nDo step 2.', worker: 'worker', check: null },
+        { text: 'Step 2\n\nDo step 2.', worker: 'worker', check: null, waitsOn: [0] },
       ],
     })
     expect(readCardValue(card, '/')).toEqual(card)

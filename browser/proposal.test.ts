@@ -150,6 +150,23 @@ describe('the proposal card', () => {
     await page.close()
   })
 
+  it('starts a proposal whose tasks wait on each other: the card sends the waits, and the server shows the stages', async () => {
+    hostRuns(true)
+    const { channel, root } = await workThread(block(proposalOf([task(1), task(2, [0]), task(3, [0])])))
+    const page = await open(`/?c=${channel}&t=${root}`)
+    const sent = jobRoutes(page)
+    await card(page).waitFor()
+    expect(await card(page).getByRole('note').count()).toBe(0)
+    await card(page).getByRole('button', { name: 'Start' }).click()
+    await expect.poll(() => sent.sheet.length).toBe(1)
+    expect((sent.sheet[0]!.card as { tasks: unknown[] }).tasks).toEqual([
+      { text: 'Step 1\n\nDo step 1, all of it.', worker: 'worker', check: null },
+      { text: 'Step 2\n\nDo step 2, all of it.', worker: 'worker', check: null, waitsOn: [0] },
+      { text: 'Step 3\n\nDo step 3, all of it.', worker: 'worker', check: null, waitsOn: [0] },
+    ])
+    await page.close()
+  })
+
   it('shows a block that does not parse as its text, with "ask again"', async () => {
     hostRuns(true)
     const { channel, root } = await workThread(block(proposalOf([task(1, [1])])))
@@ -240,7 +257,7 @@ describe('the proposal card', () => {
     await page.close()
   })
 
-  it('groups more than 4 tasks into stages, later ones folded, suggests a split past 8, and holds Start back for tasks that wait', async () => {
+  it('groups more than 4 tasks into stages, later ones folded, suggests a split past 8, and lets tasks that wait start as a Plan', async () => {
     hostRuns(true)
     const nine = [task(1), task(2), task(3, [0]), task(4, [2]), task(5), task(6), task(7), task(8), task(9)]
     const { channel, root } = await workThread(block(proposalOf(nine)))
@@ -253,8 +270,8 @@ describe('the proposal card', () => {
     await card(page).getByText('Stage 3 · 1 task').click()
     expect(await card(page).getByText('Step 4').isVisible()).toBe(true)
     await card(page).getByText('More than 8 tasks').waitFor()
-    expect(await card(page).getByRole('button', { name: 'Start' }).isDisabled()).toBe(true)
-    await card(page).getByText('Its tasks wait on each other').waitFor()
+    expect(await card(page).getByRole('button', { name: 'Start' }).isDisabled()).toBe(false)
+    expect(await card(page).getByText('Its tasks wait on each other').count()).toBe(0)
     await page.close()
   })
 

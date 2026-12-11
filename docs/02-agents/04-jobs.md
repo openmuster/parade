@@ -143,8 +143,9 @@ The thread is marked started (a file made only if new) before anything is made, 
 anything. If a Start fails before its job is saved, the mark is taken back and the budget cleared; if it fails
 after (letting the tasks go), the job is closed, its tasks called off, and the thread stays started.
 
-A proposal whose tasks wait on each other can't be started yet: a card has no dependencies, and its tasks would
-all run at once. `pnpm job start` refuses a card that names a work thread: start a proposal from the page.
+A proposal whose tasks wait on each other starts as a Plan: the card carries each task's `waitsOn`, and the sheet
+shows the stages they run in (see [a Plan, stage by stage](#a-plan-stage-by-stage)). `pnpm job start` refuses a card
+that names a work thread: start a proposal from the page.
 
 ## The card
 
@@ -173,9 +174,58 @@ The job as you approve it, less what parade fills in. `test/fixtures/cards/one-t
   from `parade.config.ts` ($5 and 45m), shown on the sheet. `questions`: `lead` (lead first, then you) or
   `owner`.
 - Each task: its `text`, the `worker` profile it runs as (one of `work.workers` in `parade.config.ts`, never
-  an agent's profile such as `claude` or `parade-lead`), and a `check` command or `null`.
+  an agent's profile such as `claude` or `parade-lead`), and a `check` command or `null`. Optionally `waitsOn`:
+  the indexes, from 0, of earlier tasks it waits for. A card with any is a Plan.
 
-Fields parade doesn't know are refused. Tasks in one card run side by side: nothing waits on anything yet.
+Fields parade doesn't know are refused. Tasks with no `waitsOn` run side by side.
+
+## A Plan, stage by stage
+
+A card whose tasks wait on each other is a Plan. `waitsOn` names earlier tasks only, each once. Each task goes in a
+stage by how deep it waits: stage 1 waits on nothing, and a task that waits goes one stage after the deepest task it
+names. A stage starts once the whole stage before it is done, so a task may wait on more than it named; the sheet
+shows the stages as they will run:
+
+```
+Start "Show who signed" · Plan · 4 tasks in 3 stages
+  …
+  Stages run in turn: once a stage is done, its branches are merged into parade/<work>/stage-<n>, and the next starts from that. A conflict stops the work and asks you.
+
+  Repo: /src/app
+  Stage 1 · 1 task, from main
+  1. Read the keys · as worker · check: none
+  Stage 2 · 2 tasks side by side, from stage 1 merged
+  …
+```
+
+Start makes the tasks in one write with muster's `taskPlanStages`: each task of a stage needs every task of the
+stage before. The job records each task's `stage`. In a Plan a task's first line becomes its title on the board, so
+its text is one line, or that line, a blank line and the rest; anything else is refused, as the board would store
+other text than the sheet showed. A stage that another follows holds at most 20 tasks, as muster's does.
+
+When stage n is done, muster makes stage n+1 ready. Before the host launches any task of stage n+1, it merges stage
+n's branches (`muster/<board>/<task>`, as completing each task brought it in) into `parade/<job>/stage-<n>`:
+
+- The merge runs in a scratch clone under `PARADE_WORKTREES` that borrows your repository's objects, never in your
+  working tree, with git as the guard runs it: none of your global or system config, no hooks, no signing.
+- The only change to your repository is the one new branch `parade/<job>/stage-<n>`, fetched in from the clone with
+  hooks off and never forced. No branch of yours is merged into or moved.
+- The job records the branch and its commit (`stages`), and stage n+1's tasks run with
+  `--base parade/<job>/stage-<n>`.
+
+The merge stops, and every ready task of stage n+1 is held for you as `needs_input`, when:
+
+- stage n's branches conflict: the reason lists the files;
+- the merged branch changes guarded files (the list in [the check, and its guard](#the-check-and-its-guard)),
+  which would otherwise reach the next stage's workers: the reason lists them;
+- a task's branch isn't in your repository, or a task of stage n isn't completed;
+- `parade/<job>/stage-<n>` is already in your repository and doesn't hold every branch of the stage.
+
+The held tasks are escalated first, so lead never takes the question, whatever the card's `questions`. No agent
+resolves a conflict. To go on, merge the stage's branches into `parade/<job>/stage-<n>` yourself (or fix the task's
+branch), then answer one of the held tasks: the host merges again, takes a stage branch that holds every branch of
+the stage as it is, and lets the rest of the stage go. Or cancel the rest of the work. The last stage is not merged:
+its branches are yours to review and merge, as a Task's are.
 
 ## What runs
 
@@ -188,6 +238,8 @@ mu run <id> --as <worker> --agent claude --task-worktree --cwd <repo> --base <co
   --env npm_config_store_dir=.pnpm-store [--trust-check]
 ```
 
+- `--base` is the commit the card's base named at Start, or for a Plan's stage n > 1 the stage before's merged
+  branch, `parade/<job>/stage-<n-1>`.
 - Full access swaps `--sandbox …` for `--bypass-permissions`, only when the stored job says `full`.
 - Never `--ready`, `--loop`, `--trust-external`, `--full` or `--fresh`.
 - The board reaches the run through the env of `mu run` itself (`MUSTER_URL`, the serve's URL, and
@@ -364,6 +416,5 @@ pnpm host
 
 On the page, New work starts a one-task Task or Goal through the Start sheet (see [starting one from the
 page](#starting-one-from-the-page)), or asks lead for a proposal (see [starting from lead's
-proposal](#starting-from-leads-proposal)). A proposal whose tasks wait on each other, and the work view with live
-state, are not done yet; until then such a Plan starts with `pnpm job`. Plans with stages, budget and
-deadline pauses, and cleaning up clones (`mu worktrees prune`) are not done either.
+proposal](#starting-from-leads-proposal)), which may be a Plan run in stages. The work view with live state is not
+done yet. Budget and deadline pauses, and cleaning up clones (`mu worktrees prune`) are not done either.

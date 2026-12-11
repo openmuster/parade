@@ -80,14 +80,17 @@ function line(value: unknown, what: string, max: number = LIMITS.text): string {
 const dollars = (value: unknown, above: number): boolean => typeof value === 'number' && Number.isFinite(value) && value > above && value <= LIMITS.dollars
 
 /** How deep each task waits: 0 for none, else one more than the deepest it waits on (all earlier, so already known). */
-function depths(tasks: ProposalTask[]): number[] {
+function depths(tasks: readonly { waitsOn?: readonly number[] }[]): number[] {
   const depth: number[] = []
-  for (const task of tasks) depth.push(task.waitsOn.length === 0 ? 0 : 1 + Math.max(...task.waitsOn.map((at) => depth[at]!)))
+  for (const { waitsOn = [] } of tasks) depth.push(waitsOn.length === 0 ? 0 : 1 + Math.max(...waitsOn.map((at) => depth[at]!)))
   return depth
 }
 
-/** The tasks' indexes by stage: stage n holds the tasks n deep. */
-export function stagesOf(tasks: ProposalTask[]): number[][] {
+/**
+ * The tasks' indexes by stage: stage n holds the tasks n deep. Each waits on earlier tasks only. A stage runs once the
+ * whole stage before it is done (muster's `taskPlanStages`), so a task may wait on more than it named.
+ */
+export function stagesOf(tasks: readonly { waitsOn?: readonly number[] }[]): number[][] {
   const stages: number[][] = []
   depths(tasks).forEach((depth, at) => (stages[depth] ??= []).push(at))
   return stages
@@ -165,12 +168,9 @@ export function parseProposal(text: string): Proposal | { error: string } {
   }
 }
 
-/** Whether any task waits on another: a card can't carry that yet, so Start would run them all at once. */
-export const hasWaits = (proposal: Pick<Proposal, 'tasks'>): boolean => proposal.tasks.some((task) => task.waitsOn.length > 0)
-
 /**
  * The card the Start sheet is asked for: the proposal's settings, in the work's channel, naming the work thread it was
- * proposed in; each task's text is its title, a blank line, and its text. Dependencies are not on a card.
+ * proposed in; each task's text is its title, a blank line, and its text, and what it waits on, when it waits.
  */
 export function proposalToCard(proposal: Proposal, channel: string, thread?: number): Card {
   return {
@@ -184,6 +184,6 @@ export function proposalToCard(proposal: Proposal, channel: string, thread?: num
     budget: proposal.budget,
     timeout: proposal.timeout,
     questions: proposal.questions,
-    tasks: proposal.tasks.map((task) => ({ text: `${task.title}\n\n${task.text}`, worker: task.worker, check: task.check })),
+    tasks: proposal.tasks.map((task) => ({ text: `${task.title}\n\n${task.text}`, worker: task.worker, check: task.check, ...(task.waitsOn.length > 0 ? { waitsOn: task.waitsOn } : {}) })),
   }
 }

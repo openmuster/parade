@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from 'react'
 import { CornerDownLeft } from 'lucide-react'
-import { hasWaits, parseProposal, PROPOSAL_TAG, type Proposal } from '@/lib/proposal'
+import { parseProposal, PROPOSAL_TAG, type Proposal } from '@/lib/proposal'
 import { proposalToCard } from '@/lib/proposal'
 import type { WorkCard } from '@/lib/work-type'
 import { cn } from '@/lib/utils'
@@ -16,9 +16,6 @@ import { Textarea } from '@keystoneui/react/textarea'
 import { StartSheet, type Started } from '../StartSheet'
 
 const TYPE_NAMES = { task: 'Task', goal: 'Goal', plan: 'Plan' } as const
-
-/** Why a proposal can't go to the sheet yet: its tasks wait on each other, and a card runs them all at once. */
-export const WAITS = 'Its tasks wait on each other, and parade starts a card’s tasks all at once until Plans run in stages: ask lead for tasks that can run side by side.'
 
 /** What the card's owner may do from it: Start (or why not), and ask lead in the thread. */
 export type ProposalActions = {
@@ -59,7 +56,7 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
   const proposal = 'error' in checked ? shown : checked
   const n = proposal.tasks.length
   // While Edit is open, typed values aren't applied yet: Start waits for Done, so it never starts from them.
-  const why = props.actions?.cantStart ?? (editing ? 'Press Done to apply the edit before you start.' : wrong ? `The edit isn’t valid: ${wrong}.` : hasWaits(proposal) ? WAITS : null)
+  const why = props.actions?.cantStart ?? (editing ? 'Press Done to apply the edit before you start.' : wrong ? `The edit isn’t valid: ${wrong}.` : null)
   const full = proposal.access === 'full'
 
   const set = (change: Partial<Proposal>) => setShown((now) => ({ ...now, ...change }))

@@ -178,6 +178,38 @@ describe('a good start', () => {
   }, 60_000)
 })
 
+describe('a Plan', () => {
+  it('makes its tasks in muster\'s stages, records each task\'s stage, and lets only the first stage go', async () => {
+    const value = card((value) => {
+      value.title = 'Show who signed'
+      value.tasks = [
+        { text: 'Read the keys', worker: 'worker', check: null },
+        { text: 'Show the marks\n\nOn each row.', worker: 'worker', check: null, waitsOn: [0] },
+        { text: 'Write the docs', worker: 'worker', check: null, waitsOn: [0] },
+      ]
+    })
+    const shown = await getSheet(value)
+    expect(shown.lines[0]).toBe('Start "Show who signed" · Plan · 3 tasks in 2 stages')
+    const response = await start(post('/api/jobs/start', { nonce: shown.nonce, card: value, fullAccepted: false }))
+    expect(response.status).toBe(200)
+    const { id, tasks } = ((await response.json()) as { ok: { id: string; tasks: number[] } }).ok
+
+    const saved = loadJob(id)!
+    expect(saved.tasks.map((task) => [task.id, task.stage])).toEqual([[tasks[0], 1], [tasks[1], 2], [tasks[2], 2]])
+    const { id: _id, ref: _ref, card: hash, approvedAt: _at, answers: _a, runs: _r, escalated: _e, closed: _c, ...approved } = saved
+    expect(hash).toBe(cardHash(approved))
+    // The first stage is let go; the second waits on all of it.
+    expect((await team.task(tasks[0]!))?.state).toBe('ready')
+    for (const later of [tasks[1]!, tasks[2]!]) {
+      expect(await team.task(later)).toMatchObject({ state: 'waiting', needs: [tasks[0]] })
+    }
+    // Each task's text as the sheet showed it, labelled with the job.
+    const texts = await Promise.all(tasks.map(async (task) => (await team.readThread({ id: task })).message))
+    expect(texts.map((message) => message.text)).toEqual(['Read the keys', 'Show the marks\n\nOn each row.', 'Write the docs'])
+    expect(texts.every((message) => message.labels['parade.job'] === id)).toBe(true)
+  }, 60_000)
+})
+
 describe('the work channel', () => {
   it('takes -2, -3 when the name is taken, and a budget of the card\'s budget times its tasks', async () => {
     const two = card((value) => (value.tasks = [...(value.tasks as unknown[]), { text: 'Then say goodbye.', worker: 'worker', check: null }]))

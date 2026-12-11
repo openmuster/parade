@@ -17,6 +17,7 @@ import { allowedHosts, verifyCommand } from './run-args.ts'
 import { updateJob } from './job-write.ts'
 import { channelRefusal, muRefusal, secretsAtBase } from './start-refusals.ts'
 import { LEAD, validWorker } from './trust.ts'
+import { stagesOf } from './proposal.ts'
 import { claimWorkStart, releaseWorkStart, saveWorkThread, workThreadOf } from './work-thread.ts'
 import { workSlug } from './work-type.ts'
 
@@ -34,8 +35,27 @@ const ATTEMPTS = 3
 const STARTING = 'starting'
 export const DOWN = "Starting agents needs parade's host running (pnpm dev)"
 
-export type CardTask = { text: string; worker: string; check: string | null }
-export type Card = Omit<Job, 'id' | 'board' | 'card' | 'approvedAt' | 'answers' | 'runs' | 'escalated' | 'closed' | 'outside' | 'guarded' | 'tasks'> & { title?: string; tasks: CardTask[] }
+/** One task of a card. `waitsOn`: the indexes of earlier tasks it waits for, from 0; a card with any is a Plan run in stages. */
+export type CardTask = { text: string; worker: string; check: string | null; waitsOn?: number[] }
+export type Card = Omit<Job, 'id' | 'board' | 'card' | 'approvedAt' | 'answers' | 'runs' | 'escalated' | 'closed' | 'outside' | 'guarded' | 'stages' | 'tasks'> & { title?: string; tasks: CardTask[] }
+
+/** The most tasks in a stage another follows: muster's, as a task waits for at most this many. */
+const STAGE_MAX = 20
+
+/** Whether a card's tasks wait on each other: it is then a Plan, made with muster's stages. */
+export const isPlan = (card: Pick<Card, 'tasks'>): boolean => card.tasks.some((task) => (task.waitsOn ?? []).length > 0)
+
+/**
+ * A Plan's task text as muster's stages hold it: a title of one line and, after a blank line, the rest. Null when the
+ * text isn't that shape, as muster would then store other text than the sheet shows.
+ */
+function titled(text: string): { title: string; body?: string } | null {
+  const [title] = text.split('\n')
+  if (title!.trim() === '') return null
+  if (title === text) return { title: title! }
+  const body = text.slice(title!.length + 2)
+  return text.startsWith(`${title}\n\n`) && body !== '' ? { title: title!, body } : null
+}
 
 const KEYS = ['title', 'channel', 'thread', 'repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'questions', 'tasks']
 
@@ -68,12 +88,28 @@ export function readCardValue(input: unknown, folder: string): Card {
   if (!Array.isArray(value.tasks) || value.tasks.length === 0) refuse('the card must have at least one task')
   for (const [at, task] of (value.tasks as unknown[]).entries()) {
     const entry = task as Record<string, unknown>
-    if (entry === null || typeof entry !== 'object' || Object.keys(entry).some((key) => !['text', 'worker', 'check'].includes(key))) refuse(`task ${at + 1} must be { text, worker, check }`)
+    if (entry === null || typeof entry !== 'object' || Object.keys(entry).some((key) => !['text', 'worker', 'check', 'waitsOn'].includes(key))) refuse(`task ${at + 1} must be { text, worker, check }, and waitsOn if it waits`)
     if (typeof entry.text !== 'string' || entry.text.trim() === '') refuse(`task ${at + 1} has no text`)
     if (CONTROL_BUT_NEWLINE.test(entry.text as string)) refuse(`task ${at + 1}'s text has a control character: the Start sheet shows it as it is`)
     if (typeof entry.worker !== 'string' || !validWorker(entry.worker)) refuse(`task ${at + 1} names "${String(entry.worker)}" as its worker: a worker must be one of config.work.workers in parade.config.ts, and no agent's profile`)
     if (entry.check !== null && (typeof entry.check !== 'string' || entry.check.trim() === '')) refuse(`task ${at + 1}'s check must be a command, or null`)
     if (typeof entry.check === 'string' && CONTROL.test(entry.check)) refuse(`task ${at + 1}'s check has a control character or a line break: the Start sheet shows it as it is`)
+    if (entry.waitsOn !== undefined) {
+      const waits = entry.waitsOn
+      if (!Array.isArray(waits) || !waits.every((on) => typeof on === 'number' && Number.isInteger(on) && on >= 0 && on < at)) refuse(`task ${at + 1} may wait only on earlier tasks, by their index from 0`)
+      const twice = (waits as number[]).find((on, i) => (waits as number[]).indexOf(on) !== i)
+      if (twice !== undefined) refuse(`task ${at + 1} waits on task ${twice + 1} twice`)
+    }
+  }
+  const tasks = value.tasks as CardTask[]
+  if (isPlan({ tasks })) {
+    for (const [at, task] of tasks.entries()) {
+      if (!titled(task.text)) refuse(`task ${at + 1}'s first line is its title on the board, so in a Plan its text is one line, or that line, a blank line, and the rest`)
+    }
+    const stages = stagesOf(tasks)
+    for (const [index, stage] of stages.slice(0, -1).entries()) {
+      if (stage.length > STAGE_MAX) refuse(`stage ${index + 1} has ${stage.length} tasks, and a stage another follows holds at most ${STAGE_MAX}: split the work`)
+    }
   }
   const repo = resolve(folder, value.repo as string)
   return { ...(value as unknown as Card), repo }
@@ -185,24 +221,33 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
  */
 export function sheetLines(card: Card, sha: string): string[] {
   const n = card.tasks.length
-  const kind = n > 1 ? 'Tasks' : card.tasks[0]!.check ? 'Goal' : 'Task'
+  const stages = isPlan(card) ? stagesOf(card.tasks) : null
+  const kind = stages ? 'Plan' : n > 1 ? 'Tasks' : card.tasks[0]!.check ? 'Goal' : 'Task'
   const title = card.title ?? titleOf(card.tasks[0]!.text)
   const hosts = allowedHosts(card.hosts)
+  const line = (at: number): string[] => {
+    const task = card.tasks[at]!
+    const [first, ...more] = task.text.split('\n')
+    const what = `· as ${task.worker} · check: ${task.check ?? 'none'}`
+    return more.length === 0 ? [`  ${at + 1}. ${first} ${what}`] : [`  ${at + 1}. ${first}`, ...more.map((said) => `     ${said}`), `     ${what}`]
+  }
   return [
-    `Start "${title}" · ${kind} · ${plural(n, 'task')}`,
+    `Start "${title}" · ${kind} · ${plural(n, 'task')}${stages ? ` in ${plural(stages.length, 'stage')}` : ''}`,
     `  Runs as you on this Mac, each task in its own clone of ${basename(card.repo)} at ${card.base} (${sha})`,
     ...(card.access === 'sandboxed'
       ? [`  Sandboxed: no home folder, no ~/.ssh, no gh; network: board + ${hosts.join(', ')}`, "  The sandbox doesn't stop: text leaving through the board; the repo's own .env"]
       : ['  FULL ACCESS: no sandbox. The agents can do whatever you can on this Mac: your files, keys and network']),
     `  Questions: ${card.questions === 'lead' ? 'lead first, then you' : 'you'} · Budget $${card.budget} · Stops after ${card.timeout}`,
     ...(card.tasks.some((task) => task.check) ? ["  The check runs your repo's code, as the agent changed it, on this Mac outside the sandbox."] : []),
+    ...(stages ? ['  Stages run in turn: once a stage is done, its branches are merged into parade/<work>/stage-<n>, and the next starts from that. A conflict stops the work and asks you.'] : []),
     '',
     `  Repo: ${card.repo}`,
-    ...card.tasks.flatMap((task, at) => {
-      const [first, ...more] = task.text.split('\n')
-      const what = `· as ${task.worker} · check: ${task.check ?? 'none'}`
-      return more.length === 0 ? [`  ${at + 1}. ${first} ${what}`] : [`  ${at + 1}. ${first}`, ...more.map((line) => `     ${line}`), `     ${what}`]
-    }),
+    ...(stages
+      ? stages.flatMap((stage, index) => [
+          `  Stage ${index + 1} · ${stage.length === 1 ? '1 task' : `${stage.length} tasks side by side`}, from ${index === 0 ? card.base : `stage ${index} merged`}`,
+          ...stage.flatMap(line),
+        ])
+      : card.tasks.flatMap((_, at) => line(at))),
   ]
 }
 
@@ -210,6 +255,11 @@ export function sheetLines(card: Card, sha: string): string[] {
  * Makes the card's tasks on `board` as the owner, labelled with a new job's id and each with its guarded check, saves
  * the job, then lets the tasks go for the host to start. The tasks are made held until the job is saved; if anything
  * fails on the way, the tasks made so far are called off, so nothing half made is left to run.
+ *
+ * A Plan (a card whose tasks wait) is made in one write with muster's `taskPlanStages`, by stage (stagesOf): each task
+ * of a stage needs every task of the stage before, and the job records each task's stage, so the host starts a later
+ * stage from the one before's merged branch (lib/stages.ts). muster makes a plan's first stage ready at once, so those
+ * tasks are held right after, until the job is saved; the later stages wait on them.
  */
 export async function createJob(board: Board, card: Card, sha: string, env: Env = process.env, root: string = FILE_ROOT): Promise<{ id: string; tasks: number[] }> {
   const pnpm = card.tasks.some((task) => task.check) ? (pnpmPath() ?? refuse(NO_PNPM)) : null
@@ -217,20 +267,48 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
   if (pnpm && !existsSync(guard)) refuse(noGuard(root))
   const here = await boardOf(board)
   const id = newJobId()
-  const made: { id: number; worker: string; check: string | null; verify: string | null }[] = []
+  const made: { id: number; worker: string; check: string | null; verify: string | null; stage?: number }[] = []
+  // The approved check, behind the guard: run on the host, in the task's clone, before anything installs. The job
+  // keeps this exact command, and a run trusts the board's check only while it is still this (lib/run-args.ts).
+  const verifyOf = (task: CardTask): string | null => (task.check ? verifyCommand(task.check, guard, card.repo, sha, { pnpm: pnpm! }) : null)
+  const hold = { kind: STARTING, reason: 'parade is saving the approved job' }
+  /** The tasks made held, to let go once the job is saved: a Plan's later stages wait on its first instead. */
+  const held: number[] = []
   try {
-    for (const task of card.tasks) {
-      // The approved check, behind the guard: run on the host, in the task's clone, before anything installs. The job
-      // keeps this exact command, and a run trusts the board's check only while it is still this (lib/run-args.ts).
-      const verify = task.check ? verifyCommand(task.check, guard, card.repo, sha, { pnpm: pnpm! }) : null
-      const created = await board.taskCreate({
+    if (isPlan(card)) {
+      const stages = stagesOf(card.tasks)
+      const plan = await board.taskPlanStages({
         channel: card.channel,
-        text: task.text,
-        labels: { [JOB_LABEL]: id },
-        ...(verify ? { check: { command: verify, attempts: ATTEMPTS } } : {}),
-        hold: { kind: STARTING, reason: 'parade is saving the approved job' },
+        stages: stages.map((stage) => stage.map((at) => {
+          const task = card.tasks[at]!
+          const verify = verifyOf(task)
+          return { ...titled(task.text)!, labels: { [JOB_LABEL]: id }, ...(verify ? { check: { command: verify, attempts: ATTEMPTS } } : {}) }
+        })),
       })
-      made.push({ id: created.task.id, worker: task.worker, check: task.check, verify })
+      // In the card's order, each with its stage, from 1.
+      const byIndex = new Map<number, { id: number; stage: number }>()
+      stages.forEach((stage, index) => stage.forEach((at, k) => byIndex.set(at, { id: plan.stages[index]![k]!.id, stage: index + 1 })))
+      for (const [at, task] of card.tasks.entries()) {
+        const { id: taskId, stage } = byIndex.get(at)!
+        made.push({ id: taskId, worker: task.worker, check: task.check, verify: verifyOf(task), stage })
+      }
+      for (const task of made.filter((entry) => entry.stage === 1)) {
+        await board.taskBlock({ id: task.id, ...hold })
+        held.push(task.id)
+      }
+    } else {
+      for (const task of card.tasks) {
+        const verify = verifyOf(task)
+        const created = await board.taskCreate({
+          channel: card.channel,
+          text: task.text,
+          labels: { [JOB_LABEL]: id },
+          ...(verify ? { check: { command: verify, attempts: ATTEMPTS } } : {}),
+          hold,
+        })
+        made.push({ id: created.task.id, worker: task.worker, check: task.check, verify })
+        held.push(created.task.id)
+      }
     }
     const approved = { board: here, channel: card.channel, ...(card.thread === undefined ? {} : { thread: card.thread }), repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
     saveJob({ id, ...approved, ref: card.base, card: cardHash(approved), approvedAt: new Date().toISOString(), answers: {}, runs: {}, escalated: [], closed: false }, env)
@@ -241,7 +319,7 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
   // Let go: each turns ready, which the host takes as its cue to start it. The job is saved by now: should this fail,
   // the job is closed and its tasks called off, so none of it runs, and the error names the job.
   try {
-    for (const task of made) await board.taskUnblock({ id: task.id })
+    for (const task of held) await board.taskUnblock({ id: task })
   } catch (error) {
     await updateJob(id, (job) => {
       job.closed = true

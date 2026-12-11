@@ -81,6 +81,80 @@ describe('sheetLines', () => {
   })
 })
 
+/** A Plan: task 1, then 2 and 3 side by side once 1 is done, then 4. */
+const plan = (): Record<string, unknown> => {
+  const value = fixture()
+  value.title = 'Show who signed'
+  value.tasks = [
+    { text: 'Read the keys', worker: 'worker', check: null },
+    { text: 'Show the marks\n\nOn each row.', worker: 'worker', check: 'pnpm test', waitsOn: [0] },
+    { text: 'Write the docs', worker: 'worker', check: null, waitsOn: [0] },
+    { text: 'Tidy up', worker: 'worker', check: null, waitsOn: [2] },
+  ]
+  return value
+}
+
+describe('a Plan on a card', () => {
+  it('takes waits on earlier tasks, as they are', () => {
+    expect(readCardValue(plan(), root).tasks.map((task) => task.waitsOn)).toEqual([undefined, [0], [0], [2]])
+  })
+
+  it.each([
+    ['a task waiting on a later one', (tasks: Record<string, unknown>[]) => (tasks[0]!.waitsOn = [1]), 'task 1 may wait only on earlier tasks'],
+    ['a task waiting on itself', (tasks: Record<string, unknown>[]) => (tasks[1]!.waitsOn = [1]), 'task 2 may wait only on earlier tasks'],
+    ['a wait that is no index', (tasks: Record<string, unknown>[]) => (tasks[1]!.waitsOn = [-1]), 'task 2 may wait only on earlier tasks'],
+    ['a wait that is not a whole number', (tasks: Record<string, unknown>[]) => (tasks[1]!.waitsOn = [0.5]), 'task 2 may wait only on earlier tasks'],
+    ['a wait as text', (tasks: Record<string, unknown>[]) => (tasks[1]!.waitsOn = ['0']), 'task 2 may wait only on earlier tasks'],
+    ['waits that are not a list', (tasks: Record<string, unknown>[]) => (tasks[1]!.waitsOn = 0), 'task 2 may wait only on earlier tasks'],
+    ['the same wait twice', (tasks: Record<string, unknown>[]) => (tasks[1]!.waitsOn = [0, 0]), 'task 2 waits on task 1 twice'],
+    ['a task\'s second line right under its first', (tasks: Record<string, unknown>[]) => (tasks[2]!.text = 'Write the docs\nall of them'), 'task 3\'s first line is its title on the board'],
+    ['a task\'s first line blank', (tasks: Record<string, unknown>[]) => (tasks[2]!.text = '  \n\nWrite the docs'), 'task 3\'s first line is its title on the board'],
+    ['a task with a blank line and nothing after it', (tasks: Record<string, unknown>[]) => (tasks[2]!.text = 'Write the docs\n\n'), 'task 3\'s first line is its title on the board'],
+  ])('refuses %s', (_name, change, why) => {
+    const value = plan()
+    change(value.tasks as Record<string, unknown>[])
+    expect(() => readCardValue(value, root)).toThrow(why)
+  })
+
+  it('refuses a stage another follows with more than 20 tasks, as muster would', () => {
+    const value = fixture()
+    value.tasks = [...Array.from({ length: 21 }, (_, at) => ({ text: `Step ${at + 1}`, worker: 'worker', check: null })), { text: 'Then this', worker: 'worker', check: null, waitsOn: [0] }]
+    expect(() => readCardValue(value, root)).toThrow('stage 1 has 21 tasks, and a stage another follows holds at most 20')
+  })
+
+  it('shows its stages on the sheet, each task under the stage it runs in', () => {
+    expect(sheetLines(readCardValue(plan(), root), sha)).toEqual([
+      'Start "Show who signed" · Plan · 4 tasks in 3 stages',
+      `  Runs as you on this Mac, each task in its own clone of repo at main (${sha})`,
+      '  Sandboxed: no home folder, no ~/.ssh, no gh; network: board + registry.npmjs.org',
+      "  The sandbox doesn't stop: text leaving through the board; the repo's own .env",
+      '  Questions: lead first, then you · Budget $2 · Stops after 10m',
+      "  The check runs your repo's code, as the agent changed it, on this Mac outside the sandbox.",
+      '  Stages run in turn: once a stage is done, its branches are merged into parade/<work>/stage-<n>, and the next starts from that. A conflict stops the work and asks you.',
+      '',
+      `  Repo: ${repo}`,
+      '  Stage 1 · 1 task, from main',
+      '  1. Read the keys · as worker · check: none',
+      '  Stage 2 · 2 tasks side by side, from stage 1 merged',
+      '  2. Show the marks',
+      '     ',
+      '     On each row.',
+      '     · as worker · check: pnpm test',
+      '  3. Write the docs · as worker · check: none',
+      '  Stage 3 · 1 task, from stage 2 merged',
+      '  4. Tidy up · as worker · check: none',
+    ])
+  })
+
+  it('shows a card with no waits as before: no stages', () => {
+    const value = plan()
+    for (const task of value.tasks as Record<string, unknown>[]) delete task.waitsOn
+    const lines = sheetLines(readCardValue(value, root), sha)
+    expect(lines[0]).toBe('Start "Show who signed" · Tasks · 4 tasks')
+    expect(lines.some((line) => line.includes('Stage'))).toBe(false)
+  })
+})
+
 describe('sheetLines against the CLI', () => {
   let served: Served | null = null
   let team: Board
