@@ -260,5 +260,8 @@ describe('what a Start refuses', () => {
     // The page has no folder to read a relative repo from.
     const relative = await sheet(post('/api/jobs/sheet', { card: card((value) => (value.repo = 'repo')) }))
     expect(relative.status).toBe(400)
+    // A relative repo with a control character in it gets the CLI's refusal, and is never echoed as it is.
+    const hidden = await sheet(post('/api/jobs/sheet', { card: card((value) => (value.repo = 're\u202epo')) }))
+    expect(((await hidden.json()) as { error: { message: string } }).error.message).toBe("the card's repo has a control character or a line break: the Start sheet shows it as it is")
   })
 })

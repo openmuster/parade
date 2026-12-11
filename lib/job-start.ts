@@ -90,9 +90,10 @@ export function readCardValue(input: unknown, folder: string): Card {
  * repo must be a path from the root.
  */
 export function pageCard(value: unknown): { card: Card; sha: string; hash: string } {
-  const repo = value !== null && typeof value === 'object' ? (value as { repo?: unknown }).repo : undefined
-  if (typeof repo === 'string' && repo.trim() !== '' && !isAbsolute(repo)) refuse(`the card's repo ${repo} must be a full path: the page has no folder to read it from`)
+  // Checked as the CLI checks it first, so a repo is only ever echoed once it is plain text.
   const card = readCardValue(value, '/')
+  const repo = (value as { repo: string }).repo
+  if (!isAbsolute(repo)) refuse(`the card's repo ${repo} must be a full path: the page has no folder to read it from`)
   const sha = baseCommit(card.repo, card.base)
   return { card, sha, hash: sheetHash(card, sha) }
 }
