@@ -109,13 +109,14 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
   const range = diff ? `git diff ${diff.base}..${diff.tip}` : ''
   return (
     <Modal open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-      <ModalContent size="xl" scrollBehavior="inside" className="diff-view">
+      <ModalContent size="xl" scrollBehavior="inside" className="diff-view h-[min(56rem,calc(100dvh-2*max(1rem,env(safe-area-inset-top),env(safe-area-inset-bottom))))] grid-rows-[auto_1fr_auto]">
         <ModalHeader>
           <ModalTitle>What #{task} changed</ModalTitle>
           <ModalDescription>
             {diff ? <><code className="font-mono select-all">{diff.branch}</code> against <code className="font-mono">{diff.base.slice(0, 10)}</code>, the commit it started from. Review it, then merge it yourself.</> : 'Its branch against the commit it started from.'}
           </ModalDescription>
         </ModalHeader>
+        {/* The view is as tall reading the diff as showing it: its header and Close stay where they are when it comes. */}
         {!diff && !problem && <div className="flex min-h-24 items-center justify-center"><Spinner className="size-4" aria-label="Reading the diff" /></div>}
         {problem && <p role="alert" className="text-sm text-pretty text-warn">{problem}</p>}
         {diff && (

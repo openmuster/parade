@@ -395,6 +395,30 @@ describe('the work view, Done', () => {
     await page.close()
   })
 
+  it('holds still as the diff comes: the view is as tall reading it as showing it', async () => {
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    const page = await open(workPath(), true, (at) => {
+      routes(at, () => ({ hostDown: false, jobs: [workOf()] }))
+      void at.route('**/api/jobs/diff**', async (route) => {
+        await held
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: DIFF }) })
+      })
+    })
+    await card(page, 17).getByRole('button', { name: 'View diff' }).click()
+    const dialog = page.getByRole('dialog', { name: 'What #17 changed' })
+    await dialog.getByLabel('Reading the diff').waitFor()
+    await page.waitForTimeout(400)
+    const close = dialog.getByRole('button', { name: 'Close' }).last()
+    const before = { title: (await dialog.getByRole('heading').first().boundingBox())!.y, close: (await close.boundingBox())!.y }
+    release()
+    await dialog.locator('ul.files li').first().waitFor()
+    await page.waitForTimeout(400)
+    expect((await dialog.getByRole('heading').first().boundingBox())!.y).toBe(before.title)
+    expect((await close.boundingBox())!.y).toBe(before.close)
+    await page.close()
+  })
+
   it('says why there is no diff for a done task with no branch, the button off', async () => {
     const page = await open(workPath(), true, (at) => routes(at, () => ({ hostDown: false, jobs: [workOf({ tasks: [{ id: 31, title: 'Brought in', state: 'done', line: 'Done' }] })] })))
     await card(page, 31).waitFor()

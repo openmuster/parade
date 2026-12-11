@@ -86,7 +86,13 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
     }
   }
 
-  const full = !!sheet?.full
+  // Red as soon as the card asks for full access, before the server's lines come: the sheet doesn't grow under the
+  // reader as they do. Only the server's answer lets the box be ticked and Start be pressed (`ready`).
+  const full = sheet ? sheet.full : card?.access === 'full'
+  // The lines' room, kept while they are read: about as many as the server writes for this card (sheetLines), its
+  // access taking two (two lines sandboxed, one long one that wraps with full access). On a
+  // phone they wrap past any count, so the region is as tall as it may grow, from the start.
+  const room = card ? 7 + (card.outside ? 1 : 0) + (card.tasks.some((task) => task.check) ? 1 : 0) + card.tasks.reduce((sum, task) => sum + (task.text.includes('\n') ? task.text.split('\n').length + 1 : 1), 0) : 0
   return (
     <Modal open={card !== null} onOpenChange={(open) => { if (!open) props.onClose() }}>
       <ModalContent
@@ -115,13 +121,14 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
           aria-label="What will run"
           aria-busy={!sheet}
           tabIndex={0}
-          className={cn('max-h-[50dvh] min-h-24 overflow-auto rounded-md [scrollbar-width:thin] border bg-panel p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50', full && 'border-destructive')}
+          style={{ minHeight: `min(50dvh, calc(${room}lh + 1.5rem + 2px))` }}
+          className={cn('max-h-[50dvh] min-h-24 overflow-auto max-sm:h-[50dvh] rounded-md [scrollbar-width:thin] border bg-panel p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50', full && 'border-destructive')}
         >
           {sheet ? sheet.lines.join('\n') : !problem && <Spinner className="size-4" aria-label="Reading the sheet" />}
         </div>
-        {full && sheet && (
+        {full && (
           <Label className="flex items-start gap-2 text-sm">
-            <Checkbox checked={accepted} onCheckedChange={(checked) => setAccepted(checked === true)} aria-required="true" className="mt-0.5" />
+            <Checkbox checked={accepted} disabled={!sheet?.full} onCheckedChange={(checked) => setAccepted(checked === true)} aria-required="true" className="mt-0.5" />
             <span>Run with full access this time: no sandbox, as I can on this Mac.</span>
           </Label>
         )}

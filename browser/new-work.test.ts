@@ -236,6 +236,39 @@ describe('new-work', () => {
     await page.close()
   })
 
+  it('holds still as the sheet comes: a full-access card is warned of at once, and its box waits for the sheet', async () => {
+    hostRuns(true)
+    const page = await open('/?c=dev&v=board')
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    await page.route('**/api/jobs/sheet', async (route) => {
+      await held
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: { lines: [...FULL_LINES, '  Questions: you · Budget $5 · Stops after 45m', '', '  Repo: /src/repo', '  1. Fix the login redirect · as worker · check: none'], full: true, nonce: 'nonce-1', hash: 'h' } }) })
+    })
+    await describeWork(page)
+    await composer(page).getByRole('button', { name: /^Access/ }).click()
+    await page.getByLabel('Access', { exact: true }).selectOption('full')
+    await page.keyboard.press('Escape')
+    await composer(page).getByLabel('Describe the work').focus()
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await startSheet(page).waitFor()
+    // The card asks for full access: said before the server's lines come, and its box can't be ticked before them.
+    await startSheet(page).getByRole('alert').filter({ hasText: 'Full access: no sandbox' }).waitFor()
+    const box = startSheet(page).getByRole('checkbox', { name: /full access/i })
+    expect(await box.isDisabled()).toBe(true)
+    const back = startSheet(page).getByRole('button', { name: 'Back' })
+    const title = startSheet(page).getByRole('heading', { name: 'Start sheet' })
+    await page.waitForTimeout(400)
+    const before = { back: (await back.boundingBox())!.y, title: (await title.boundingBox())!.y }
+    release()
+    await startSheet(page).getByRole('region', { name: 'What will run' }).getByText(/^Start "Fix/).waitFor()
+    await page.waitForTimeout(400)
+    expect((await back.boundingBox())!.y).toBe(before.back)
+    expect((await title.boundingBox())!.y).toBe(before.title)
+    expect(await box.isDisabled()).toBe(false)
+    await page.close()
+  })
+
   it("a refused Start shows the server's words as they are and brings a fresh sheet", async () => {
     hostRuns(true)
     const page = await open('/?c=dev&v=board')
