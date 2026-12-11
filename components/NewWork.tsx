@@ -222,7 +222,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1 text-sm text-pretty">
             <p role="status" className={cn('m-0 inline', problem ? 'text-warn' : 'text-muted-foreground')}>{problem || (outside ? FROM_OUTSIDE : '')}</p>
-            {outside && <> <button type="button" className="text-link underline underline-offset-2" onClick={letGo}>Clear outside text</button></>}
+            {outside && <> <button type="button" className="relative text-link underline underline-offset-2 before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={letGo}>Clear outside text</button></>}
           </div>
           <Button variant="outline" aria-keyshortcuts="Enter" isLoading={sending} disabled={outside} title={outside ? FROM_OUTSIDE : undefined} onClick={() => void ask()}>
             Ask lead to plan

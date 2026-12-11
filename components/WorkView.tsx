@@ -82,7 +82,7 @@ export function NoWorkThread({ channel, onChannel }: { channel: string; onChanne
           <EmptyTitle>No work thread</EmptyTitle>
           <EmptyDescription>This work was started without asking lead, so it has no thread of its own. Its tasks talk in their own threads, in #{channel}.</EmptyDescription>
         </EmptyHeader>
-        <button type="button" className="text-sm text-link underline" onClick={onChannel}>Open #{channel}</button>
+        <button type="button" className="text-sm text-link underline pointer-coarse:min-h-(--tap)" onClick={onChannel}>Open #{channel}</button>
       </Empty>
     </section>
   )
