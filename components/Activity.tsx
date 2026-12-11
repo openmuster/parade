@@ -40,7 +40,7 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
           <Empty>
             <EmptyHeader>
               <EmptyTitle>Nothing for you yet</EmptyTitle>
-              <EmptyDescription>When someone names you, or answers in a thread you follow, it shows here, whatever the channel.</EmptyDescription>
+              <EmptyDescription>Questions for you, mentions, and replies in threads you follow appear here across all channels.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -57,17 +57,17 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                     <li key={question.id}>
                       <button
                         type="button"
-                        className="question-item grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg border border-warn/30 bg-warn/[0.05] p-2.5 text-left hover:border-warn/60 active:border-warn/60 active:delay-75 focus-visible:border-warn/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50"
+                        className="question-item grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg border border-warn/30 bg-warn/[0.05] p-2.5 text-start hover:border-warn/60 active:border-warn/60 active:delay-75 focus-visible:border-warn/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50"
                         onClick={() => onOpen(question.channel, question.id)}
                       >
-                        <span className="row-span-3"><Face person={who} /></span>
-                        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <span className="row-span-2"><Face person={who} /></span>
+                        <span className="flex min-h-5 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                           <MessageCircleQuestionMark className="size-3.5 flex-none text-warn" aria-hidden />
-                          <span className="min-w-0 flex-1 truncate"><b className="font-semibold text-foreground">{who.name}</b>{who.via ? ` via ${who.via}` : ''} asks in <span className="font-mono">#{question.channel}</span> · #{question.id} {question.title}</span>
-                          <Ago className="flex-none" at={question.at} />
+                          <span className="min-w-0 flex-1 truncate"><b className="font-semibold text-foreground"><bdi>{who.name}</bdi></b>{who.via ? ` via ${who.via}` : ''} asks in <span className="font-mono">#{question.channel}</span> · #{question.id} <bdi>{question.title}</bdi></span>
+                          <Ago className="min-w-9 flex-none text-end tabular-nums" at={question.at} />
                         </span>
                         {/* The board's words, drawn as text. */}
-                        <span className="line-clamp-2 text-base text-foreground">{question.question ?? 'Waiting for your answer'}</span>
+                        <span dir="auto" className="line-clamp-2 wrap-anywhere text-start text-base text-foreground">{question.question ?? 'Waiting for your answer'}</span>
                       </button>
                     </li>
                   )
@@ -83,28 +83,28 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
                 <li key={`${item.kind}-${item.id}`}>
                   <button
                     type="button"
-                    className="activity-item grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg p-2.5 text-left hover:bg-raise active:bg-raise active:delay-75 focus-visible:bg-raise focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50"
+                    className="activity-item grid w-full grid-cols-[var(--avatar)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg p-2.5 text-start hover:bg-raise active:bg-raise active:delay-75 focus-visible:bg-raise focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/50"
                     data-unread={item.unread ? '' : undefined}
                     data-kind={item.kind}
                     onClick={() => onOpen(item.channel, item.thread)}
                   >
                     <span className="row-span-3"><Face person={who} /></span>
-                    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="flex min-h-5 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                       <Icon className="size-3.5 flex-none" aria-hidden />
                       <span className="truncate">
                         {item.kind === 'mention' ? 'Mention' : 'Reply'} in <span className="font-mono">#{item.channel}</span>
-                        {item.root !== null && <> · {titleOf(plain(item.root, nameOf))}</>}
+                        {item.root !== null && <> · <bdi>{titleOf(plain(item.root, nameOf))}</bdi></>}
                       </span>
-                      <Ago className="ml-auto flex-none" at={item.at} />
+                      <Ago className="ms-auto min-w-9 flex-none text-end tabular-nums" at={item.at} />
                       {item.unread && (
                         <Badge variant={item.kind === 'mention' ? 'default' : 'secondary'} className="unread flex-none tabular-nums">
                           {item.kind === 'reply' && item.replies > 1 ? `${many(item.replies)} new` : 'new'}
                         </Badge>
                       )}
                     </span>
-                    <span className="flex items-center gap-1.5 text-sm"><b className={cn('font-semibold', !item.unread && 'font-medium')}>{who.name}</b>{who.kind === 'agent' && <AgentTag />}</span>
+                    <span className="flex items-center gap-1.5 text-sm"><b className={cn('min-w-0 truncate font-semibold', !item.unread && 'font-medium')}><bdi>{who.name}</bdi></b>{who.kind === 'agent' && <AgentTag />}</span>
                     {/* The board's words, drawn as text: nothing a message says is markup. */}
-                    <span className={cn('line-clamp-2 text-base', item.unread ? 'text-foreground' : 'text-muted-foreground')}>{plain(item.text, nameOf)}</span>
+                    <span dir="auto" className={cn('line-clamp-2 wrap-anywhere text-start text-base', item.unread ? 'text-foreground' : 'text-muted-foreground')}>{plain(item.text, nameOf)}</span>
                   </button>
                 </li>
               )

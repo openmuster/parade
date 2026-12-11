@@ -2657,3 +2657,35 @@ it('applies a theme to the board and restores it on reload', async () => {
     await page.close()
   }
 })
+
+it('keeps mixed-direction Activity previews readable and rows stable when read', async () => {
+  const agent = team.as('writer')
+  const task = (await agent.taskCreate({ channel: 'bidi', text: 'موعد الإصدار' })).task
+  const held = await agent.taskClaim({ id: task.id })
+  await agent.taskBlock({ id: task.id, token: held.token, kind: 'needs_input', reason: 'מתי נשלח את v2?' })
+  const root = await agent.post({ channel: 'bidi', text: 'Release' })
+  await agent.reply({ to: root.id, text: `راجع ${'a'.repeat(100)} @[${me}]` })
+  const page = await open('/?v=activity', { width: 390, height: 844 })
+  try {
+    const card = page.locator('.activity-item').filter({ hasText: 'راجع' })
+    const question = page.locator('.question-item').filter({ hasText: 'מתי' })
+    await card.waitFor()
+    await question.waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    for (const row of [card, question]) {
+      const preview = row.locator(':scope > span:last-child')
+      expect.soft(await preview.evaluate(el => getComputedStyle(el).direction)).toBe('rtl')
+      expect.soft(await preview.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    expect(await card.getAttribute('data-unread')).toBe('')
+    const height = await card.evaluate(el => el.getBoundingClientRect().height)
+    await card.click()
+    await drawer(page).getByText(/راجع/).waitFor()
+    await page.goBack()
+    await page.waitForURL(/v=activity/)
+    await expect.poll(() => card.getAttribute('data-unread')).toBeNull()
+    expect(await card.evaluate(el => el.getBoundingClientRect().height)).toBe(height)
+  } finally {
+    await page.close()
+  }
+})
