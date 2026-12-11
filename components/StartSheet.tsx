@@ -115,7 +115,7 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
           aria-label="What will run"
           aria-busy={!sheet}
           tabIndex={0}
-          className={cn('max-h-[50dvh] min-h-24 overflow-auto rounded-md border bg-panel p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50', full && 'border-destructive')}
+          className={cn('max-h-[50dvh] min-h-24 overflow-auto rounded-md [scrollbar-width:thin] border bg-panel p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50', full && 'border-destructive')}
         >
           {sheet ? sheet.lines.join('\n') : !problem && <Spinner className="size-4" aria-label="Reading the sheet" />}
         </div>

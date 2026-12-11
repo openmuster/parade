@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { read, Refused } from '@/lib/client'
 import type { DiffFile, JobDiff } from '@/lib/job-diff'
 import { cn } from '@/lib/utils'
@@ -52,15 +53,16 @@ function FileDiff({ file, patch }: { file: DiffFile; patch: string }) {
   const lines = open && file.at ? patch.slice(file.at[0], file.at[1]).replace(/\n$/, '').split('\n') : []
   const kinds = kindsOf(lines)
   return (
-    <details className="file rounded-md border" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="flex min-w-0 cursor-pointer items-center gap-2 px-2.5 py-1 text-xs">
+    <details className="file group rounded-md border" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="flex min-h-8 min-w-0 cursor-pointer items-center gap-2 px-2.5 py-1 text-xs [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden className="size-3.5 flex-none text-muted-foreground transition-transform duration-150 ease-out group-open:rotate-90 motion-reduce:transition-none" />
         <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path}</span>
         {file.flagged && <Badge variant="warning" size="sm">flagged</Badge>}
         {file.hidden > 0 && <Badge variant="info" size="sm">{file.hidden} hidden</Badge>}
         {SHOWN_WORDS[file.shown] && <span className="flex-none text-warn">{SHOWN_WORDS[file.shown]}</span>}
       </summary>
       {open && (
-        <pre tabIndex={0} aria-label={`The patch of ${file.path}`} className="patch m-0 max-h-[50dvh] overflow-auto border-t bg-panel py-2 font-mono text-xs leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+        <pre tabIndex={0} aria-label={`The patch of ${file.path}`} className="patch m-0 max-h-[50dvh] overflow-auto [scrollbar-width:thin] border-t bg-panel py-2 font-mono text-xs leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
           {lines.map((line, at) => <span key={at} data-line={kinds[at]} className={cn('block px-3 whitespace-pre', LOOK[kinds[at]!])}>{line || ' '}</span>)}
         </pre>
       )}
@@ -84,7 +86,7 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
     setProblem(null)
     read<JobDiff>(`/api/jobs/diff?job=${encodeURIComponent(job)}&task=${task}`).then(
       (got) => { if (!gone.now) setDiff(got) },
-      (error: unknown) => { if (!gone.now) setProblem(error instanceof Refused ? error.message : 'The diff couldn\'t be read.') },
+      (error: unknown) => { if (!gone.now) setProblem(error instanceof Refused ? error.message : 'The diff couldn’t be read.') },
     )
     return () => { gone.now = true }
   }, [open, job, task])
@@ -119,7 +121,7 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
               <h3 className="text-xs font-medium text-muted-foreground">{diff.files.length === 1 ? '1 file' : `${diff.files.length} files`}</h3>
               {diff.cut && <p className="files-cut m-0 text-xs text-warn">The patch is cut at 512 KB: the files marked are partly shown or not shown. See them whole with <code className="font-mono select-all">{range}</code>.</p>}
               {diff.files.length === 0 ? <p className="m-0 text-sm text-muted-foreground">This branch changes nothing from where it started.</p> : (
-                <ul className="files m-0 flex max-h-48 list-none flex-col overflow-auto rounded-md border p-0">
+                <ul className="files m-0 flex max-h-48 list-none flex-col overflow-auto [scrollbar-width:thin] rounded-md border p-0">
                   {diff.files.map((file, at) => (
                     <li key={at} data-flagged={file.flagged ? '' : undefined} data-shown={file.shown} data-hidden={file.hidden > 0 ? '' : undefined} className={cn('flex min-w-0 items-center gap-2 border-b px-2.5 py-1 text-xs last:border-b-0', file.flagged && 'bg-warning/[0.06]')}>
                       <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path}</span>

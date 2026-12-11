@@ -203,7 +203,7 @@ describe('new-work', () => {
     await describeWork(page, 'add the column and update the docs')
     await expect.poll(() => composer(page).getByRole('button', { name: /^Type: / }).textContent()).toBe('Plan · guessed')
     await page.keyboard.press('ControlOrMeta+Enter')
-    await composer(page).getByText("A Plan needs lead's proposal").waitFor()
+    await composer(page).getByText('A Plan needs lead’s proposal').waitFor()
     expect(sent.sheet).toEqual([])
     await page.close()
   })

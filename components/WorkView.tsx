@@ -8,7 +8,7 @@ import { Spinner } from '@keystoneui/react/spinner'
 import { STATE_NAMES, StateDot, WorkTaskCard, type WorkActions } from './cards/WorkTaskCard'
 
 /** What every action says while no host runs work. */
-export const HOST_DOWN = "parade's host isn't running: nothing starts or stops, and actions are off until it is back (pnpm dev)."
+export const HOST_DOWN = 'parade’s host isn’t running: nothing starts or stops, and actions are off until it is back (pnpm dev).'
 
 /**
  * A work's Board (spec section 7), beside its work thread: its tasks, each in its state with its one main action, read
@@ -43,7 +43,7 @@ export function WorkView(props: { id: string; work: WorkSummary | null; loaded: 
       <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
         {/* The dot and the state keep their room before the work is read, so the title doesn't move when they come. */}
         <span className="flex size-2 flex-none items-center">{work && <StateDot state={work.state} title />}</span>
-        <h2 className="m-0 min-w-0 flex-1 truncate text-sm font-semibold">{work?.title ?? 'Work'}</h2>
+        <h2 className="m-0 min-w-0 flex-1 truncate text-sm font-semibold" title={work?.title}>{work?.title ?? 'Work'}</h2>
         <span className="w-24 flex-none text-end text-xs text-muted-foreground">{work ? STATE_NAMES[work.state] : ''}</span>
         {props.live}
       </div>
@@ -56,7 +56,7 @@ export function WorkView(props: { id: string; work: WorkSummary | null; loaded: 
         className={cn('host flex h-12 flex-none items-center border-b px-3 text-xs text-pretty', props.hostDown ? 'border-warn/40 bg-warn/[0.06] text-warn' : 'text-muted-foreground')}
         data-host={props.hostDown ? 'down' : 'up'}
       >
-        <span className="line-clamp-2" title={props.hostDown ? HOST_DOWN : undefined}>{props.hostDown ? HOST_DOWN : work ? `#${work.channel} · ${work.tasks.length === 1 ? '1 task' : `${work.tasks.length} tasks`} · parade's host runs it` : ''}</span>
+        <span className="line-clamp-2" title={props.hostDown ? HOST_DOWN : undefined}>{props.hostDown ? HOST_DOWN : work ? `#${work.channel} · ${work.tasks.length === 1 ? '1 task' : `${work.tasks.length} tasks`} · parade’s host runs it` : ''}</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5">
         {!props.loaded ? (

@@ -269,10 +269,10 @@ export function MessageView(props: {
                   {brief.rest && <span className={cn('task-body block', brief.title && 'mt-1', row && 'line-clamp-4 opacity-80')}><Text text={brief.rest} mentions={message.mentions} members={members} cards={cards} blocks={message.blocks} /></span>}
                 </>
               ) : proposal && row ? (
-                <span className="italic">{'error' in proposal ? "lead's proposal didn't parse: ask again" : `Proposal: ${proposal.title} · ${proposal.tasks.length} ${proposal.tasks.length === 1 ? 'task' : 'tasks'}`}</span>
+                <span className="italic">{'error' in proposal ? 'lead’s proposal didn’t parse: ask again' : `Proposal: ${proposal.title} · ${proposal.tasks.length} ${proposal.tasks.length === 1 ? 'task' : 'tasks'}`}</span>
               ) : proposal && 'error' in proposal ? (
                 <>
-                  <span role="note" className="block text-sm text-warn">lead's proposal didn't parse: ask again</span>
+                  <span role="note" className="block text-sm text-warn">lead’s proposal didn’t parse: ask again</span>
                   <span className="block text-xs text-muted-foreground">{proposal.error}.</span>
                   <Text text={message.text} mentions={message.mentions} members={members} />
                 </>

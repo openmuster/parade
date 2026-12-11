@@ -94,7 +94,7 @@ export type WorkCard = {
 export function startable(input: { text: string; type: WorkType; check: string; channel: string; settings: WorkSettings }): { card: WorkCard } | { why: string } {
   const text = typed(input.text).text.trim()
   if (!text) return { why: 'Describe the work first.' }
-  if (input.type === 'plan') return { why: "A Plan needs lead's proposal. Press Tab for a Task or a Goal to start it now." }
+  if (input.type === 'plan') return { why: 'A Plan needs lead’s proposal. Press Tab for a Task or a Goal to start it now.' }
   const check = input.type === 'goal' ? input.check.trim() : null
   if (check === '') return { why: 'A Goal needs a check: the command that passes once it is done.' }
   const { repo, base, access, hosts, budget, timeout, worker } = input.settings

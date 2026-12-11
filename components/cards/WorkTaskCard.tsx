@@ -122,7 +122,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
     case 'done':
       facts = task.branch ? <code className="font-mono select-all">{task.branch}</code> : 'brought in'
       // A read, not an action: on with the host down too. Parade merges nothing; the diff view shows the commands.
-      note = task.branch ? null : "The host hasn't seen this task's branch yet, so there is no diff to show."
+      note = task.branch ? null : "The host hasn’t seen this task’s branch yet, so there is no diff to show."
       main = (
         <Button size="sm" variant="outline" disabled={note !== null} title={note ?? undefined} aria-describedby={note !== null ? `${named}-off` : undefined} aria-haspopup="dialog" onClick={() => setDiffOpen(true)}>
           View diff
@@ -135,8 +135,8 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
     <li className={cn('work-task flex flex-col gap-1.5 rounded-lg border border-l-[3px] bg-card px-3 py-2.5', EDGE[task.state])} data-task={task.id} data-state={task.state} aria-labelledby={`${named}-id ${named}-title ${named}-state`}>
       <div className="flex min-w-0 items-center gap-2">
         <StateDot state={task.state} />
-        <button type="button" id={`${named}-id`} className="font-mono text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => actions.openTask(task.id)} title={`Open #${task.id}'s thread`}>#{task.id}</button>
-        <span id={`${named}-title`} tabIndex={-1} className="min-w-0 flex-1 truncate text-sm font-medium">{task.title}</span>
+        <button type="button" id={`${named}-id`} className="relative font-mono text-xs text-muted-foreground transition-colors duration-150 ease-out before:absolute before:-inset-x-1.5 before:-inset-y-2 hover:text-foreground hover:underline" onClick={() => actions.openTask(task.id)} title={`Open #${task.id}’s thread`}>#{task.id}</button>
+        <span id={`${named}-title`} tabIndex={-1} title={task.title} className="min-w-0 flex-1 truncate text-sm font-medium">{task.title}</span>
         <span id={`${named}-state`} className="state flex-none text-xs font-medium text-muted-foreground">{STATE_NAMES[task.state]}</span>
       </div>
       {/* Two lines kept, said or not, so the card is as tall in every state. */}

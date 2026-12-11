@@ -90,7 +90,7 @@ describe('startable', () => {
 
   it('says why it cannot start yet', () => {
     expect(startable({ text: '  ', type: 'task', check: '', channel: 'dev', settings: defaults })).toEqual({ why: 'Describe the work first.' })
-    expect(startable({ text: 'x', type: 'plan', check: '', channel: 'dev', settings: defaults })).toEqual({ why: "A Plan needs lead's proposal. Press Tab for a Task or a Goal to start it now." })
+    expect(startable({ text: 'x', type: 'plan', check: '', channel: 'dev', settings: defaults })).toEqual({ why: 'A Plan needs lead’s proposal. Press Tab for a Task or a Goal to start it now.' })
     expect(startable({ text: 'x', type: 'goal', check: ' ', channel: 'dev', settings: defaults })).toEqual({ why: 'A Goal needs a check: the command that passes once it is done.' })
     expect(startable({ text: 'x', type: 'task', check: '', channel: 'dev', settings: { ...defaults, repo: null } })).toEqual({ why: 'Pick a repo: its full path.' })
     expect(startable({ text: 'x', type: 'task', check: '', channel: 'dev', settings: { ...defaults, repo: 'repo' } })).toEqual({ why: 'Pick a repo: its full path.' })

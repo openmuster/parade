@@ -213,14 +213,14 @@ describe('the work view', () => {
     const before = await Promise.all([11, 13, 17].map(async (id) => (await card(page, id).boundingBox())!.y))
     down = true
     // The view reads the list again on a timer: a host stopping is no board event.
-    const banner = page.getByRole('alert').filter({ hasText: "parade's host isn't running" })
+    const banner = page.getByRole('alert').filter({ hasText: 'parade’s host isn’t running' })
     await banner.waitFor({ timeout: 15_000 })
     const after = await Promise.all([11, 13, 17].map(async (id) => (await card(page, id).boundingBox())!.y))
     expect(after).toEqual(before)
     for (const id of [11, 12, 13, 14, 15]) {
       const all = card(page, id).getByRole('button', { name: /Stop work|Take over|Answer|Ask lead|Retry|Restart/ })
       for (const button of await all.all()) expect(await button.isDisabled(), `#${id} ${await button.innerText()}`).toBe(true)
-      expect(await card(page, id).locator('.off').innerText()).toContain("parade's host isn't running")
+      expect(await card(page, id).locator('.off').innerText()).toContain('parade’s host isn’t running')
     }
     await card(page, 13).getByRole('textbox').fill('B')
     expect(await card(page, 13).getByRole('button', { name: /^Answer/ }).isDisabled()).toBe(true)
@@ -355,7 +355,7 @@ describe('the work view, Done', () => {
     // The card is as tall as before, and View diff is a read: on with the host down too.
     expect((await card(page, 17).boundingBox())!.height).toBe(height)
     down = true
-    await page.getByRole('alert').filter({ hasText: "parade's host isn't running" }).waitFor({ timeout: 15_000 })
+    await page.getByRole('alert').filter({ hasText: 'parade’s host isn’t running' }).waitFor({ timeout: 15_000 })
     expect(await card(page, 17).getByRole('button', { name: 'View diff' }).isEnabled()).toBe(true)
     await page.close()
   })
@@ -364,7 +364,7 @@ describe('the work view, Done', () => {
     const page = await open(workPath(), true, (at) => routes(at, () => ({ hostDown: false, jobs: [workOf({ tasks: [{ id: 31, title: 'Brought in', state: 'done', line: 'Done' }] })] })))
     await card(page, 31).waitFor()
     expect(await card(page, 31).getByRole('button', { name: 'View diff' }).isDisabled()).toBe(true)
-    expect(await card(page, 31).locator('.off').innerText()).toContain("The host hasn't seen this task's branch yet")
+    expect(await card(page, 31).locator('.off').innerText()).toContain('The host hasn’t seen this task’s branch yet')
     await page.close()
   })
 })

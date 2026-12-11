@@ -171,7 +171,7 @@ describe('the proposal card', () => {
     hostRuns(true)
     const { channel, root } = await workThread(block(proposalOf([task(1, [1])])))
     const page = await open(`/?c=${channel}&t=${root}`)
-    await page.getByText("lead's proposal didn't parse: ask again").waitFor()
+    await page.getByText("lead’s proposal didn’t parse: ask again").waitFor()
     expect(await card(page).count()).toBe(0)
     // The raw text, readable as lead wrote it.
     await page.getByText('"waitsOn": [').first().waitFor()
@@ -241,7 +241,7 @@ describe('the proposal card', () => {
     const page = await open(`/?c=${channel}&t=${root.id}`)
     await page.getByText('"title": "Show who signed each change"').first().waitFor()
     expect(await card(page).count()).toBe(0)
-    expect(await page.getByText("lead's proposal didn't parse").count()).toBe(0)
+    expect(await page.getByText("lead’s proposal didn’t parse").count()).toBe(0)
     await page.close()
   })
 

@@ -91,7 +91,7 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
     <Card size="xs" variant="outline" data-slot="proposal-card" data-full={full ? '' : undefined} className={cn('my-2 max-w-xl gap-2 bg-raise/50 whitespace-normal', full && 'border-destructive')} aria-label={`Lead's proposal: ${proposal.title}`} role="group">
       <CardHeader className="flex flex-col gap-0.5">
         <span className="text-xs text-muted-foreground">Lead’s proposal · {TYPE_NAMES[proposal.type]} · {plural(n, 'task')}{proposal.estimate !== null && <> · about ${proposal.estimate} (lead’s estimate)</>}</span>
-        <span dir="auto" className="font-semibold break-words">{proposal.title}</span>
+        <span dir="auto" className="font-semibold text-balance break-words">{proposal.title}</span>
         {proposal.suggestSplit && <span role="note" className="text-sm text-warn">More than 8 tasks: consider splitting this into smaller pieces of work.</span>}
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
@@ -105,7 +105,7 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
               </section>
             ) : (
               <details key={index} aria-label={label}>
-                <summary className="cursor-pointer text-xs font-medium text-muted-foreground">{label}</summary>
+                <summary className="cursor-pointer py-1.5 text-xs font-medium text-muted-foreground">{label}</summary>
                 <ol className="divide-y">{stage.map(row)}</ol>
               </details>
             )
