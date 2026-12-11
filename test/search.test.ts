@@ -42,7 +42,8 @@ describe('jumping', () => {
   })
   it('finds people and agents by name or profile', () => {
     expect(jumps('@clau', [], roster, [], null)).toEqual([{ kind: 'member', member: roster[1] }])
-    expect(jumps('ada', [], roster, [], null)).toEqual([{ kind: 'member', member: roster[0] }])
+    // Ada by her name first; Lead's profile, parade-lead, holds the letters in order too.
+    expect(jumps('ada', [], roster, [], null)[0]).toEqual({ kind: 'member', member: roster[0] })
   })
 })
 

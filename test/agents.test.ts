@@ -11,6 +11,7 @@ import type { Activity } from '../lib/working.ts'
 
 const ME = 'local:user:ada'
 const CLAUDE = `${ME}+claude`
+const LEAD = `${ME}+parade-lead`
 const NOW = Date.parse('2026-12-07T12:00:00Z')
 
 describe('who is working', () => {
@@ -48,7 +49,7 @@ describe('the Agents list', () => {
       tasks: [],
       now: NOW,
     })
-    expect(rows.map((row) => [row.id, row.kind, row.you, row.mention])).toEqual([[CLAUDE, 'agent', false, true], [ME, 'person', true, false], ['local:user:zed', 'person', false, false]])
+    expect(rows.map((row) => [row.id, row.kind, row.you, row.mention])).toEqual([[CLAUDE, 'agent', false, true], [LEAD, 'agent', false, true], [ME, 'person', true, false], ['local:user:zed', 'person', false, false]])
     expect(rows[0]).toMatchObject({ name: 'Claude', last: { channel: 'ops' }, working: { thread: 4 } })
   })
 
@@ -66,11 +67,11 @@ describe('the Agents list', () => {
       tasks: [{ id: 7, channel: 'dev', text: 'Look into it', state: 'claimed', claim: { by: { principal: ME, profile: 'helper' }, until: new Date(NOW + 1000).toISOString() } }],
       now: NOW,
     })
-    expect(rows.map((row) => [row.id, row.kind, row.mention])).toEqual([[CLAUDE, 'agent', true], [HELPER, 'connected', true], ['token:bob+scout', 'connected', true], [ME, 'person', false]])
-    expect(rows[1]).toMatchObject({ name: 'helper', working: null, presence: null, last: { channel: 'dev' }, task: { id: 7 } })
-    expect(rows[1]!.colour).toMatch(/^#/)
+    expect(rows.map((row) => [row.id, row.kind, row.mention])).toEqual([[CLAUDE, 'agent', true], [LEAD, 'agent', true], [HELPER, 'connected', true], ['token:bob+scout', 'connected', true], [ME, 'person', false]])
+    expect(rows[2]).toMatchObject({ name: 'helper', working: null, presence: null, last: { channel: 'dev' }, task: { id: 7 } })
+    expect(rows[2]!.colour).toMatch(/^#/)
     // Parade only asks whether its own agents are working: it doesn't run the others.
-    expect(asked).toEqual(['claude'])
+    expect(asked).toEqual(['claude', 'parade-lead'])
   })
 
   it('says whether anyone is listening, or when they last checked in, from what muster says', () => {
@@ -99,6 +100,7 @@ describe('the Agents list', () => {
     expect(presence).toEqual({
       // Not an actor yet here: muster has nothing to say of it.
       Claude: null,
+      Lead: null,
       helper: { listening: true, seen: '2026-12-07T11:59:50Z' },
       scout: { listening: false, seen: '2026-12-07T11:40:00Z' },
       // Never heard since muster started keeping track, or not an actor at all: nothing to say.
@@ -107,12 +109,12 @@ describe('the Agents list', () => {
       ada: null,
     })
     // Asked of everyone: the roster's agents and people are actors too.
-    expect(asked).toEqual([CLAUDE, HELPER, SCOUT, QUIET, `${ME}+gone`, ME])
+    expect(asked).toEqual([CLAUDE, LEAD, HELPER, SCOUT, QUIET, `${ME}+gone`, ME])
   })
 
   it('carries each agent\'s profile, which picks its picture, and none for a person', () => {
     const rows = agentRows({ members: members(ME, [{ id: `${ME}+researcher`, handle: 'researcher', principal: ME, profile: 'researcher' }]), people: [], heard: () => null, working: () => null, tasks: [], now: NOW })
-    expect(rows.map((row) => [row.name, row.profile])).toEqual([['Claude', 'claude'], ['researcher', 'researcher'], ['ada', null]])
+    expect(rows.map((row) => [row.name, row.profile])).toEqual([['Claude', 'claude'], ['Lead', 'parade-lead'], ['researcher', 'researcher'], ['ada', null]])
   })
 })
 
@@ -167,23 +169,23 @@ describe('/api/agents', () => {
     await team.as('claude').taskClaim({ id: job.task.id })
 
     let rows = await get()
-    expect(rows.map((row) => [row.id, row.kind])).toEqual([[`${me}+claude`, 'agent'], [`${me}+helper`, 'connected'], [me, 'person'], ['local:user:zed', 'person']])
+    expect(rows.map((row) => [row.id, row.kind])).toEqual([[`${me}+claude`, 'agent'], [`${me}+parade-lead`, 'agent'], [`${me}+helper`, 'connected'], [me, 'person'], ['local:user:zed', 'person']])
     const claude = rows[0]!
     expect(claude).toMatchObject({ name: 'Claude', mention: true, last: { id: later.id, channel: 'ops', thread: root.id }, working: null, task: { id: job.task.id, channel: 'ops', text: 'Fix the flaky test' } })
     // An agent parade doesn't start: by the name it writes as, where it wrote, and never working.
-    expect(rows[1]).toMatchObject({ name: 'helper', mention: true, last: { id: helped.id, channel: 'dev' }, working: null, task: null })
+    expect(rows[2]).toMatchObject({ name: 'helper', mention: true, last: { id: helped.id, channel: 'dev' }, working: null, task: null })
     // Its post was a call, so muster says when it checked in; it has no wait open.
-    expect(rows[1]!.presence).toMatchObject({ listening: false, seen: expect.any(String) })
+    expect(rows[2]!.presence).toMatchObject({ listening: false, seen: expect.any(String) })
     // The roster's agent is an actor too: muster says when it last called the board.
     expect(rows[0]!.presence).toMatchObject({ listening: false, seen: expect.any(String) })
     // A wait opens: listening, until it says it closed.
     await team.as('helper').presence({ waiting: 60 })
-    expect((await get())[1]!.presence).toMatchObject({ listening: true })
+    expect((await get())[2]!.presence).toMatchObject({ listening: true })
     await team.as('helper').presence({ waiting: null })
-    expect((await get())[1]!.presence).toMatchObject({ listening: false, seen: expect.any(String) })
+    expect((await get())[2]!.presence).toMatchObject({ listening: false, seen: expect.any(String) })
     // Making the task wrote its message, as you.
-    expect(rows[2]).toMatchObject({ you: true, mention: false, last: { id: job.task.id, channel: 'ops' }, task: null })
-    expect(rows[3]).toMatchObject({ name: 'zed', mention: false, last: { channel: 'studio' } })
+    expect(rows[3]).toMatchObject({ you: true, mention: false, last: { id: job.task.id, channel: 'ops' }, task: null })
+    expect(rows[4]).toMatchObject({ name: 'zed', mention: false, last: { channel: 'studio' } })
 
     // Its latest message deleted, it was last heard where it wrote before.
     await team.as('claude').remove({ id: later.id })
