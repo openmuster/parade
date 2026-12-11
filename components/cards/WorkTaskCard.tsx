@@ -122,7 +122,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
     case 'done':
       facts = task.branch ? <code className="font-mono select-all">{task.branch}</code> : 'brought in'
       // A read, not an action: on with the host down too. Parade merges nothing; the diff view shows the commands.
-      note = task.branch ? null : 'No branch was named for this task, so there is no diff to show.'
+      note = task.branch ? null : "The host hasn't seen this task's branch yet, so there is no diff to show."
       main = (
         <Button size="sm" variant="outline" disabled={note !== null} title={note ?? undefined} aria-describedby={note !== null ? `${named}-off` : undefined} aria-haspopup="dialog" onClick={() => setDiffOpen(true)}>
           View diff

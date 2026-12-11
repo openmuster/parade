@@ -89,11 +89,9 @@ export type Said = {
   report: string | null
   /** The host's latest escalation to the owner, parsed. */
   escalation: Escalation | null
-  /** A branch named in the thread. Shown on a done task only when neither the job's record nor a host's address names one; the diff never uses it. */
-  branch: string | null
 }
 
-export const NOTHING_SAID: Said = { worker: null, report: null, escalation: null, branch: null }
+export const NOTHING_SAID: Said = { worker: null, report: null, escalation: null }
 
 /** An escalation as the page may show it: every word of it redacted. */
 const redactedEscalation = (escalation: Escalation): Escalation => ({
@@ -106,7 +104,6 @@ const redactedEscalation = (escalation: Escalation): Escalation => ({
 /** `askedAt`: when the question the task waits on now was asked; an escalation posted before it was for an earlier one. */
 export function saidOf(messages: Message[], worker: string, owner: string, id: number, askedAt: string | null = null): Said {
   const said: Said = { ...NOTHING_SAID }
-  const branch = new RegExp(`\\bmuster/[0-9a-f]{8}/${id}\\b`)
   for (const message of messages) {
     if (message.deleted) continue
     const mine = message.by.principal === owner
@@ -118,8 +115,6 @@ export function saidOf(messages: Message[], worker: string, owner: string, id: n
       const found = parseEscalation(message.text, id)
       if (found) said.escalation = redactedEscalation(found)
     }
-    const named = branch.exec(message.text)?.[0]
-    if (named && mine) said.branch = named
   }
   return said
 }
@@ -138,9 +133,8 @@ export function taskState(input: { job: Job; entry: JobTask; task: Task | null; 
   const exit = run?.exit !== undefined ? { exit: run.exit } : {}
   if (!task) return { ...base, state: 'stopped', line: `#${id} isn't on the board` }
   if (task.state === 'completed') {
-    // The branch the host recorded, else the one the serve's address names: a worker's words never choose it. One the
-    // thread names is shown only when neither can say, and the diff view never reads it.
-    const branch = job.branches?.[id]?.branch ?? (input.served ? taskBranch(input.served, id) : null) ?? said.branch
+    // The branch the host recorded, else the one the serve's address names, else none: a thread never names it.
+    const branch = job.branches?.[id]?.branch ?? (input.served ? taskBranch(input.served, id) : null)
     return { ...base, state: 'done', line: lineOf(task.result) || 'Done', ...(branch ? { branch } : {}) }
   }
   if (task.state === 'canceled') return { ...base, state: 'stopped', line: 'Canceled', retry: null }

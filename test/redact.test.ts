@@ -1,7 +1,7 @@
 // redact(): what a line from a worker's thread may show on the page. Secret-shaped strings become [REDACTED]; prose
 // and commit SHAs stay as they are.
 import { describe, expect, it } from 'vitest'
-import { redact, redactCounted } from '../lib/redact.ts'
+import { redact, redactCounted, redactLineCounted } from '../lib/redact.ts'
 
 const R = '[REDACTED]'
 
@@ -27,9 +27,19 @@ describe('redact', () => {
     expect(redact('-----BEGIN RSA PRIVATE KEY-----\nMIIEow')).toBe(R)
   })
 
-  it('a BEGIN with no END takes its own line and the key lines after it, never the text past them', () => {
-    expect(redact('-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nb3BlbnNzaC1rZXk=\nconst visible = 1\n-----END CERTIFICATE-----')).toBe(`${R}\nconst visible = 1\n-----END CERTIFICATE-----`)
-    expect(redact('a -----BEGIN PRIVATE KEY----- b\ndiff --git a/x b/x\n+next')).toBe(`a ${R}\ndiff --git a/x b/x\n+next`)
+  it('fails closed outside the diff: a BEGIN with no END hides to the end of the text, headers and all', () => {
+    const text = 'worker said:\n-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,ABCDEF\n\nMIIEowIBAAKCAQEA\nconst visible = 1'
+    expect(redact(text)).toBe(`worker said:\n${R}`)
+    expect(redactCounted(text)).toEqual({ text: `worker said:\n${R}`, hidden: 1 })
+  })
+
+  it('fails closed on a CRLF key with no END, every line of it', () => {
+    expect(redact('key:\r\n-----BEGIN OPENSSH PRIVATE KEY-----\r\nb3BlbnNzaC1rZXktdjEAAAAA\r\nQyNTUxOQAAACBzZWNyZXQ=\r\n')).toBe(`key:\r\n${R}`)
+  })
+
+  it('one line at a time, for the diff: an unclosed BEGIN hides the rest of its own line only', () => {
+    expect(redactLineCounted('+a -----BEGIN PRIVATE KEY----- b')).toEqual({ text: `+a ${R}`, hidden: 1 })
+    expect(redactLineCounted('+API_KEY=abc')).toEqual({ text: `+API_KEY=${R}`, hidden: 1 })
   })
 
   it('counts what it hid', () => {

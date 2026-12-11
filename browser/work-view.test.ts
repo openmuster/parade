@@ -364,7 +364,7 @@ describe('the work view, Done', () => {
     const page = await open(workPath(), true, (at) => routes(at, () => ({ hostDown: false, jobs: [workOf({ tasks: [{ id: 31, title: 'Brought in', state: 'done', line: 'Done' }] })] })))
     await card(page, 31).waitFor()
     expect(await card(page, 31).getByRole('button', { name: 'View diff' }).isDisabled()).toBe(true)
-    expect(await card(page, 31).locator('.off').innerText()).toMatch(/branch/)
+    expect(await card(page, 31).locator('.off').innerText()).toContain("The host hasn't seen this task's branch yet")
     await page.close()
   })
 })

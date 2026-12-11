@@ -7,9 +7,8 @@ const R = '[REDACTED]'
 
 /** Whole tokens, by their makers' prefixes. Each `g`, used only with replace(), never with test(). */
 const TOKENS: RegExp[] = [
-  // A PEM block, to its own END line (the same label). A BEGIN with no END after it (the text was cut short) takes the rest of its own line
-  // and the key lines that follow (base64, a diff's +, - or space before each), and nothing past them.
-  /-----BEGIN ([A-Z0-9 ]+)-----(?:[\s\S]*?-----END \1-----|[^\n]*(?:\n[+\- ]?[A-Za-z0-9+/=]+[ \t]*(?=\n|$))*)/g,
+  // A PEM block, to its own END line, or to the end of the text when it has none: cut short, it fails closed.
+  /-----BEGIN ([A-Z0-9 ]+)-----[\s\S]*?(?:-----END \1-----|$)/g,
   /\bsk-ant-[A-Za-z0-9_-]{8,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
   /\bgh[pousr]_[A-Za-z0-9]{16,}/g,
@@ -40,15 +39,26 @@ const AUTHORIZATION = /\b(Authorization:[ \t]*(?:Bearer|Basic|Token)[ \t]+)[^\s"
 /** A password in an address: `scheme://user:password@host` keeps the user. */
 const USERINFO = /(:\/\/[^\s:@/]+:)[^\s@/]+@/g
 
+/**
+ * For one line of a diff only (lib/job-diff.ts), which keeps a PEM block's state across lines itself, hiding its lines
+ * to its END within a file: a BEGIN here hides the rest of its own line, and nothing past it.
+ */
+const PEM_LINE = /-----BEGIN [A-Z0-9 ]+-----[^\n]*/g
+
 /** `text` redacted, and how many values were hidden in it. */
-export function redactCounted(text: string): { text: string; hidden: number } {
+export const redactCounted = (text: string): { text: string; hidden: number } => counted(text, TOKENS)
+
+/** One line of a diff redacted, and how many values were hidden in it. Never for anything but lib/job-diff.ts. */
+export const redactLineCounted = (line: string): { text: string; hidden: number } => counted(line, [PEM_LINE, ...TOKENS.slice(1)])
+
+function counted(text: string, tokens: RegExp[]): { text: string; hidden: number } {
   let hidden = 0
   const gone = (): string => {
     hidden++
     return R
   }
   let out = text
-  for (const shape of TOKENS) out = out.replace(shape, gone)
+  for (const shape of tokens) out = out.replace(shape, gone)
   out = out.replace(AUTHORIZATION, (whole, head: string) => (whole.slice(head.length) === R ? whole : `${head}${gone()}`))
   out = out.replace(USERINFO, (_whole, head: string) => `${head}${gone()}@`)
   // A value already redacted stays as it is, so redact() of its own output changes nothing.

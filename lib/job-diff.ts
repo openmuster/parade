@@ -12,7 +12,7 @@
 import { spawn } from 'node:child_process'
 import { GIT, GIT_ENV, isGuardedName } from './guard-match.ts'
 import { stageBranch, type Job } from './jobs.ts'
-import { redact, redactCounted } from './redact.ts'
+import { redact, redactLineCounted } from './redact.ts'
 import { LOCAL_ONLY, SAFE, stageStart } from './stages.ts'
 
 /** The most of a patch the page gets, in bytes. */
@@ -98,7 +98,7 @@ async function isBranch(repo: string, ref: string): Promise<boolean> {
   return (await commitOf(repo, `refs/heads/${ref}`)) !== null
 }
 
-type Listed = { path: string; added: number | null; removed: number | null; flagged: boolean }
+export type Listed = { path: string; added: number | null; removed: number | null; flagged: boolean }
 
 /** `git diff --numstat -z`: `added\tremoved\tpath\0` each, `-` for a binary file's counts. In git's order (by path). */
 function listOf(out: string): Listed[] {
@@ -112,9 +112,8 @@ function listOf(out: string): Listed[] {
   return files
 }
 
-/** A patch as git wrote it, one piece per file in git's order (a piece starts at its `diff --git` line). `over`: its last piece was cut short. */
-function piecesOf(out: Buffer): string[] {
-  const text = out.toString('utf8')
+/** A patch as git wrote it, one piece per file (a piece starts at its `diff --git` line). */
+function piecesOf(text: string): string[] {
   const pieces: string[] = []
   let start = text.startsWith('diff --git ') ? 0 : -1
   let at = text.indexOf('\ndiff --git ')
@@ -127,6 +126,34 @@ function piecesOf(out: Buffer): string[] {
   }
   pieces.push(text.slice(start))
   return pieces.filter((piece) => piece !== '')
+}
+
+/** C escapes git writes in a quoted name. */
+const ESCAPES: Record<string, string> = { '\x07': '\\a', '\b': '\\b', '\t': '\\t', '\n': '\\n', '\v': '\\v', '\f': '\\f', '\r': '\\r', '"': '\\"', '\\': '\\\\' }
+
+/**
+ * The `diff --git` line git writes for `path` with core.quotePath=false: as it is, or, holding a quote, a backslash or
+ * a control character, in double quotes with C escapes (octal for the rest). Matched whole, so a piece is paired with
+ * its own file by name, never by where it falls.
+ */
+export function headerOf(path: string): string {
+  if (!/["\\\x00-\x1f\x7f]/.test(path)) return `diff --git a/${path} b/${path}`
+  const quote = (name: string) => `"${name.replace(/["\\\x00-\x1f\x7f]/g, (c) => ESCAPES[c] ?? `\\${c.charCodeAt(0).toString(8).padStart(3, '0')}`)}"`
+  return `diff --git ${quote(`a/${path}`)} ${quote(`b/${path}`)}`
+}
+
+/** Whether a whole piece's added and removed lines are the counts the file list gives. A binary file's has none to check. */
+function countsMatch(file: Listed, piece: string): boolean {
+  if (file.added === null || file.removed === null) return true
+  let hunks = false
+  let added = 0
+  let removed = 0
+  for (const line of piece.split('\n')) {
+    if (line.startsWith('@@')) hunks = true
+    else if (hunks && line.startsWith('+')) added++
+    else if (hunks && line.startsWith('-')) removed++
+  }
+  return added === file.added && removed === file.removed
 }
 
 const PEM_BEGIN = /-----BEGIN ([A-Z0-9 ]+)-----/
@@ -143,12 +170,12 @@ function redactLine(line: string, state: { pem: string | null }): { text: string
     const at = line.indexOf(end)
     if (at < 0) return { text: `${line.slice(0, 1)}${R}`, hidden: 0 }
     state.pem = null
-    const rest = redactCounted(line.slice(at + end.length))
+    const rest = redactLineCounted(line.slice(at + end.length))
     return { text: `${line.slice(0, 1)}${R}${rest.text}`, hidden: rest.hidden }
   }
   const begun = PEM_BEGIN.exec(line)
   if (begun && !line.includes(`-----END ${begun[1]}-----`, begun.index)) state.pem = begun[1]!
-  return redactCounted(line)
+  return redactLineCounted(line)
 }
 
 /** `line` cut to at most `bytes` bytes, whole characters only. */
@@ -210,6 +237,37 @@ class Patch {
   }
 }
 
+/** Git's output for one group of files: its text, and whether git was stopped at the cap. Null: not read, the patch was full. */
+export type Output = { text: string; over: boolean } | null
+
+/**
+ * The patch laid out from git's output, group by group (the flagged files, then the rest), each file given the piece
+ * whose `diff --git` line names it. A file with no piece of its own is not shown; one whose piece doesn't hold the
+ * lines the file list counts is only partly shown; a piece that names no file is left out.
+ */
+export function layOut(groups: Listed[][], outputs: Output[]): { files: DiffFile[]; patch: string; hidden: number } {
+  const patch = new Patch()
+  const files: DiffFile[] = []
+  for (const [at, group] of groups.entries()) {
+    const output = outputs[at] ?? null
+    const pieces = output ? piecesOf(output.text) : []
+    const byHeader = new Map<string, number>()
+    pieces.forEach((piece, index) => {
+      const header = piece.slice(0, piece.indexOf('\n') < 0 ? piece.length : piece.indexOf('\n'))
+      if (!byHeader.has(header)) byHeader.set(header, index)
+    })
+    for (const file of group) {
+      const index = byHeader.get(headerOf(file.path))
+      const piece = index === undefined ? undefined : pieces[index]
+      const cutShort = !!output?.over && index === pieces.length - 1
+      const added = patch.add(piece, cutShort)
+      if (added.shown === 'whole' && !countsMatch(file, piece!)) added.shown = 'part'
+      files.push({ ...file, path: redact(file.path), ...added })
+    }
+  }
+  return { files, patch: patch.text, hidden: patch.hidden }
+}
+
 /** The commands to merge the task by hand: onto the branch the card named, then the commit reviewed, by its sha. */
 async function commandsOf(job: Job, branch: string, tip: string, stage: number): Promise<MergeCommand[]> {
   const commands: MergeCommand[] = []
@@ -253,18 +311,20 @@ export async function jobDiff(job: Job, id: number, branch: string): Promise<Job
   const flaggedNames = flaggedFirst ? groups[0]!.map((file) => file.path) : []
   // Git reads the flagged paths' hunks first, by name and nothing else (`literal`), then the rest without them.
   const specs: string[][] = flaggedFirst ? [flaggedNames.map((path) => `:(literal)${path}`), flaggedNames.map((path) => `:(exclude,literal)${path}`)] : [[]]
-  const patch = new Patch()
-  const files: DiffFile[] = []
+  // Each group read within the whole cap; the layout keeps the patch within it across both.
+  const outputs: Output[] = []
+  let read_ = 0
   for (const [at, group] of groups.entries()) {
-    if (group.length === 0) continue
-    const shown = patch.left > 0 ? await read(job.repo, [...DIFF, '--end-of-options', range, '--', ...specs[at]!], PATCH_CAP) : null
-    if (shown && shown.code !== 0 && !shown.over) throw new Error(`git diff failed: ${shown.err.split('\n')[0]}`)
-    const pieces = shown ? piecesOf(shown.out) : []
-    for (const [index, file] of group.entries()) {
-      const added = patch.add(pieces[index], !!shown?.over && index === pieces.length - 1)
-      files.push({ ...file, path: redact(file.path), ...added })
+    if (group.length === 0 || read_ >= PATCH_CAP * 2) {
+      outputs.push(null)
+      continue
     }
+    const shown = await read(job.repo, [...DIFF, '--end-of-options', range, '--', ...specs[at]!], PATCH_CAP)
+    if (shown.code !== 0 && !shown.over) throw new Error(`git diff failed: ${shown.err.split('\n')[0]}`)
+    read_ += shown.out.length
+    outputs.push({ text: shown.out.toString('utf8'), over: shown.over })
   }
+  const { files, patch, hidden } = layOut(groups, outputs)
   const hiddenIn = files.filter((file) => file.hidden > 0).map((file) => file.path)
-  return { branch, base, tip, files, patch: patch.text, cut: files.some((file) => file.shown !== 'whole'), hidden: patch.hidden, hiddenIn, commands: await commandsOf(job, branch, tip, stage) }
+  return { branch, base, tip, files, patch, cut: files.some((file) => file.shown !== 'whole'), hidden, hiddenIn, commands: await commandsOf(job, branch, tip, stage) }
 }

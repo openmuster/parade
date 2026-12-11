@@ -337,6 +337,18 @@ describe('GET /api/jobs, fix round 1', () => {
     expect((await one(id)).retry).toBe('stall')
   })
 
+  it('names no branch when neither the host recorded one nor a host can work it out, whatever the thread says', async () => {
+    const id = await task()
+    const token = await claim(id)
+    await worker.reply({ to: id, text: `Brought in as muster/0badc0de/${id}` })
+    await worker.taskComplete({ id, token, result: 'ok' })
+    job([id])
+    hostUp(false)
+    const got = await one(id)
+    expect(got.state).toBe('done')
+    expect(got.branch).toBeUndefined()
+  })
+
   it('names the branch the host recorded, else the one it works out, never one the thread names', async () => {
     const id = await task()
     const token = await claim(id)

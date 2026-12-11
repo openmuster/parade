@@ -10,7 +10,7 @@ import { board, type Board } from '@openmuster/muster'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET } from '../app/api/jobs/diff/route.ts'
 import { hostRecord } from '../lib/host-record.ts'
-import { PATCH_CAP, shellQuote, type JobDiff } from '../lib/job-diff.ts'
+import { layOut, PATCH_CAP, shellQuote, type JobDiff } from '../lib/job-diff.ts'
 import { boardOf, cardHash, jobsDir, saveJob, type Job } from '../lib/jobs.ts'
 
 const KEY = 'test-key-0123456789abcdef'
@@ -330,5 +330,38 @@ describe('GET /api/jobs/diff', () => {
     expect(got.patch).toContain('[line cut]')
     expect(Buffer.byteLength(got.patch)).toBeLessThanOrEqual(PATCH_CAP)
     expect(got.files[0]!.shown).toBe('part')
+  })
+
+  it('pairs each file with its own hunks by path: a space, quotes, unicode, a tab and a newline in a name', async () => {
+    const id = await doneTask()
+    const names = ['a b.ts', 'q"uote\'s.ts', 'ünï €.ts', 'tab\there.ts', 'new\nline.ts', 'z.ts']
+    branch(`muster/${HASH}/${id}`, Object.fromEntries(names.map((name, at) => [name, `content ${at} of its own\n`])))
+    const saved = job([id])
+    const got = await diff(saved.id, id)
+    expect(got.files.map((f) => f.path).sort()).toEqual([...names].sort())
+    for (const file of got.files) {
+      const at = names.indexOf(file.path)
+      // Shown, it is its own hunk; never another file's under its name.
+      if (file.at) expect(got.patch.slice(file.at[0], file.at[1])).toContain(`+content ${at} of its own`)
+      else expect(file.shown).toBe('none')
+    }
+    for (const name of names) expect(got.files.find((f) => f.path === name)!.shown).toBe('whole')
+  })
+
+  it('a piece whose counts differ from the file list, or that matches no file, is not called whole', () => {
+    const file = (path: string, added: number, removed: number) => ({ path, added, removed, flagged: false })
+    const text = 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -0,0 +1 @@\n+one\ndiff --git a/stray.ts b/stray.ts\n@@ -0,0 +1 @@\n+stray\n'
+    const laid = layOut([[file('a.ts', 2, 0), file('b.ts', 1, 0)]], [{ text, over: false }])
+    expect(laid.files.map((f) => [f.path, f.shown])).toEqual([['a.ts', 'part'], ['b.ts', 'none']])
+    expect(laid.patch).not.toContain('stray')
+  })
+
+  it('hides a key with headers in the diff up to its END, and the later file stays visible', async () => {
+    const id = await doneTask()
+    branch(`muster/${HASH}/${id}`, { 'a/key.pem': '-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,ABCDEF\n\nMIIEowIBAAKCAQEA\n', 'b/later.ts': 'export const visible = 1\n' })
+    const saved = job([id])
+    const got = await diff(saved.id, id)
+    for (const secret of ['Proc-Type', 'DEK-Info', 'MIIEowIBAAKCAQEA']) expect(got.patch).not.toContain(secret)
+    expect(got.patch).toContain('+export const visible = 1')
   })
 })
