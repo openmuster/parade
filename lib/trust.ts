@@ -29,9 +29,9 @@
 import { untrustedOf, type Board, type BoardEvent } from '@openmuster/muster'
 import { config } from '../parade.config.ts'
 import { parseLeadReply } from './lead-block.ts'
+import { LEAD } from './lead-profile.ts'
 
-/** parade's coordinator's profile: its own, so a session the owner runs by hand as `lead` is not taken for it (R27). */
-export const LEAD = 'parade-lead'
+export { LEAD }
 
 type By = { principal: string; profile: string | null }
 

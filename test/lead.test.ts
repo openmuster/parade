@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +11,7 @@ import { questions } from '../lib/questions.ts'
 import { APPROVAL, ESCALATE_AFTER } from '../lib/routing.ts'
 import { actorId } from '../lib/roster.ts'
 import { sessionFile, wake } from '../lib/wake.ts'
+import { saveWorkThread } from '../lib/work-thread.ts'
 
 /** Lead's whole reply: one `parade-lead` block and nothing else. TASK stands for the thread, which the stub fills in. */
 const TASK = '__TASK__'
@@ -227,6 +228,9 @@ describe('lead\'s watchers', () => {
     // Lead's brief is LEAD.md, not AGENT.md.
     expect(run).toContain('parade-lead')
     expect(run).not.toContain('json-render')
+    // Its section for a waiting worker, and nothing of proposing new work.
+    expect(run).toContain('```parade-lead')
+    expect(run).not.toContain('```parade-proposal')
 
     // Not a block in no job, nor one in a job whose owner answers, nor a person's own block.
     await held({ inJob: false })
@@ -494,6 +498,68 @@ describe('a job on another board', () => {
     await settle()
     expect((await repliesOf(ours)).at(-1)!.text).toContain('outside')
     expect(loadJob('job-a-1111', env)!.escalated).toEqual([ours])
+  })
+})
+
+describe('a work thread', () => {
+  const proposal = '```parade-proposal\n{"type":"task","title":"Say hello","tasks":[{"title":"Say hello","text":"Write hello.txt.","worker":"worker","check":null,"waitsOn":[]}],"questions":"lead","access":"sandboxed","hosts":[],"repo":"/work/repo","base":"main","budget":2,"timeout":"10m","estimate":1}\n```\n'
+  /** The root New work's Enter posts: the owner's, naming lead, in the work's channel, recorded as a work thread. */
+  const root = async (opts: { record?: boolean; channel?: string } = {}) => {
+    const channel = opts.channel ?? 'dev/say-hello'
+    const posted = await team.post({ channel, text: `Say hello\n\n@[${me}+parade-lead] propose this as work.` })
+    if (opts.record !== false) saveWorkThread({ thread: posted.id, channel, board: here, at: new Date().toISOString() }, env)
+    return posted.id
+  }
+  const runText = () => readFileSync(log(), 'utf8').split('--run--').at(-1)!
+
+  it('wakes lead on its root in a folder of this wake\'s own, bound to the thread, with the proposal brief', async () => {
+    leadSays(proposal)
+    const id = await root()
+    await settle()
+    expect(runsOf('parade-lead')).toBe(1)
+    const run = runText()
+    expect(run).toContain(`PARADE_LEAD_THREAD=${id}\n`)
+    expect(run).toMatch(new RegExp(`pwd=${join(dir, 'work', 'parade-lead', `${id}-`)}\\S+\\n`))
+    // The brief for a work thread: how to write a proposal, and nothing of deciding for a worker.
+    expect(run).toContain('```parade-proposal')
+    expect(run).not.toContain('```parade-lead')
+    expect(run).toContain(`mu read ${id}`)
+    expect(run).toContain(`lead-reply ${id}`)
+    // The folder went with the wake.
+    expect(existsSync(/pwd=(\S+)/.exec(run)![1]!)).toBe(false)
+    // Lead's proposal is in the thread, and nothing was made of it: no task, no job, no owner's word after it.
+    const replies = await repliesOf(id)
+    expect(replies.map((reply) => [reply.by.profile, reply.text.trim()])).toEqual([['parade-lead', proposal.trim()]])
+    expect((await team.taskList({ channel: 'dev/say-hello' })).tasks).toEqual([])
+    expect(existsSync(join(dir, 'state', 'jobs')) ? readdirSync(join(dir, 'state', 'jobs')).filter((name) => name.endsWith('.json')) : []).toEqual([])
+
+    // Ask lead: the owner's reply in the thread wakes lead again, in a new folder, still bound to the thread.
+    await team.reply({ to: id, text: `@[${me}+parade-lead] merge the two steps` })
+    await settle()
+    expect(runsOf('parade-lead')).toBe(2)
+    expect(runText()).toContain(`PARADE_LEAD_THREAD=${id}\n`)
+  })
+
+  it('wakes no lead on a thread parade made no work thread, or on a reply in a task thread of the work', async () => {
+    const loose = await root({ record: false })
+    await settle()
+    expect(runsOf('parade-lead')).toBe(0)
+    // Recorded for another thread: still not this one.
+    await root()
+    await settle()
+    expect(runsOf('parade-lead')).toBe(1)
+    const task = (await team.taskCreate({ channel: 'dev/say-hello', text: 'Say hello' })).task.id
+    await team.reply({ to: task, text: `@[${me}+parade-lead] what do you think?` })
+    await team.reply({ to: loose, text: `@[${me}+parade-lead] and here?` })
+    await settle()
+    expect(runsOf('parade-lead')).toBe(1)
+  })
+
+  it('wakes no lead when the root is not the owner\'s own', async () => {
+    const id = (await team.as('claude').post({ channel: 'dev/x', text: `@[${me}+parade-lead] propose this` })).id
+    saveWorkThread({ thread: id, channel: 'dev/x', board: here, at: new Date().toISOString() }, env)
+    await settle()
+    expect(runsOf('parade-lead')).toBe(0)
   })
 })
 
