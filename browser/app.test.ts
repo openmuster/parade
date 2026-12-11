@@ -358,6 +358,21 @@ describe('the page', () => {
     const card = (page: Page, id: number) => page.getByRole('option', { name: new RegExp(`^#${id} `) })
     const state = async (id: number) => (await team.readThread({ id })).task
 
+    it('marks a card done and reopens it without opening the thread', async () => {
+      const { task } = await team.taskCreate({ channel: 'quick', text: 'Quick actions' })
+      const page = await open('/?c=quick&v=board')
+      const actions = page.getByRole('button', { name: `Actions for task #${task.id}` })
+      await actions.click()
+      await page.getByRole('menuitem', { name: 'Mark done' }).click()
+      await expect.poll(async () => (await state(task.id))?.state).toBe('completed')
+      await column(page, 'Done').getByRole('option', { name: /Quick actions/ }).waitFor()
+      await actions.click()
+      await page.getByRole('menuitem', { name: 'Reopen' }).click()
+      await expect.poll(async () => (await state(task.id))?.state).toBe('ready')
+      expect(await drawer(page).count()).toBe(0)
+      await page.close()
+    })
+
     it('shows a channel\'s tasks in their columns, and moves a card by dragging it', async () => {
       const first = (await team.taskCreate({ channel: 'work', text: 'drag me to done' })).task
       const next = (await team.taskCreate({ channel: 'work', text: 'waits for the first', needs: [first.id] })).task

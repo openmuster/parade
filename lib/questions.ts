@@ -123,7 +123,7 @@ export async function stillAsked(team: Board, id: number, seq: number): Promise<
 }
 
 /** A question waiting for the person, as Activity lists it. `at`: when it was asked. */
-export type Question = { id: number; channel: string; title: string; question: string | null; by: string; at: string; seq: number }
+export type Question = { approval?: true; id: number; channel: string; title: string; question: string | null; by: string; at: string; seq: number }
 
 /**
  * Every question on the board waiting for the person, the latest asked first: the tasks the log says may still be
@@ -151,7 +151,7 @@ export async function questions(team: Board, env: Record<string, string | undefi
     // Held, but for lead: it stays open, to be listed once lead escalates it or the time runs out.
     if (!forOwner(task, ask, jobs, now)) continue
     const { message } = read
-    out.push({ id, channel: message.channel, title: titleOf(plain(settled(message.text, message.mentions), (actor) => actor.split('+').at(-1) ?? actor)), question: task.hold?.reason == null ? null : redact(task.hold.reason), by: actorOf(ask.by), at: ask.at, seq: ask.seq })
+    out.push({ ...(ask.kind === APPROVAL ? { approval: true as const } : {}), id, channel: message.channel, title: titleOf(plain(settled(message.text, message.mentions), (actor) => actor.split('+').at(-1) ?? actor)), question: task.hold?.reason == null ? null : redact(task.hold.reason), by: actorOf(ask.by), at: ask.at, seq: ask.seq })
   }
   return out
 }

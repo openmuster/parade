@@ -98,7 +98,19 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
   switch (task.state) {
     case 'working':
       facts = task.line === 'Starting' ? 'starting its run' : 'live'
-      main = <StopWork work={work} busy={busy} off={why} onStop={run('stop', () => act({ do: 'jobStop' }))} done={() => document.getElementById(`${named}-title`)?.focus()} />
+      main = (
+        <StopWork
+          work={work}
+          busy={busy}
+          off={why}
+          onStop={run('stop', () => act({ do: 'jobStop' }))}
+          done={() => document.getElementById(`${named}-title`)?.focus()}
+          secondary={task.runNumber !== undefined && press('restart', task.restarting ? 'Restarting…' : 'Take back',
+            () => act({ do: 'jobRestart', run: task.runNumber }),
+            { variant: 'outline', off: task.restarting ? 'Restart requested' : null },
+          )}
+        />
+      )
       break
     case 'lead':
       facts = task.since ? <LeadFor since={task.since} /> : 'lead is deciding'
@@ -140,11 +152,11 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
       <div className="flex min-w-0 items-center gap-2">
         <StateDot state={task.state} />
         <button type="button" id={`${named}-id`} className="relative font-mono text-xs text-muted-foreground transition-colors duration-150 ease-out before:absolute before:-inset-x-1.5 before:-inset-y-2 hover:text-foreground hover:underline" onClick={() => actions.openTask(task.id)} title={`Open #${task.id}’s thread`}>#{task.id}</button>
-        <span id={`${named}-title`} tabIndex={-1} title={task.title} className="min-w-0 flex-1 truncate text-sm font-medium">{task.title}</span>
+        <span id={`${named}-title`} dir="auto" tabIndex={-1} title={task.title} className="min-w-0 flex-1 truncate text-sm font-medium">{task.title}</span>
         <span id={`${named}-state`} className="state flex-none text-xs font-medium text-muted-foreground">{STATE_NAMES[task.state]}</span>
       </div>
       {/* Two lines kept, said or not, so the card is as tall in every state. */}
-      <p className={cn('line m-0 line-clamp-2 min-h-[2lh] text-sm break-words text-foreground/90', (task.state === 'waiting' || task.state === 'lead') && 'text-muted-foreground')}>{task.line}</p>
+      <p dir="auto" className={cn('line m-0 line-clamp-2 min-h-[2lh] text-sm break-words text-foreground/90', (task.state === 'waiting' || task.state === 'lead') && 'text-muted-foreground')}>{task.line}</p>
       <div className="facts flex h-5 min-w-0 items-center text-xs text-muted-foreground tabular-nums"><span className="min-w-0 truncate" title={factsWhole}>{facts}</span></div>
       {task.state === 'needs' && task.asked !== undefined && <Question work={work} task={task} actions={actions} />}
       <div className="flex h-8 items-center gap-2" role="group" aria-label={`What to do with #${task.id}`}>
@@ -165,7 +177,7 @@ const cantRetry = (closed: boolean): string => (closed ? 'This work was stopped:
  * Stop is the whole work's: it says so, and asks once more before it closes the work. The safe answer takes the place
  * the first button had, and the focus, so a double click keeps the work running; Escape keeps it running too.
  */
-function StopWork({ work, busy, off, onStop, done }: { work: Pick<WorkSummary, 'title' | 'tasks'>; busy: string | null; off: string | null; onStop: () => Promise<void>; done: () => void }) {
+function StopWork({ work, busy, off, onStop, done, secondary }: { secondary: ReactNode; work: Pick<WorkSummary, 'title' | 'tasks'>; busy: string | null; off: string | null; onStop: () => Promise<void>; done: () => void }) {
   const [sure, setSure] = useState(false)
   const keep = useRef<HTMLButtonElement>(null)
   const stop = useRef<HTMLButtonElement>(null)
@@ -181,7 +193,7 @@ function StopWork({ work, busy, off, onStop, done }: { work: Pick<WorkSummary, '
     back.current = true
     setSure(false)
   }
-  if (!sure) return <Button ref={stop} size="sm" variant="outline" disabled={off !== null || busy !== null} title={off ?? undefined} onClick={() => setSure(true)}>Stop work</Button>
+  if (!sure) return <><Button ref={stop} size="sm" variant="outline" disabled={off !== null || busy !== null} title={off ?? undefined} onClick={() => setSure(true)}>Stop work</Button>{secondary}</>
   return (
     <span className="contents" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel() } }}>
       <Button ref={keep} size="sm" variant="outline" disabled={busy !== null} onClick={cancel}>Keep it running</Button>

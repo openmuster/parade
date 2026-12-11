@@ -1,5 +1,10 @@
 'use client'
 
+import { useState } from 'react'
+import { Button } from '@/components/parade/button'
+import { Checkbox } from '@keystoneui/react/checkbox'
+import { Textarea } from '@keystoneui/react/textarea'
+import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 import { AtSign, MessageCircleQuestionMark, MessageSquareReply } from 'lucide-react'
 import type { ActivityItem } from '@/lib/follow'
 import type { Question } from '@/lib/questions'
@@ -28,11 +33,14 @@ const many = (count: number): string => (count > 99 ? '99+' : String(count))
  * What agents are waiting on you to answer, anywhere on the board, first; then mentions of you, and the answers in
  * threads you follow, the newest first. Opening one opens its thread, where what you write answers the question.
  */
-export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof useForMe>; members: Member[]; onOpen: (channel: string, thread: number) => void }) {
+export function Activity({ forMe, members, onOpen, onAnswer }: { onAnswer: AnswerSelected; forMe: ReturnType<typeof useForMe>; members: Member[]; onOpen: (channel: string, thread: number) => void }) {
   const { value, problem } = forMe
+  const eligible = (value?.questions ?? []).filter(q => !q.approval)
+  const [choices, setChoices] = useState<Question[] | null>(null)
   const nameOf = (id: string) => whoIsId(id, members).name
   return (
     <>
+      {choices && <SharedAnswer choices={choices} nameOf={nameOf} onAnswer={onAnswer} close={() => setChoices(null)} />}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-3 *:mx-auto *:w-full *:max-w-3xl max-md:px-1 max-md:py-2">
         {!value ? (
           <ListState problem={problem} />
@@ -47,9 +55,12 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
           <>
           {(value.questions ?? []).length > 0 && (
             <section className="mb-3" aria-label="Needs your answer">
-              <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-[0.06em] text-warn uppercase">
-                Needs your answer <span className="font-normal tabular-nums">{value.questions.length}</span>
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-[0.06em] text-warn uppercase">
+                  Needs your answer <span className="font-normal tabular-nums">{value.questions.length}</span>
+                </h2>
+                {eligible.length > 1 && <Button size="sm" variant="outline" onClick={() => setChoices(eligible)}>Answer multiple</Button>}
+              </div>
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {value.questions.map((question) => {
                   const who = whoIsId(question.by, members)
@@ -114,5 +125,54 @@ export function Activity({ forMe, members, onOpen }: { forMe: ReturnType<typeof 
         )}
       </div>
     </>
+  )
+}
+
+type AnswerSelected = (selected: Pick<Question, 'id' | 'seq'>[], text: string) => Promise<boolean>
+
+function SharedAnswer({ choices, nameOf, onAnswer, close }: {
+  choices: Question[]
+  nameOf: (id: string) => string
+  onAnswer: AnswerSelected
+  close: () => void
+}) {
+  const [ids, setIds] = useState<number[]>([])
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const send = async () => {
+    if (busy || ids.length < 2 || !text.trim()) return
+    setBusy(true)
+    try {
+      const selected = choices.filter(q => ids.includes(q.id)).map(({ id, seq }) => ({ id, seq }))
+      if (await onAnswer(selected, text.trim())) close()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal open onOpenChange={open => { if (!open && !busy) close() }}>
+      <ModalContent>
+        <ModalHeader>
+          <ModalTitle>Answer multiple questions</ModalTitle>
+          <ModalDescription>Each selected thread gets the same reply. Its task can resume.</ModalDescription>
+        </ModalHeader>
+        <div className="max-h-[35dvh] overflow-y-auto">
+          {choices.map(q => (
+            <label key={q.seq} className="flex cursor-pointer items-start gap-3 border-b py-3">
+              <Checkbox disabled={busy} checked={ids.includes(q.id)} onCheckedChange={checked => setIds(current => checked ? [...current, q.id] : current.filter(id => id !== q.id))} />
+              <span className="min-w-0 wrap-anywhere">
+                <span className="block text-xs text-muted-foreground"><bdi>{nameOf(q.by)}</bdi> · #{q.channel} · #{q.id} <bdi>{q.title}</bdi></span>
+                <span dir="auto" className="block text-sm">{q.question ?? 'Waiting for your answer'}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <Textarea dir="auto" aria-label="Shared answer" placeholder="Write one answer" disabled={busy} value={text} onChange={event => setText(event.target.value)} />
+        <ModalFooter>
+          <Button variant="outline" disabled={busy} onClick={close}>Cancel</Button>
+          <Button disabled={busy || ids.length < 2 || !text.trim()} isLoading={busy} onClick={send}>Answer selected ({ids.length})</Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
   )
 }

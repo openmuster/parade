@@ -240,6 +240,17 @@ describe('who a question is for', () => {
     expect((await questions(team, env, Date.now() + 3_600_000)).map((entry) => entry.id)).not.toContain(approved)
   })
 
+  it('keeps approval decisions out of shared answers', async () => {
+    const id = await approval()
+    const env = jobWith(id, { escalated: [id] })
+    const other = await asked()
+    const selected = await questions(team, env)
+    expect(selected.find(q => q.id === id)?.approval).toBe(true)
+    await expect(act(team, { do: 'answerSelected', selected, text: 'Yes' }, env)).rejects.toMatchObject({ reason: 'not_asking' })
+    expect((await team.task(other))?.state).toBe('blocked')
+    expect((await team.task(id))?.state).toBe('blocked')
+  })
+
   it('answers an approval sent up to the owner from the page, and the task is ready (C1)', async () => {
     const id = await approval()
     const env = jobWith(id, { escalated: [id] })
@@ -322,4 +333,21 @@ describe('answering', () => {
     expect(answering([answer], 8)).toBe(false)
     expect(answering([{ ...answer, answer: undefined }], 7)).toBe(false)
   })
+})
+
+it('answers only the selected questions and refuses stale or repeated selections before writing', async () => {
+  const first = await asked()
+  const second = await asked('reviewer')
+  const third = await asked('editor')
+  const selected = (await questions(team)).filter(q => q.id !== third).map(({ id, seq }) => ({ id, seq }))
+  const body = { do: 'answerSelected' as const, text: 'Weekly.', selected }
+  await expect(act(team, { ...body, selected: [selected[0]!, selected[0]!] })).rejects.toMatchObject({ reason: 'invalid' })
+  await expect(act(team, { ...body, selected: [selected[0]!, { id: first, seq: 1 }] })).rejects.toMatchObject({ reason: 'not_asking' })
+  expect(await questions(team)).toHaveLength(3)
+  await act(team, body)
+  for (const id of [first, second]) {
+    expect((await team.task(id))?.state).toBe('ready')
+    expect((await team.readThread({ id })).replies.at(-1)?.text).toBe('Weekly.')
+  }
+  expect((await questions(team)).map(q => q.id)).toEqual([third])
 })

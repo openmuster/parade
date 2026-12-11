@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Button } from '@/components/parade/button'
+import { Textarea } from '@keystoneui/react/textarea'
 import { cn } from '@/lib/utils'
 import type { WorkSummary, WorkTaskState } from '@/lib/work-state'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
@@ -64,9 +66,12 @@ export function WorkView(props: { id: string; work: WorkSummary | null; loaded: 
         ) : !work ? (
           <Empty><EmptyHeader><EmptyTitle>No such work here</EmptyTitle><EmptyDescription>It may be on another board, or the page doesn&rsquo;t have parade&rsquo;s key.</EmptyDescription></EmptyHeader></Empty>
         ) : (
-          <ol className="m-0 flex list-none flex-col gap-2 p-0" aria-label={`Tasks of ${work.title}`}>
-            {work.tasks.map((task) => <WorkTaskCard key={task.id} work={work} task={task} actions={{ ...props.actions, off }} />)}
-          </ol>
+          <>
+            <ol className="m-0 flex list-none flex-col gap-2 p-0" aria-label={`Tasks of ${work.title}`}>
+              {work.tasks.map((task) => <WorkTaskCard key={task.id} work={work} task={task} actions={{ ...props.actions, off }} />)}
+            </ol>
+            {work.add && <AddTask key={work.id} work={work} act={props.actions.act} disabled={!!off} />}
+          </>
         )}
       </div>
     </section>
@@ -85,5 +90,31 @@ export function NoWorkThread({ channel, onChannel }: { channel: string; onChanne
         <button type="button" className="text-sm text-link underline pointer-coarse:min-h-(--tap)" onClick={onChannel}>Open #{channel}</button>
       </Empty>
     </section>
+  )
+}
+
+function AddTask({ work, act, disabled }: { work: WorkSummary; act: WorkActions['act']; disabled: boolean }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const add = work.add
+  if (!add) return null
+  return (
+    <form className="mt-3 grid gap-2" onSubmit={async event => {
+      event.preventDefault()
+      if (busy || disabled || !text.trim()) return
+      setBusy(true)
+      try {
+        if (await act({ do: 'jobAdd', job: work.id, count: work.tasks.length, text })) setText('')
+      } finally {
+        setBusy(false)
+      }
+    }}>
+      <Textarea aria-label="New task" placeholder="Add a task to this work" dir="auto" disabled={busy || disabled} value={text} onChange={event => setText(event.target.value)} />
+      {text.trim() && <>
+        <p className="text-xs text-muted-foreground">Runs as {add.worker} in the same sandbox for up to {add.timeout} without a check. The run can spend up to ${add.budget} within the remaining channel budget.</p>
+        {add.brief && <details className="text-xs"><summary>Shared brief</summary><p dir="auto" className="whitespace-pre-wrap wrap-anywhere">{add.brief}</p></details>}
+        <Button type="submit" className="justify-self-start" disabled={busy || disabled} isLoading={busy}>Add task</Button>
+      </>}
+    </form>
   )
 }

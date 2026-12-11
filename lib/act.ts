@@ -5,7 +5,7 @@ import { isColumn, type Column } from './columns.ts'
 import { byPerson } from './message.ts'
 import { boardOf, jobOfTask } from './jobs.ts'
 import { workAct } from './job-act.ts'
-import { stillAsked } from './questions.ts'
+import { questions, stillAsked } from './questions.ts'
 import { APPROVAL } from './routing.ts'
 import { moveTask } from './tasks.ts'
 
@@ -13,6 +13,7 @@ import { moveTask } from './tasks.ts'
 export type Act =
   | { do: 'post'; channel: string; text: string; attachments?: Attachment[]; idempotencyKey?: string }
   | { do: 'reply'; to: number; text: string; attachments?: Attachment[]; idempotencyKey?: string }
+  | { do: 'answerSelected'; selected: { id: number; seq: number }[]; text: string }
   | { do: 'answer'; id: number; text: string; asked?: number; idempotencyKey?: string }
   | { do: 'react'; id: number; emoji: string; remove?: boolean }
   | { do: 'preview'; id: number; url: string | null }
@@ -24,6 +25,8 @@ export type Act =
   | { do: 'delete'; id: number }
   | { do: 'maker'; actor: string; maker: Maker | null }
   // Work: each changes running work, so app/api/act takes them only with the key (lib/job-act.ts).
+  | { do: 'jobAdd'; job: string; text: string; count: number }
+  | { do: 'jobRestart'; job: string; task: number; run: number }
   | { do: 'jobStop'; job: string }
   | { do: 'jobRetry'; job: string; task: number }
   | { do: 'checkAccept'; job: string; task: number }
@@ -154,6 +157,18 @@ export async function act(team: Board, body: unknown, env: Record<string, string
       return team.post({ channel: text(ask.channel, 'channel'), text: text(ask.text, 'text'), attachments: files(ask.attachments), ...sendKey(ask.idempotencyKey) })
     case 'reply':
       return team.reply({ to: id(ask.to, 'to'), text: text(ask.text, 'text'), attachments: files(ask.attachments), ...sendKey(ask.idempotencyKey) })
+    case 'answerSelected': {
+      if (!Array.isArray(ask.selected) || ask.selected.length < 2) throw new Refusal('invalid', 'Select at least two questions.')
+      const current = new Map((await questions(team, env)).filter(q => !q.approval).map(q => [q.id, q.seq]))
+      const ids = ask.selected.map(entry => {
+        const task = id(entry?.id, 'id')
+        if (current.get(task) !== id(entry?.seq, 'seq')) throw new Refusal('not_asking', `Question #${task} changed. Review the selection before sending.`)
+        return task
+      })
+      if (new Set(ids).size !== ids.length) throw new Refusal('invalid', 'Select each question only once.')
+      const result = await team.taskAnswer({ ids, text: text(ask.text, 'text') })
+      return { answered: result.answered.map(entry => entry.task.id), skipped: result.skipped.map(entry => entry.id) }
+    }
     case 'answer':
       return answer(team, id(ask.id, 'id'), text(ask.text, 'text'), ask.asked === undefined ? undefined : id(ask.asked, 'asked'), sendKey(ask.idempotencyKey), env)
     case 'react':
@@ -176,6 +191,8 @@ export async function act(team: Board, body: unknown, env: Record<string, string
       return deleteOwn(team, id(ask.id, 'id'))
     case 'maker':
       return confirmMaker(team, ask.actor, ask.maker)
+    case 'jobRestart':
+    case 'jobAdd':
     case 'jobStop':
     case 'jobRetry':
     case 'checkAccept':

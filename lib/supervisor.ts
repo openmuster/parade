@@ -178,6 +178,7 @@ export function supervisor(opts: {
   const queue: number[] = []
   /** The tasks taking a slot: starting (no pid yet) or running. */
   const running = new Map<number, number | null>()
+  const watching = new Map<number, { job: string; run: number }>()
   /** Runs a previous host started, watched by polling. */
   const adopted = new Map<number, { pid: number; job: string; run: number }>()
   /** Tasks that turned ready again while their run was still going, or being finished: the answer can land before `mu run` exits. */
@@ -745,6 +746,7 @@ export function supervisor(opts: {
     const run = box.run
     if (!run) return drop(id)
     running.set(id, run.pid > 0 ? run.pid : null)
+    watching.set(id, { job: box.job, run: box.number })
     log(`#${id} run ${box.number} started (pid ${run.pid}) for ${box.job}`)
     void run.exited.then((code) => track(finish(id, box.job, box.number, code)))
     // Words posted between reading the thread and the start would have found no watched run to stop: read it once more.
@@ -762,6 +764,7 @@ export function supervisor(opts: {
     // The slot is free at once, but the task stays held until its end is decided and recorded: a sweep or a ready
     // event meanwhile only notes it (`again`), so no run starts past a stall or onto a claim still being given back.
     running.delete(id)
+    watching.delete(id)
     adopted.delete(id)
     trusted.delete(id)
     full.delete(id)
@@ -863,20 +866,30 @@ export function supervisor(opts: {
     if (unsettled) unflagged.add(id)
     else unflagged.delete(id)
     if (stopped || unsettled || !states.every((state) => state !== undefined && SETTLED.has(state))) return
-    await updateJob(id, (fresh) => {
-      fresh.closed = true
+    const saved = await updateJob(id, (fresh) => {
+      // The owner may have added work while we inspected the original tasks.
+      if (fresh.tasks.length === job.tasks.length) fresh.closed = true
     }, env)
+    if (!saved?.closed) return
     log(`${id} closed: every task is completed, failed or canceled`)
     // Its run logs from more than a week ago go; the recent ones stay to be read.
     const pruned = pruneLogs(id, env)
     if (pruned > 0) log(`${id}: deleted ${pruned} run log${pruned === 1 ? '' : 's'} older than 7 days`)
   }
 
-  const checkAdopted = (): void => {
+  const checkRuns = (): void => {
     for (const [id, run] of adopted) {
       if (alive(run.pid, id)) continue
       adopted.delete(id)
       track(finish(id, run.job, run.run, null))
+    }
+    // Only the supervisor owning this exact run can honor a restart request.
+    for (const [id, watched] of watching) {
+      if (killed.has(id)) continue
+      const job = loadJob(watched.job, env)
+      if (!job || job.closed || job.board !== here) continue
+      const run = job.runs[id]
+      if (run?.restart === true && run.run === watched.run && run.state === 'running' && run.pid === running.get(id)) kill(id)
     }
   }
 
@@ -1017,6 +1030,7 @@ export function supervisor(opts: {
           if (record.pid !== null && alive(record.pid, id)) {
             adopted.set(id, { pid: record.pid, job: job.id, run: record.run })
             running.set(id, record.pid)
+            watching.set(id, { job: job.id, run: record.run })
             held.add(id)
             // Whether it was given --trust-check isn't recorded: one that could have been is treated as if it was.
             if (check !== null && !(job.outside ?? []).includes(id)) trusted.add(id)
@@ -1028,8 +1042,8 @@ export function supervisor(opts: {
           }
         }
       }
-      if (adopted.size > 0 && !poll) {
-        poll = setInterval(checkAdopted, ADOPTED_POLL_MS)
+      if (!stopped && !poll) {
+        poll = setInterval(checkRuns, ADOPTED_POLL_MS)
         poll.unref()
       }
       // Events wait until the reconcile below is done: a stale ready event replayed earlier could launch a task the

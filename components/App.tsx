@@ -629,7 +629,7 @@ export function App() {
   const workActions: Omit<WorkActions, 'off'> = {
     act: async (body) => {
       const done = await act<unknown>(body)
-      if (done) toast(body.do === 'jobStop' ? 'Work stopped' : body.do === 'takeOver' ? `#${body.task} is yours to answer` : `#${body.task} runs again`)
+      if (done) toast(body.do === 'jobAdd' ? 'Task added' : body.do === 'jobRestart' ? `Restart requested for #${body.task}` : body.do === 'jobStop' ? 'Work stopped' : body.do === 'takeOver' ? `#${body.task} is yours to answer` : `#${body.task} runs again`)
       await jobs.refresh()
       return done
     },
@@ -702,7 +702,12 @@ export function App() {
         <section className={cn(panel, 'stream')} aria-label={LIST_NAMES[listing]}>
           <ListBar title={LIST_NAMES[listing]} live={state.live} notice={notice} />
           {listing === 'threads' && <Threads cursor={snapshot.cursor} members={members} onOpen={openThread} />}
-          {listing === 'activity' && <Activity forMe={forMe} members={members} onOpen={openThread} />}
+          {listing === 'activity' && <Activity forMe={forMe} members={members} onOpen={openThread} onAnswer={async (selected, text) => {
+            const result = await act<{ answered: number[]; skipped: number[] }>({ do: 'answerSelected', selected, text })
+            if (!result) return false
+            toast(`Answered ${result.answered.length} questions${result.skipped.length ? '. No longer waiting: ' + result.skipped.map(id => '#' + id).join(', ') : ''}`)
+            return true
+          }} />}
           {listing === 'agents' && (
             <Agents
               list={agentList}
@@ -756,6 +761,7 @@ export function App() {
             members={members}
             moving={moving}
             questions={snapshot.questions.map((question) => question.id)}
+            onCancel={id => void act({ do: 'task-cancel', id })}
             onMove={(move) => void moveTask(move.id, move.to)}
             onOpen={(id) => openThread(where, id)}
             onCreate={async (text, backlog) => (await act({ do: 'task-create', channel: where, text: toBoard(text, members), backlog })) !== null}
