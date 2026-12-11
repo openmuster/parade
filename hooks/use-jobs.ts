@@ -11,10 +11,17 @@ const IDLE_MS = 20_000
 const SETTLE_MS = 1_000
 
 /**
+ * The page's note, in localStorage, that it traded a key for the cookie: the cookie is HttpOnly, so another tab's trade
+ * is heard as this note changing (a storage event), and a page refused for the key asks again only then.
+ */
+export const KEY_TRADED = 'parade-key-traded'
+
+/**
  * GET /api/jobs, kept fresh: the rail's list, and with `id` that work in full. Read at once, when the board moves
  * (`cursor`, settled for a second), and on a timer, because neither the host stopping nor lead's ten minutes running
  * out is a board event the feed would say. One read at a time; none while the tab is hidden; none again after the
- * key is refused, as a page without the key gets nothing of the work.
+ * key is refused, as a page without the key gets nothing of the work, until a key is traded (KEY_TRADED) or the
+ * page asks itself (refresh, after an act).
  */
 export function useJobs(cursor: number | null, id: string | null): { list: WorkList | null; detail: WorkDetail | null; refused: boolean; refresh: () => Promise<void> } {
   const [list, setList] = useState<WorkList | null>(null)
@@ -60,7 +67,7 @@ export function useJobs(cursor: number | null, id: string | null): { list: WorkL
       flight.current = null
     }
   }, [])
-  // Asked for (after an act), or the board moving: the page reads with its key now, so a refusal for it is over.
+  // Asked for, after an act: the page acted with its key, so a refusal for it is over.
   const refresh = useCallback((): Promise<void> => {
     stop.current = false
     return ask()
@@ -71,12 +78,20 @@ export function useJobs(cursor: number | null, id: string | null): { list: WorkL
     setDetail(null)
     void ask()
   }, [id, ask])
-  // The board moved: once it has settled.
+  // The board moved: once it has settled. Not after a refusal for the key: the board moving says nothing of it.
   useEffect(() => {
     if (cursor === null) return
-    const settle = setTimeout(() => void refresh(), SETTLE_MS)
+    const settle = setTimeout(() => void ask(), SETTLE_MS)
     return () => clearTimeout(settle)
-  }, [cursor, refresh])
+  }, [cursor, ask])
+  // A key traded, in another tab: the cookie changed, so a refusal for it may be over.
+  useEffect(() => {
+    const traded = (event: StorageEvent) => {
+      if (event.key === KEY_TRADED) void refresh()
+    }
+    window.addEventListener('storage', traded)
+    return () => window.removeEventListener('storage', traded)
+  }, [refresh])
   useEffect(() => {
     const tick = () => {
       if (!document.hidden) void ask()

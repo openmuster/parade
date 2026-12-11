@@ -228,19 +228,30 @@ describe('the work view', () => {
     await page.close()
   })
 
-  it('asks again once the key has come, after a read refused for it', async () => {
+  it('asks no more after a read refused for the key, the board moving or not, and asks again once a key has come', async () => {
     let refusals = 1
+    let asked = 0
     const page = await open(`/?c=${encodeURIComponent(channel)}`, true, (at) => {
       routes(at, () => ({ hostDown: false, jobs: [workOf({ state: 'working', tasks: tasks().slice(0, 1) })] }))
       // Registered last, so asked first: the page's first read is refused for the key.
       void at.route('**/api/jobs**', (route) => {
+        asked++
         if (refusals-- > 0) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { reason: 'key', message: 'This parade needs its key.' } }) })
         return route.fallback()
       })
     })
-    // The board moving says the page reads with its key now: the work list asks again.
-    await team.post({ channel, text: 'The board moves' })
+    await expect.poll(() => asked).toBe(1)
+    // The board moving says nothing of the key: a page without it doesn't ask again each time.
+    for (let n = 0; n < 3; n++) {
+      await team.post({ channel, text: `The board moves ${n}` })
+      await page.waitForTimeout(1200)
+    }
+    expect(asked).toBe(1)
+    // A key traded in another tab of this browser: the work list asks again.
+    const other = await page.context().newPage()
+    await other.goto(`${url}/?c=${encodeURIComponent(channel)}#k=${KEY}`)
     await page.getByRole('navigation').getByRole('list', { name: 'Work' }).waitFor({ timeout: 15_000 })
+    await other.close()
     await page.close()
   })
 

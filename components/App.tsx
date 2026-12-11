@@ -51,7 +51,7 @@ import { UnreadBell, UnreadCount } from '@/components/Unread'
 import { Channels, WorkList } from '@/components/Channels'
 import { NoWorkThread, WorkView } from '@/components/WorkView'
 import type { WorkActions } from '@/components/cards/WorkTaskCard'
-import { useJobs } from '@/hooks/use-jobs'
+import { KEY_TRADED, useJobs } from '@/hooks/use-jobs'
 import { KeySheet } from '@/components/Keys'
 import { Palette } from '@/components/Palette'
 import { useNarrow } from '@/hooks/use-narrow'
@@ -97,7 +97,11 @@ const tradeKey = (): Promise<void> =>
     const key = new URLSearchParams(location.hash.slice(1)).get('k')
     if (!key) return
     history.replaceState(null, '', location.pathname + location.search)
-    await write('/api/key', { key }).catch(() => {})
+    await write('/api/key', { key }).then(
+      // Heard by every other tab of this page: one refused for the key asks again (hooks/use-jobs.ts).
+      () => { try { localStorage.setItem(KEY_TRADED, String(Date.now())) } catch {} },
+      () => {},
+    )
   })())
 
 /** Why a read is refused that trying again won't change: the key, the address, or where the request came from. */
