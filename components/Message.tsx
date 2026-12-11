@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { picturesOf } from '@/lib/viewer'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@keystoneui/react/alert-dialog'
 import { Attachment, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@keystoneui/react/attachment'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@keystoneui/react/dropdown-menu'
 import { Message as MessageShape, MessageAvatar, MessageContent, MessageHeader } from '@keystoneui/react/message'
 import { Bubble, BubbleContent, BubbleReactions } from '@keystoneui/react/bubble'
@@ -157,8 +157,8 @@ function Editing({ message, members, change, done }: { message: Message; members
         }}
       />
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Button size="xs" className="rounded-full" disabled={draft.trim() === ''} isLoading={saving} onClick={() => void save()}>Save</Button>
-        <Button size="xs" variant="ghost" className="rounded-full" onClick={done}>Cancel</Button>
+        <Button size="xs" shape="pill" disabled={draft.trim() === ''} isLoading={saving} onClick={() => void save()}>Save</Button>
+        <Button size="xs" variant="ghost" shape="pill" onClick={done}>Cancel</Button>
         <span className="max-md:pointer-coarse:hidden">Enter to save, Escape to cancel</span>
       </div>
     </div>

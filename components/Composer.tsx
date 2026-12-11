@@ -10,7 +10,7 @@ import type { Member } from '@/lib/roster'
 import { composing, onMac, phone } from '@/lib/keys'
 import { handle } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList } from '@keystoneui/react/combobox'
 import { InputGroupTextarea } from '@keystoneui/react/input-group'
 import { Kbd } from '@keystoneui/react/kbd'
@@ -246,11 +246,11 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
       <p className="line-clamp-2 px-3 text-xs text-warn" role="status" title={problem || undefined}>{problem || (storing > 0 ? 'Storing…' : props.answer && files.length > 0 ? NO_FILES_IN_ANSWER : '')}</p>
       <div className="flex items-center gap-1 px-1.5 pb-1.5">
         <input ref={input} type="file" multiple hidden onChange={(event) => { void add([...(event.target.files ?? [])]); event.target.value = '' }} />
-        <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
+        <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
         <Button
           variant="ghost"
           size="icon-sm"
-          className="text-muted-foreground"
+          tone="quiet"
           aria-label="Mention someone"
           onClick={() => {
             const el = area.current
@@ -266,7 +266,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
         <span className="flex-1" />
         {props.answer ? (
           <>
-            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={empty} onClick={send}><ArrowUp /></Button>
+            <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={empty} onClick={send}><ArrowUp /></Button>
             <Button
               size="sm"
               className="answer"
