@@ -12,7 +12,7 @@ import { POST as sheet } from '../app/api/jobs/sheet/route.ts'
 import { POST as start } from '../app/api/jobs/start/route.ts'
 import { hostRecord } from '../lib/engine.ts'
 import { refused } from '../lib/guard.ts'
-import { DOWN, readCardValue, sheetLines } from '../lib/job-start.ts'
+import { DOWN, issueNonce, NONCES_MAX, readCardValue, sheetLines } from '../lib/job-start.ts'
 import { boardOf, cardHash, jobsDir, loadJob } from '../lib/jobs.ts'
 import { startServe, type Served } from '../lib/serve.ts'
 
@@ -249,6 +249,24 @@ describe('what a Start refuses', () => {
     const shown = await sheet(post('/api/jobs/sheet', { card: card() }))
     expect(shown.status).toBe(503)
     await nothingMade()
+  })
+
+  it('a body over 1 MB, before it is read as JSON', async () => {
+    const big = { card: card((value) => (value.title = 'x'.repeat(1_100_000))) }
+    expect((await sheet(post('/api/jobs/sheet', big))).status).toBe(413)
+    expect((await start(post('/api/jobs/start', { nonce: 'x', fullAccepted: false, ...big }))).status).toBe(413)
+    // Not JSON at all, and big: refused for its size, not its shape.
+    const junk = new Request(`http://${HOST}/api/jobs/sheet`, { method: 'POST', headers: { host: HOST, origin: `http://${HOST}`, 'content-type': 'application/json', cookie: `parade_key=${KEY}` }, body: '{'.repeat(1_100_000) })
+    expect((await sheet(junk)).status).toBe(413)
+    await nothingMade()
+  })
+
+  it('a sheet past the cap of live nonces', async () => {
+    const shown = readCardValue(card(), '/')
+    for (let i = 0; i < NONCES_MAX; i++) issueNonce(shown, base)
+    const response = await sheet(post('/api/jobs/sheet', { card: card() }))
+    expect(response.status).toBe(429)
+    expect(readdirSync(join(process.env.PARADE_STATE!, 'nonces'))).toHaveLength(NONCES_MAX)
   })
 
   it('a card the CLI refuses, with the CLI\'s words, and no nonce', async () => {

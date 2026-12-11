@@ -99,7 +99,8 @@ same refusals in the same words, the same sheet, line for line, and the same job
   answers 503 with "Starting agents needs parade's host running (pnpm dev)".
 
 Both always ask for parade's key, on this machine too, and take a write only from the page itself. A nonce is
-kept in `PARADE_STATE/nonces/`, one file each (mode 0600), and lasts ten minutes. It is taken once: moved out
+kept in `PARADE_STATE/nonces/`, one file each (mode 0600), and lasts ten minutes. At most 32 are live at once:
+past that a sheet is refused (429) until one is used or runs out. A body over 1 MB is refused (413) unread. It is taken once: moved out
 of the way before it is read, so of two Starts with one nonce only one makes anything, and a try with the
 wrong card spends it. The page has no card file to read a relative repo from, so its card names the repo by
 its full path.

@@ -109,18 +109,19 @@ export function baseCommit(repo: string, ref: string): string {
 }
 
 /**
- * parade's own folder: PARADE_ROOT, which `pnpm dev` gives the page and the host, or this file's. The page is bundled,
- * where this file's place may not be its place on disk.
+ * parade's own folder, by this file's place. The caller names it: the CLI its own, the page PARADE_ROOT (which `pnpm
+ * dev` gives it), as the page is bundled, where this file's place may not be its place on disk. Nothing here reads
+ * PARADE_ROOT, so a stale one in the owner's shell can't move the guard the CLI writes into a check.
  */
-const paradeRoot = (env: Env): string => env.PARADE_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..')
+const FILE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** The guard a check runs before anything installs, by its absolute path. */
-const guardPath = (env: Env): string => join(paradeRoot(env), 'lib', 'check-guard.ts')
+const guardPath = (root: string): string => join(root, 'lib', 'check-guard.ts')
 
 /** The muster parade is built against, to install the same one outside the repository. */
-const muVersion = (env: Env): string => {
+const muVersion = (root: string): string => {
   try {
-    return (JSON.parse(readFileSync(join(paradeRoot(env), 'package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies['@openmuster/muster'] ?? 'latest'
+    return (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies['@openmuster/muster'] ?? 'latest'
   } catch {
     return 'latest'
   }
@@ -159,11 +160,11 @@ async function hostBoard(env: Env): Promise<string | null> {
  * at the base, no `mu` a sandboxed run can use, no pnpm for a check, the host not running work (DOWN), the host on
  * another board, and a channel that is synced or has a connected agent.
  */
-export async function startRefusals(board: Board, card: Card, sha: string, env: Env = process.env): Promise<string | null> {
+export async function startRefusals(board: Board, card: Card, sha: string, env: Env = process.env, root: string = FILE_ROOT): Promise<string | null> {
   const secrets = secretsAtBase(card.repo, sha)
   if (secrets) return secrets
   if (card.access === 'sandboxed') {
-    const mu = muRefusal(env.PATH, [card.repo, worktreeRootOf(env)], muVersion(env))
+    const mu = muRefusal(env.PATH, [card.repo, worktreeRootOf(env)], muVersion(root))
     if (mu) return mu
   }
   if (card.tasks.some((task) => task.check) && pnpmPath() === null) return NO_PNPM
@@ -210,9 +211,9 @@ export function sheetLines(card: Card, sha: string): string[] {
  * the job, then lets the tasks go for the host to start. The tasks are made held until the job is saved; if anything
  * fails on the way, the tasks made so far are called off, so nothing half made is left to run.
  */
-export async function createJob(board: Board, card: Card, sha: string, env: Env = process.env): Promise<{ id: string; tasks: number[] }> {
+export async function createJob(board: Board, card: Card, sha: string, env: Env = process.env, root: string = FILE_ROOT): Promise<{ id: string; tasks: number[] }> {
   const pnpm = card.tasks.some((task) => task.check) ? (pnpmPath() ?? refuse(NO_PNPM)) : null
-  const guard = guardPath(env)
+  const guard = guardPath(root)
   if (pnpm && !existsSync(guard)) refuse(`parade's check guard isn't at ${guard}: set PARADE_ROOT to parade's folder`)
   const here = await boardOf(board)
   const id = newJobId()
@@ -244,6 +245,14 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
 
 /** How long a nonce lasts: the time to read a sheet and press Start. */
 export const NONCE_MS = 10 * 60_000
+/** The most nonces live at once: sheets open and not yet started. */
+export const NONCES_MAX = 32
+
+/** Past NONCES_MAX: the page answers 429. */
+export class TooManyNonces extends Error {}
+
+/** Whether a nonce issued at `issuedAt` is still good at `now`: one clock for issuing, pruning and taking. */
+const live = (issuedAt: unknown, now: number): boolean => typeof issuedAt === 'number' && issuedAt <= now && now - issuedAt < NONCE_MS
 /** 32 random bytes, base64url: what a nonce looks like, checked before it becomes part of a path. */
 const NONCE = /^[A-Za-z0-9_-]{43}$/
 
@@ -262,15 +271,26 @@ const noncesDir = (env: Env): string => {
 /**
  * A one-time nonce for the page's Start, bound to this card and commit (sheetHash) and kept with them, so Start
  * makes the job from what the sheet showed and nothing the request says. One file per nonce, made only if new,
- * readable by the owner alone. Nonces past their time are removed as a new one is issued.
+ * readable by the owner alone. Nonces past their time, by the clock they are taken by, are removed as a new one is
+ * issued; with NONCES_MAX live it throws TooManyNonces. A nonce being taken (renamed aside) is left to its taker.
  */
 export function issueNonce(card: Card, sha: string, env: Env = process.env, now: number = Date.now()): string {
   const dir = noncesDir(env)
+  let kept = 0
   for (const name of readdirSync(dir)) {
+    if (!NONCE.test(name)) continue
     try {
-      if (Date.now() - statSync(join(dir, name)).mtimeMs > NONCE_MS) rmSync(join(dir, name), { force: true })
-    } catch {}
+      const { issuedAt } = JSON.parse(readFileSync(join(dir, name), 'utf8')) as { issuedAt?: unknown }
+      if (live(issuedAt, now)) {
+        kept++
+        continue
+      }
+    } catch {
+      // Unreadable, or taken meanwhile: not a live nonce.
+    }
+    rmSync(join(dir, name), { force: true })
   }
+  if (kept >= NONCES_MAX) throw new TooManyNonces(`Too many Start sheets are open (${NONCES_MAX}): start one, or wait for one to run out (ten minutes), then open the sheet again.`)
   const nonce = randomBytes(32).toString('base64url')
   const bound: Bound = { hash: sheetHash(card, sha), card, sha, issuedAt: now }
   writeFileSync(join(dir, nonce), JSON.stringify(bound), { flag: 'wx', mode: 0o600 })
@@ -292,7 +312,7 @@ export function claimNonce(nonce: unknown, hash: string, env: Env = process.env,
   }
   try {
     const bound = JSON.parse(readFileSync(taken, 'utf8')) as Bound
-    if (typeof bound.issuedAt !== 'number' || !(now - bound.issuedAt < NONCE_MS) || now < bound.issuedAt) return null
+    if (!live(bound.issuedAt, now)) return null
     if (typeof bound.hash !== 'string' || bound.hash !== hash || sheetHash(bound.card, bound.sha) !== hash) return null
     return { card: bound.card, sha: bound.sha }
   } catch {

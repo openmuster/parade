@@ -1,14 +1,24 @@
 // How the page's Start routes (app/api/jobs/sheet, app/api/jobs/start) answer: a refusal in the CLI's own words, the
 // host down as 503, and anything else as every route answers it (lib/respond.ts).
-import { DOWN, Refused } from './job-start.ts'
+import { DOWN, Refused, TooManyNonces } from './job-start.ts'
 import { failed } from './respond.ts'
 
 const STORE = { 'cache-control': 'no-store' }
+
+/** The most a Start's body may be: a card is a few KB. */
+export const BODY_MAX = 1024 * 1024
+
+/**
+ * parade's folder as the page has it: PARADE_ROOT, which `pnpm dev` sets, as the page is bundled. Undefined without
+ * it, for lib/job-start.ts to fall back on its own place.
+ */
+export const pageRoot = (): string | undefined => process.env.PARADE_ROOT || undefined
 
 export const jobError = (status: number, reason: string, message: string): Response => Response.json({ error: { reason, message } }, { status, headers: STORE })
 
 /** A refusal from lib/job-start.ts: the host not running work is 503, the rest 400. */
 export function jobFailed(error: unknown): Response {
+  if (error instanceof TooManyNonces) return jobError(429, 'busy', error.message)
   if (error instanceof Refused) return error.message === DOWN ? jobError(503, 'down', DOWN) : jobError(400, 'refused', error.message)
   return failed(error)
 }
@@ -16,9 +26,27 @@ export function jobFailed(error: unknown): Response {
 /** The body of a Start write: a JSON object with only `keys`, else why not. */
 export async function jobBody(request: Request, keys: readonly string[]): Promise<Record<string, unknown> | Response> {
   if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return jobError(415, 'invalid', 'A write is JSON.')
+  const big = (): Response => jobError(413, 'size', `A Start is at most ${BODY_MAX / 1024 / 1024} MB.`)
+  if (Number(request.headers.get('content-length') ?? 0) > BODY_MAX) return big()
+  // Read a piece at a time, and stopped past the limit: nothing is parsed that is too big to be a card.
+  const pieces: Uint8Array[] = []
+  let size = 0
+  const reader = request.body?.getReader()
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > BODY_MAX) {
+        await reader.cancel().catch(() => undefined)
+        return big()
+      }
+      pieces.push(value)
+    }
+  }
   let body: unknown
   try {
-    body = await request.json()
+    body = JSON.parse(Buffer.concat(pieces).toString('utf8'))
   } catch {
     return jobError(400, 'invalid', 'A write is JSON.')
   }

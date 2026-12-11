@@ -2,7 +2,7 @@
 // bound to the card as shown, for POST /api/jobs/start. Refused, in the CLI's words, before any nonce is issued.
 import { team } from '@/lib/board'
 import { refused } from '@/lib/guard'
-import { jobBody, jobFailed } from '@/lib/job-respond'
+import { jobBody, jobFailed, pageRoot } from '@/lib/job-respond'
 import { issueNonce, pageCard, refuse, sheetLines, startRefusals } from '@/lib/job-start'
 import { ok } from '@/lib/respond'
 
@@ -15,7 +15,7 @@ export async function POST(request: Request): Promise<Response> {
   if (body instanceof Response) return body
   try {
     const { card, sha, hash } = pageCard(body.card)
-    const why = await startRefusals(team, card, sha)
+    const why = await startRefusals(team, card, sha, process.env, pageRoot())
     if (why) refuse(why)
     return ok({ lines: sheetLines(card, sha), full: card.access === 'full', nonce: issueNonce(card, sha), hash })
   } catch (error) {

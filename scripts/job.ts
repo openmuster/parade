@@ -9,7 +9,8 @@
 // What runs, and how, is read from the job this saves and never from the thread (lib/run-args.ts). `--yes` skips
 // the question, for parade's own tests only: it is refused unless PARADE_JOB_TEST=1.
 import { readdirSync, readFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline/promises'
 import type { Board } from '@openmuster/muster'
 import { updateJob } from '../lib/job-write.ts'
@@ -19,6 +20,8 @@ import { JOB_CAP, TASK_CAP } from '../lib/lead.ts'
 import { alive } from '../lib/supervisor.ts'
 
 const env = process.env
+/** parade's folder, by this script's place: never PARADE_ROOT, which a shell may hold from another checkout. */
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** The card at `path`, checked field by field (lib/job-start.ts). A relative repo is read from the card's folder. */
 function readCard(path: string): Card {
@@ -54,7 +57,7 @@ async function start(args: string[]): Promise<void> {
   const card = readCard(path)
   const sha = baseCommit(card.repo, card.base)
   const board = await team()
-  const why = await startRefusals(board, card, sha, env)
+  const why = await startRefusals(board, card, sha, env, ROOT)
   if (why) refuse(why)
 
   process.stdout.write(`${sheetLines(card, sha).join('\n')}\n`)
@@ -63,7 +66,7 @@ async function start(args: string[]): Promise<void> {
     if (!(await ask(`Start ${plural(card.tasks.length, 'task')}? [y/N] `))) refuse('not started.')
   }
 
-  const { id, tasks } = await createJob(board, card, sha, env)
+  const { id, tasks } = await createJob(board, card, sha, env, ROOT)
   board.close()
   process.stdout.write(`\nStarted ${id}: ${tasks.map((task) => `#${task}`).join(', ')}. See it with: pnpm job status ${id}\n`)
 }

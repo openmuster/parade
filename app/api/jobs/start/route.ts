@@ -4,7 +4,7 @@
 // bound to the nonce, never from the request.
 import { team } from '@/lib/board'
 import { refused } from '@/lib/guard'
-import { jobBody, jobError, jobFailed } from '@/lib/job-respond'
+import { jobBody, jobError, jobFailed, pageRoot } from '@/lib/job-respond'
 import { claimNonce, createJob, pageCard, refuse, startRefusals } from '@/lib/job-start'
 import { ok } from '@/lib/respond'
 
@@ -26,9 +26,9 @@ export async function POST(request: Request): Promise<Response> {
     if (!bound) return jobError(409, 'nonce', SPENT)
     const { card, sha } = bound
     if (card.access === 'full' && body.fullAccepted !== true) return jobError(400, 'full', FULL)
-    const why = await startRefusals(team, card, sha)
+    const why = await startRefusals(team, card, sha, process.env, pageRoot())
     if (why) refuse(why)
-    return ok(await createJob(team, card, sha))
+    return ok(await createJob(team, card, sha, process.env, pageRoot()))
   } catch (error) {
     return jobFailed(error)
   }

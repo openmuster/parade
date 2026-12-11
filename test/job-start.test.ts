@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hostRecord } from '../lib/engine.ts'
 import { boardOf } from '../lib/jobs.ts'
 import { startServe, type Served } from '../lib/serve.ts'
-import { issueNonce, NONCE_MS, readCardValue, sheetHash, sheetLines, takeNonce, type Card } from '../lib/job-start.ts'
+import { issueNonce, NONCE_MS, NONCES_MAX, readCardValue, sheetHash, sheetLines, takeNonce, type Card } from '../lib/job-start.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const MU = join(ROOT, 'node_modules', '.bin', 'mu')
@@ -121,6 +121,26 @@ describe('sheetLines against the CLI', () => {
     const printed = run.stdout.slice(0, run.stdout.indexOf('\nStarted '))
     expect(printed).toBe(`${sheetLines(readCardValue(value, root), sha).join('\n')}\n`)
   }, 60_000)
+
+  it('writes its own guard into a check, whatever PARADE_ROOT the shell has', async () => {
+    team = board({ dir: join(root, 'board') })
+    served = await startServe({ dir: join(root, 'board'), port: await freePort(), mu: MU })
+    writeFileSync(hostRecord(env), JSON.stringify({ pid: process.pid, url: served.url, board: await boardOf(team) }), { mode: 0o600 })
+    // A stale PARADE_ROOT with a guard of its own in it: the CLI must not take it.
+    const stale = join(root, 'stale')
+    mkdirSync(join(stale, 'lib'), { recursive: true })
+    writeFileSync(join(stale, 'lib', 'check-guard.ts'), 'process.exit(0)\n')
+    const value = fixture()
+    ;(value.tasks as { check: string | null }[])[0]!.check = 'true'
+    const path = join(root, 'card.json')
+    writeFileSync(path, JSON.stringify(value))
+    const run = spawnSync(process.execPath, [JOB, 'start', path, '--yes'], { cwd: ROOT, env: ({ ...env, PARADE_JOB_TEST: '1', PARADE_ROOT: stale } as Record<string, string>) as NodeJS.ProcessEnv, encoding: 'utf8', input: '', timeout: 60_000 })
+    expect(run.stderr).toBe('')
+    const { tasks } = await team.taskList({ channel: 'work' })
+    const command = (tasks[0]?.check as { command: string }).command
+    expect(command.startsWith(`'${process.execPath}' '${join(ROOT, 'lib', 'check-guard.ts')}' `)).toBe(true)
+    expect(command).not.toContain(stale)
+  }, 60_000)
 })
 
 describe('the nonce', () => {
@@ -152,6 +172,27 @@ describe('the nonce', () => {
     const inTime = issueNonce(card(), sha, env, at)
     expect(takeNonce(inTime, hash, env, at + NONCE_MS - 1)).toBe(true)
     expect(NONCE_MS).toBe(10 * 60_000)
+  })
+
+  it('is pruned by the clock it is taken by', () => {
+    const at = 1_800_000_000_000
+    const dir = join(root, 'state', 'nonces')
+    const old = issueNonce(card(), sha, env, at)
+    const fresh = issueNonce(card(), sha, env, at + NONCE_MS - 1)
+    expect(readdirSync(dir).sort()).toEqual([old, fresh].sort())
+    issueNonce(card(), sha, env, at + NONCE_MS + 1)
+    expect(readdirSync(dir)).not.toContain(old)
+    expect(readdirSync(dir)).toContain(fresh)
+  })
+
+  it(`keeps at most ${32} live, and issues more as they are taken or run out`, () => {
+    expect(NONCES_MAX).toBe(32)
+    const at = 1_800_000_000_000
+    const issued = Array.from({ length: NONCES_MAX }, () => issueNonce(card(), sha, env, at))
+    expect(() => issueNonce(card(), sha, env, at)).toThrow(/Too many Start sheets/)
+    expect(takeNonce(issued[0], sheetHash(card(), sha), env, at)).toBe(true)
+    expect(() => issueNonce(card(), sha, env, at)).not.toThrow()
+    expect(() => issueNonce(card(), sha, env, at + NONCE_MS)).not.toThrow()
   })
 
   it('is refused for another card, and is spent by the try', () => {
