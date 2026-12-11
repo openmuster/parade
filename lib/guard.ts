@@ -37,12 +37,14 @@ const no = (status: number, reason: string, message: string): Response => Respon
  *   closed, never while this state folder's host record names a live pid (lib/host-record.ts), however the page
  *   was started (`pnpm dev:web`, on any port): a page with no key then refuses everything until restarted with it;
  * - a write comes from this page: its Origin is the address it was sent to.
+ * `keyAlways`: the key is asked for on this machine too, whatever the rest says, and with no PARADE_KEY set nothing
+ * is taken. Starting approved work asks for it (spec section 12.5).
  */
-export function refused(request: Request, options: { write?: boolean } = {}, env: Record<string, string | undefined> = process.env): Response | null {
+export function refused(request: Request, options: { write?: boolean; keyAlways?: boolean } = {}, env: Record<string, string | undefined> = process.env): Response | null {
   const host = request.headers.get('host')
   if (!answersFor(host, env.ALLOW_HOSTS)) return no(403, 'host', 'parade answers only for this machine, and the names in ALLOW_HOSTS.')
   // Read last, and only when all else says keyless: a live host's record in this state folder means work can run.
-  const keyless = isLocal(host) && env.PARADE_OPEN !== '1' && env.PARADE_KEY_LOCAL !== '1' && hostNames(env.ALLOW_HOSTS).length === 0 && !hostRunsWork(env)
+  const keyless = !options.keyAlways && isLocal(host) && env.PARADE_OPEN !== '1' && env.PARADE_KEY_LOCAL !== '1' && hostNames(env.ALLOW_HOSTS).length === 0 && !hostRunsWork(env)
   if (!keyless && !rightKey(cookie(request, KEY_COOKIE), env)) {
     if (!env.PARADE_KEY) return no(401, 'key', "Approved work runs on this machine, so parade asks for its key, and this page was started without one. Start parade with `pnpm dev`, or start the page with the host's PARADE_KEY and PARADE_KEY_LOCAL=1.")
     return no(401, 'key', 'Open the link parade printed when it started: it carries the key.')

@@ -1,6 +1,6 @@
 ---
 title: Approved work (jobs)
-description: How to start work you approved from the terminal, what runs and with which flags, who answers what, and what the sandbox doesn't stop.
+description: How to start work you approved, from the terminal or the page's endpoints, what runs and with which flags, who answers what, and what the sandbox doesn't stop.
 ---
 
 ## What a job is
@@ -83,6 +83,26 @@ The rest:
 - `pnpm job retry <job> <task>`: a task whose runs end three times in a row without blocking or completing it
   is marked `stalled` and not started again. This clears the mark, and nothing else; the host's sweep, every
   two minutes, starts it if it is ready.
+
+## Starting one from the page
+
+The page's Start runs the same start path as `pnpm job start` (`lib/job-start.ts`): the same card checks, the
+same refusals in the same words, the same sheet, line for line, and the same job. Two routes:
+
+- `POST /api/jobs/sheet {card}` answers `{lines, full, nonce, hash}`: the sheet's lines, whether it is full
+  access, and a one-time nonce bound to `hash`, a hash of the card as shown (checked, defaults filled in) and
+  of the commit its base named then. A card it refuses gets no nonce.
+- `POST /api/jobs/start {nonce, card, fullAccepted}` answers `{id, tasks}`. The card posted must hash to the
+  one the nonce was issued for: a card changed since the sheet, or a base that moved, is refused (409). What is
+  made is read from the card kept with the nonce, never from the request: a body with anything but those three
+  fields is refused. Full access needs `fullAccepted: true`, every time. While the host isn't running work, it
+  answers 503 with "Starting agents needs parade's host running (pnpm dev)".
+
+Both always ask for parade's key, on this machine too, and take a write only from the page itself. A nonce is
+kept in `PARADE_STATE/nonces/`, one file each (mode 0600), and lasts ten minutes. It is taken once: moved out
+of the way before it is read, so of two Starts with one nonce only one makes anything, and a try with the
+wrong card spends it. The page has no card file to read a relative repo from, so its card names the repo by
+its full path.
 
 ## The card
 
@@ -300,6 +320,7 @@ pnpm host
 
 ## Not yet
 
-The page's New work composer, lead's proposal card, the Start sheet as a page with its own endpoint, and the
-work view with live state are plan 2. Until then, `pnpm job` is the way in. Plans with stages, budget and
+The page's New work composer, lead's proposal card, the Start sheet on the page, and the work view with live
+state are not done yet: the endpoints the Start sheet calls are (see [starting one from the page](#starting-one-from-the-page)).
+Until the page has them, `pnpm job` is the way in. Plans with stages, budget and
 deadline pauses, and cleaning up clones (`mu worktrees prune`) are not done either.

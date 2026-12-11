@@ -3,6 +3,7 @@
 // be given what was on the card the owner saw. One small file per job, in the state folder.
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { Board } from '@openmuster/muster'
 import { stateDir } from './activity.ts'
@@ -58,6 +59,12 @@ export type Job = {
 }
 
 type Env = Record<string, string | undefined>
+
+/** Where a host that runs approved work says so: its pid, its serve's URL, and its board as jobs name it (boardOf). */
+export { hostRecord } from './host-record.ts'
+
+/** Where each task's clone goes: PARADE_WORKTREES, or ~/scratch/parade/worktrees. */
+export const worktreeRootOf = (env: Env): string => env.PARADE_WORKTREES ?? join(homedir(), 'scratch', 'parade', 'worktrees')
 
 /** The label a job's tasks carry on the board. */
 export const JOB_LABEL = 'parade.job'
@@ -191,7 +198,7 @@ export function jobOfTask(board: string, taskId: number, env?: Env): Job | null 
 }
 
 /** Keys in order, at every depth, so the same card is the same text whatever order it was built in. */
-const canonical = (value: unknown): unknown => {
+export const canonical = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(canonical)
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([key, inner]) => [key, canonical(inner)]))

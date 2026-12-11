@@ -1,0 +1,264 @@
+// The page's Start: POST /api/jobs/sheet issues the sheet and a one-time nonce bound to the card as shown, and
+// POST /api/jobs/start makes the job from the card bound to that nonce. Both always ask for the key, on this machine
+// too. Against a temp board (test/setup.ts's) with a served board and a host record, as `pnpm job start` finds a host.
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { board, type Board } from '@openmuster/muster'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { POST as sheet } from '../app/api/jobs/sheet/route.ts'
+import { POST as start } from '../app/api/jobs/start/route.ts'
+import { hostRecord } from '../lib/engine.ts'
+import { refused } from '../lib/guard.ts'
+import { DOWN, readCardValue, sheetLines } from '../lib/job-start.ts'
+import { boardOf, cardHash, jobsDir, loadJob } from '../lib/jobs.ts'
+import { startServe, type Served } from '../lib/serve.ts'
+
+const ROOT = join(import.meta.dirname, '..')
+const MU = join(ROOT, 'node_modules', '.bin', 'mu')
+const FIXTURE = join(import.meta.dirname, 'fixtures', 'cards', 'one-task.json')
+const KEY = 'test-key-0123456789abcdef'
+const HOST = '127.0.0.1:4310'
+
+const freePort = (): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as { port: number }
+      server.close(() => resolve(port))
+    })
+  })
+
+let root: string
+let repo: string
+let base: string
+let team: Board
+let served: Served | null = null
+let here: string
+let channel: string
+let n = 0
+
+beforeAll(async () => {
+  // The board the routes open: setup.ts's MUSTER_DIR, read through a handle of the test's own.
+  team = board({ dir: process.env.MUSTER_DIR! })
+  here = await boardOf(team)
+})
+
+afterAll(() => team.close())
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'parade-jobs-api-'))
+  repo = join(root, 'repo')
+  mkdirSync(repo)
+  const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
+  git('init', '-q', '-b', 'main')
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base')
+  base = git('rev-parse', 'HEAD')
+  vi.stubEnv('PARADE_KEY', KEY)
+  // Each test its own channel, and no jobs or nonces left from the one before.
+  channel = `work-${++n}`
+  rmSync(join(process.env.PARADE_STATE!, 'jobs'), { recursive: true, force: true })
+  rmSync(join(process.env.PARADE_STATE!, 'nonces'), { recursive: true, force: true })
+  served = await startServe({ dir: process.env.MUSTER_DIR!, port: await freePort(), mu: MU })
+  writeFileSync(hostRecord(), JSON.stringify({ pid: process.pid, url: served.url, board: here }), { mode: 0o600 })
+})
+
+afterEach(async () => {
+  await served?.stop()
+  served = null
+  rmSync(hostRecord(), { force: true })
+  vi.unstubAllEnvs()
+  rmSync(root, { recursive: true, force: true })
+})
+
+const card = (change: (value: Record<string, unknown>) => void = () => undefined): Record<string, unknown> => {
+  const value = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Record<string, unknown>
+  value.repo = repo
+  value.channel = channel
+  change(value)
+  return value
+}
+
+const post = (path: string, body: unknown, headers: Record<string, string> = {}): Request =>
+  new Request(`http://${HOST}${path}`, {
+    method: 'POST',
+    headers: { host: HOST, origin: `http://${HOST}`, 'content-type': 'application/json', cookie: `parade_key=${KEY}`, ...headers },
+    body: JSON.stringify(body),
+  })
+
+type Sheet = { lines: string[]; full: boolean; nonce: string; hash: string }
+const getSheet = async (value: Record<string, unknown>): Promise<Sheet> => {
+  const response = await sheet(post('/api/jobs/sheet', { card: value }))
+  const body = (await response.json()) as { ok: Sheet; error?: unknown }
+  expect(body.error).toBeUndefined()
+  expect(response.status).toBe(200)
+  return body.ok
+}
+
+const jobFiles = (): string[] => readdirSync(jobsDir()).filter((name) => name.endsWith('.json'))
+const tasksHere = async (): Promise<number> => (await team.taskList({ channel })).tasks.length
+const nothingMade = async (): Promise<void> => {
+  expect(jobFiles()).toEqual([])
+  expect(await tasksHere()).toBe(0)
+}
+
+describe('the key and the page', () => {
+  it('starts nothing without PARADE_KEY, on this machine too', async () => {
+    const { nonce } = await getSheet(card())
+    vi.stubEnv('PARADE_KEY', undefined)
+    const response = await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }))
+    expect(response.status).toBe(401)
+    expect((await sheet(post('/api/jobs/sheet', { card: card() }))).status).toBe(401)
+    await nothingMade()
+  })
+
+  it('asks for the key on this machine even when the rest of the page does not', async () => {
+    // Without PARADE_KEY_LOCAL a read on this machine takes no key, and a Start still does.
+    const local = new Request(`http://${HOST}/api/jobs/start`, { method: 'POST', headers: { host: HOST, origin: `http://${HOST}` } })
+    expect(refused(local, { write: true }, { PARADE_KEY: KEY })).toBeNull()
+    expect(refused(local, { write: true, keyAlways: true }, { PARADE_KEY: KEY })?.status).toBe(401)
+    const { nonce } = await getSheet(card())
+    const keyless = await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }, { cookie: '' }))
+    expect(keyless.status).toBe(401)
+    const wrong = await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }, { cookie: 'parade_key=nope' }))
+    expect(wrong.status).toBe(401)
+    await nothingMade()
+  })
+
+  it('takes a Start only from this page', async () => {
+    const { nonce } = await getSheet(card())
+    const response = await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }, { origin: 'http://evil.test' }))
+    expect(response.status).toBe(403)
+    expect((await sheet(post('/api/jobs/sheet', { card: card() }, { origin: 'http://evil.test' }))).status).toBe(403)
+    await nothingMade()
+  })
+})
+
+describe('a good start', () => {
+  it('shows the CLI\'s sheet, then makes the labelled tasks and saves the job', async () => {
+    const shown = await getSheet(card())
+    expect(shown.full).toBe(false)
+    expect(shown.lines).toEqual(sheetLines(readCardValue(card(), '/'), base))
+    expect(shown.lines[0]).toBe('Start "Say hello" · Task · 1 task')
+
+    const response = await start(post('/api/jobs/start', { nonce: shown.nonce, card: card(), fullAccepted: false }))
+    const body = (await response.json()) as { ok: { id: string; tasks: number[] } }
+    expect(response.status).toBe(200)
+    const { id, tasks } = body.ok
+    expect(tasks).toHaveLength(1)
+
+    const saved = loadJob(id)
+    expect(saved).toMatchObject({ board: here, channel, repo, base, access: 'sandboxed', hosts: [], budget: 2, timeout: '10m', questions: 'lead', closed: false })
+    expect(saved!.tasks.map((task) => task.id)).toEqual(tasks)
+    const { id: _id, card: hash, approvedAt: _at, answers: _a, runs: _r, escalated: _e, closed: _c, ...approved } = saved!
+    expect(hash).toBe(cardHash(approved))
+
+    const task = await team.task(tasks[0]!)
+    expect(task?.state).toBe('ready')
+    const { message } = await team.readThread({ id: tasks[0]! })
+    expect(message.labels['parade.job']).toBe(id)
+    expect(message.text).toBe('Write hello.txt with the word hello in it.')
+  }, 60_000)
+})
+
+describe('what a Start refuses', () => {
+  it('a nonce used already: nothing is made twice', async () => {
+    const { nonce } = await getSheet(card())
+    expect((await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }))).status).toBe(200)
+    const again = await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }))
+    expect(again.status).toBe(409)
+    expect(jobFiles()).toHaveLength(1)
+    expect(await tasksHere()).toBe(1)
+  }, 60_000)
+
+  it('two Starts at once with one nonce: one job', async () => {
+    const { nonce } = await getSheet(card())
+    const both = await Promise.all([0, 1].map(() => start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }))))
+    expect(both.map((response) => response.status).sort()).toEqual([200, 409])
+    expect(jobFiles()).toHaveLength(1)
+    expect(await tasksHere()).toBe(1)
+  }, 60_000)
+
+  it('a card changed since the sheet, and the nonce is spent by the try', async () => {
+    const { nonce } = await getSheet(card())
+    const edited = card((value) => ((value.tasks as { text: string }[])[0]!.text = 'Write hello.txt, then push it somewhere.'))
+    expect((await start(post('/api/jobs/start', { nonce, card: edited, fullAccepted: false }))).status).toBe(409)
+    expect((await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }))).status).toBe(409)
+    await nothingMade()
+  })
+
+  it('a base that moved since the sheet', async () => {
+    const { nonce } = await getSheet(card())
+    execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'moved'])
+    expect((await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }))).status).toBe(409)
+    await nothingMade()
+  })
+
+  it('full access in a card whose sheet was sandboxed', async () => {
+    const { nonce } = await getSheet(card())
+    const widened = card((value) => {
+      value.access = 'full'
+      value.hosts = ['example.com']
+      value.budget = 500
+    })
+    expect((await start(post('/api/jobs/start', { nonce, card: widened, fullAccepted: true }))).status).toBe(409)
+    await nothingMade()
+  })
+
+  it('access, hosts, budget or anything else beside the card in the body', async () => {
+    const { nonce } = await getSheet(card())
+    for (const extra of [{ access: 'full' }, { hosts: ['example.com'] }, { budget: 500 }, { timeout: '9d' }]) {
+      const response = await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: true, ...extra }))
+      expect(response.status).toBe(400)
+    }
+    await nothingMade()
+    // Refused before the nonce is taken: the sheet's own Start still works, as the sheet showed it.
+    const response = await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: true }))
+    expect(response.status).toBe(200)
+    const { id } = ((await response.json()) as { ok: { id: string } }).ok
+    expect(loadJob(id)).toMatchObject({ access: 'sandboxed', hosts: [], budget: 2, timeout: '10m' })
+  }, 60_000)
+
+  it('full access without its own box ticked', async () => {
+    const full = card((value) => (value.access = 'full'))
+    const shown = await getSheet(full)
+    expect(shown.full).toBe(true)
+    expect(shown.lines).toContain('  FULL ACCESS: no sandbox. The agents can do whatever you can on this Mac: your files, keys and network')
+    for (const fullAccepted of [false, undefined, 'true', 1]) {
+      const response = await start(post('/api/jobs/start', { nonce: shown.nonce, card: full, fullAccepted }))
+      expect(response.status).toBe(400)
+      expect(((await response.json()) as { error: { reason: string } }).error.reason).toBe('full')
+    }
+    await nothingMade()
+    const response = await start(post('/api/jobs/start', { nonce: shown.nonce, card: full, fullAccepted: true }))
+    expect(response.status).toBe(200)
+    expect(loadJob(((await response.json()) as { ok: { id: string } }).ok.id)?.access).toBe('full')
+  }, 60_000)
+
+  it('the host down, with the CLI\'s words', async () => {
+    const { nonce } = await getSheet(card())
+    await served?.stop()
+    served = null
+    const response = await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }))
+    expect(response.status).toBe(503)
+    expect(((await response.json()) as { error: { message: string } }).error.message).toBe(DOWN)
+    expect(DOWN).toBe("Starting agents needs parade's host running (pnpm dev)")
+    const shown = await sheet(post('/api/jobs/sheet', { card: card() }))
+    expect(shown.status).toBe(503)
+    await nothingMade()
+  })
+
+  it('a card the CLI refuses, with the CLI\'s words, and no nonce', async () => {
+    const response = await sheet(post('/api/jobs/sheet', { card: card((value) => (value.title = 'Say​hello')) }))
+    expect(response.status).toBe(400)
+    expect(((await response.json()) as { error: { message: string } }).error.message).toBe("the card's title has a control character or a line break: the Start sheet shows it as it is")
+    const nonces = join(process.env.PARADE_STATE!, 'nonces')
+    expect(existsSync(nonces) ? readdirSync(nonces) : []).toEqual([])
+    // The page has no folder to read a relative repo from.
+    const relative = await sheet(post('/api/jobs/sheet', { card: card((value) => (value.repo = 'repo')) }))
+    expect(relative.status).toBe(400)
+  })
+})

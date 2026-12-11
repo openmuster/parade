@@ -8,7 +8,6 @@
 // board's folder are given muster's `--board` (MUSTER_BOARD, default `main`).
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Board } from '@openmuster/muster'
@@ -16,7 +15,7 @@ import { config } from '../parade.config.ts'
 import { stateDir } from './activity.ts'
 import { hostRecord } from './host-record.ts'
 import { revokeToken, startServe, tokenId, type Served } from './serve.ts'
-import { boardOf, jobsDir, loadJob, unboundJobs } from './jobs.ts'
+import { boardOf, jobsDir, loadJob, unboundJobs, worktreeRootOf } from './jobs.ts'
 import { muRefusal } from './start-refusals.ts'
 import { alive, muSpawn, supervisor, type Spawn, type Supervisor } from './supervisor.ts'
 
@@ -30,10 +29,8 @@ const TAIL_MS = 250
 
 export type Engine = { served: Served; supervisor: Supervisor; stop(): Promise<void> }
 
-/** Where each task's clone goes: PARADE_WORKTREES, or ~/scratch/parade/worktrees. */
-export const worktreeRootOf = (env: Env): string => env.PARADE_WORKTREES ?? join(homedir(), 'scratch', 'parade', 'worktrees')
-
-export { hostRecord }
+// worktreeRootOf is kept in lib/jobs.ts and hostRecord in lib/host-record.ts, which the page reads without this module.
+export { hostRecord, worktreeRootOf }
 
 /**
  * Removes the host record only while it is still this host's own: a host that outlives its replacement (a slow stop)

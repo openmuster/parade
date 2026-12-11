@@ -1,6 +1,6 @@
 // What Start refuses before anything is made, from spec section 11: a job in a channel that is synced or has a
 // connected agent, and a job whose repository has secrets in its tree at the base. Each answers with the reason, or
-// null. `pnpm job start` asks both (scripts/job.ts). docs/02-agents/04-jobs.md says what is scanned and why.
+// null. Start asks both, from the terminal and the page (lib/job-start.ts). docs/02-agents/04-jobs.md says what is scanned and why.
 import { execFileSync } from 'node:child_process'
 import { accessSync, constants, realpathSync } from 'node:fs'
 import { delimiter, isAbsolute, join, resolve, sep } from 'node:path'

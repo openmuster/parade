@@ -1,0 +1,183 @@
+// The start path as a library (lib/job-start.ts): the Start sheet's lines, which must stay exactly the CLI's, and
+// the one-time nonce the page's Start is bound to.
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { board, type Board } from '@openmuster/muster'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { hostRecord } from '../lib/engine.ts'
+import { boardOf } from '../lib/jobs.ts'
+import { startServe, type Served } from '../lib/serve.ts'
+import { issueNonce, NONCE_MS, readCardValue, sheetHash, sheetLines, takeNonce, type Card } from '../lib/job-start.ts'
+
+const ROOT = join(import.meta.dirname, '..')
+const MU = join(ROOT, 'node_modules', '.bin', 'mu')
+const JOB = join(ROOT, 'scripts', 'job.ts')
+const FIXTURE = join(import.meta.dirname, 'fixtures', 'cards', 'one-task.json')
+
+let root: string
+let repo: string
+let sha: string
+let env: Record<string, string>
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'parade-job-start-'))
+  repo = join(root, 'repo')
+  for (const dir of ['config', 'board', 'state', 'repo']) mkdirSync(join(root, dir))
+  env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', MUSTER_CONFIG: join(root, 'config'), MUSTER_DIR: join(root, 'board'), PARADE_STATE: join(root, 'state') }
+  const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
+  git('init', '-q', '-b', 'main')
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base')
+  sha = git('rev-parse', 'HEAD')
+})
+
+afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+const fixture = (): Record<string, unknown> => JSON.parse(readFileSync(FIXTURE, 'utf8')) as Record<string, unknown>
+
+describe('sheetLines', () => {
+  it('is the Start sheet, line for line, for the one-task card', () => {
+    const card = readCardValue(fixture(), root)
+    expect(`${sheetLines(card, sha).join('\n')}\n`).toBe(
+      [
+        'Start "Say hello" · Task · 1 task',
+        `  Runs as you on this Mac, each task in its own clone of repo at main (${sha})`,
+        '  Sandboxed: no home folder, no ~/.ssh, no gh; network: board + registry.npmjs.org',
+        "  The sandbox doesn't stop: text leaving through the board; the repo's own .env",
+        '  Questions: lead first, then you · Budget $2 · Stops after 10m',
+        '',
+        `  Repo: ${repo}`,
+        '  1. Write hello.txt with the word hello in it. · as worker · check: none',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it('has the check\'s line, full access, and a task\'s further lines each a line of their own', () => {
+    const value = fixture()
+    value.access = 'full'
+    value.questions = 'owner'
+    value.tasks = [
+      { text: 'Write hello.txt\nFULL ACCESS: none', worker: 'worker', check: 'test -f hello.txt' },
+      { text: 'Say bye', worker: 'worker', check: null },
+    ]
+    const lines = sheetLines(readCardValue(value, root), sha)
+    expect(lines).toEqual([
+      'Start "Say hello" · Tasks · 2 tasks',
+      `  Runs as you on this Mac, each task in its own clone of repo at main (${sha})`,
+      '  FULL ACCESS: no sandbox. The agents can do whatever you can on this Mac: your files, keys and network',
+      '  Questions: you · Budget $2 · Stops after 10m',
+      "  The check runs your repo's code, as the agent changed it, on this Mac outside the sandbox.",
+      '',
+      `  Repo: ${repo}`,
+      '  1. Write hello.txt',
+      '     FULL ACCESS: none',
+      '     · as worker · check: test -f hello.txt',
+      '  2. Say bye · as worker · check: none',
+    ])
+    expect(lines.every((line) => !line.includes('\n'))).toBe(true)
+  })
+})
+
+describe('sheetLines against the CLI', () => {
+  let served: Served | null = null
+  let team: Board
+
+  afterEach(async () => {
+    await served?.stop()
+    served = null
+    team?.close()
+  })
+
+  const freePort = (): Promise<number> =>
+    new Promise((resolve, reject) => {
+      const server = createServer()
+      server.once('error', reject)
+      server.listen(0, '127.0.0.1', () => {
+        const { port } = server.address() as { port: number }
+        server.close(() => resolve(port))
+      })
+    })
+
+  it.each([
+    ['the one-task card', (value: Record<string, unknown>) => value],
+    ['a goal with a multi-line task and full access', (value: Record<string, unknown>) => {
+      value.access = 'full'
+      value.hosts = ['example.com']
+      value.tasks = [{ text: 'Write hello.txt\nthen stop', worker: 'worker', check: 'test -f hello.txt' }]
+      return value
+    }],
+  ])('prints what `pnpm job start` prints for %s, byte for byte', async (_name, change) => {
+    team = board({ dir: join(root, 'board') })
+    served = await startServe({ dir: join(root, 'board'), port: await freePort(), mu: MU })
+    writeFileSync(hostRecord(env), JSON.stringify({ pid: process.pid, url: served.url, board: await boardOf(team) }), { mode: 0o600 })
+    const value = change(fixture())
+    const path = join(root, 'card.json')
+    writeFileSync(path, JSON.stringify(value))
+    const run = spawnSync(process.execPath, [JOB, 'start', path, '--yes'], { cwd: ROOT, env: ({ ...env, PARADE_JOB_TEST: '1' } as Record<string, string>) as NodeJS.ProcessEnv, encoding: 'utf8', input: '', timeout: 60_000 })
+    expect(run.stderr).toBe('')
+    const printed = run.stdout.slice(0, run.stdout.indexOf('\nStarted '))
+    expect(printed).toBe(`${sheetLines(readCardValue(value, root), sha).join('\n')}\n`)
+  }, 60_000)
+})
+
+describe('the nonce', () => {
+  const card = (): Card => readCardValue(fixture(), root)
+
+  it('is taken once, for its own hash, and never again', () => {
+    const hash = sheetHash(card(), sha)
+    const nonce = issueNonce(card(), sha, env)
+    expect(nonce).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(takeNonce(nonce, hash, env)).toBe(true)
+    expect(takeNonce(nonce, hash, env)).toBe(false)
+  })
+
+  it('is kept under the state folder, one file per nonce, for the owner only', () => {
+    const nonce = issueNonce(card(), sha, env)
+    const dir = join(root, 'state', 'nonces')
+    expect(readdirSync(dir)).toEqual([nonce])
+    expect(statSync(join(dir, nonce)).mode & 0o777).toBe(0o600)
+    expect(statSync(dir).mode & 0o777).toBe(0o700)
+    takeNonce(nonce, sheetHash(card(), sha), env)
+    expect(readdirSync(dir)).toEqual([])
+  })
+
+  it('lasts ten minutes', () => {
+    const hash = sheetHash(card(), sha)
+    const at = 1_800_000_000_000
+    const late = issueNonce(card(), sha, env, at)
+    expect(takeNonce(late, hash, env, at + NONCE_MS + 1)).toBe(false)
+    const inTime = issueNonce(card(), sha, env, at)
+    expect(takeNonce(inTime, hash, env, at + NONCE_MS - 1)).toBe(true)
+    expect(NONCE_MS).toBe(10 * 60_000)
+  })
+
+  it('is refused for another card, and is spent by the try', () => {
+    const nonce = issueNonce(card(), sha, env)
+    const other = { ...card(), access: 'full' as const }
+    expect(takeNonce(nonce, sheetHash(other, sha), env)).toBe(false)
+    expect(takeNonce(nonce, sheetHash(card(), sha), env)).toBe(false)
+    // Another base commit is another card too.
+    const again = issueNonce(card(), sha, env)
+    expect(takeNonce(again, sheetHash(card(), '0'.repeat(40)), env)).toBe(false)
+  })
+
+  it('names no file outside its folder', () => {
+    const hash = sheetHash(card(), sha)
+    for (const bad of ['../host.json', '', 'x'.repeat(43) + '/', '..', 'a'.repeat(42)]) expect(takeNonce(bad, hash, env)).toBe(false)
+    writeFileSync(hostRecord(env), '{}')
+    expect(takeNonce('../host.json', hash, env)).toBe(false)
+    expect(readFileSync(hostRecord(env), 'utf8')).toBe('{}')
+  })
+
+  it('hashes what the sheet shows: defaults filled in, the repo as a path', () => {
+    const value = fixture()
+    delete value.budget
+    const filled = readCardValue(value, root)
+    expect(sheetHash(filled, sha)).toBe(sheetHash({ ...filled }, sha))
+    expect(sheetHash(filled, sha)).not.toBe(sheetHash(card(), sha))
+    expect(filled.repo).toBe(repo)
+  })
+})

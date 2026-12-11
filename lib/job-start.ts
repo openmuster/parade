@@ -1,0 +1,305 @@
+// The start path for approved work, in one place: the card checked field by field, what Start refuses, the Start
+// sheet, and the job made from the card. `pnpm job start` (scripts/job.ts) and the page's Start (app/api/jobs/sheet
+// and app/api/jobs/start) both call it, so one set of rules decides what runs. The page's Start also takes a one-time
+// nonce, issued with the sheet and bound to a hash of the card as it was shown: see issueNonce.
+import { execFileSync } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { Board } from '@openmuster/muster'
+import { config } from '../parade.config.ts'
+import { stateDir } from './activity.ts'
+import { GIT, GIT_ENV } from './guard-match.ts'
+import { boardOf, canonical, cardHash, hostRecord, JOB_LABEL, newJobId, saveJob, worktreeRootOf, type Job } from './jobs.ts'
+import { allowedHosts, verifyCommand } from './run-args.ts'
+import { channelRefusal, muRefusal, secretsAtBase } from './start-refusals.ts'
+import { validWorker } from './trust.ts'
+
+type Env = Record<string, string | undefined>
+
+/** Why Start won't go on, in words for the owner: the CLI prints it, the page shows it. */
+export class Refused extends Error {}
+export const refuse = (why: string): never => {
+  throw new Refused(why)
+}
+
+/** The checks' attempts, as spec section 4 has it. */
+const ATTEMPTS = 3
+/** The hold a task is made under while its job is saved, so the host can't find it before its job. Not a question: lead and the owner leave it be. */
+const STARTING = 'starting'
+export const DOWN = "Starting agents needs parade's host running (pnpm dev)"
+
+export type CardTask = { text: string; worker: string; check: string | null }
+export type Card = Omit<Job, 'id' | 'board' | 'card' | 'approvedAt' | 'answers' | 'runs' | 'escalated' | 'closed' | 'outside' | 'guarded' | 'tasks'> & { title?: string; tasks: CardTask[] }
+
+const KEYS = ['title', 'channel', 'repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'questions', 'tasks']
+const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i
+
+/**
+ * Control and format characters (Unicode Cc and Cf: C0, DEL, C1, the bidi embeddings, overrides and isolates,
+ * zero-width characters, the BOM) and the line and paragraph separators: what a terminal acts on, or reorders, rather
+ * than prints as it is. The Start sheet is what the owner approves, so a card's text may not move the cursor, clear a line or start
+ * a new one to hide the sheet's lines or fake them. Only a task's text may have lines (`\n`), printed indented.
+ */
+const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u
+const CONTROL_BUT_NEWLINE = /(?!\n)[\p{Cc}\p{Cf}\u2028\u2029]/u
+
+/**
+ * A card, checked field by field. A relative repo is read from `folder`. A card without a budget or a timeout takes
+ * parade's (`config.work.budget` and `config.work.timeout`), shown on the sheet as any other.
+ */
+export function readCardValue(input: unknown, folder: string): Card {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) refuse('a card is a JSON object')
+  // A copy: the defaults filled in here are the card's, never the caller's object.
+  const value = structuredClone(input) as Record<string, unknown>
+  const extra = Object.keys(value).filter((key) => !KEYS.includes(key))
+  if (extra.length) refuse(`the card has fields parade doesn't know: ${extra.join(', ')}`)
+  const text = (key: string): string => {
+    const said = typeof value[key] === 'string' && (value[key] as string).trim() !== '' ? (value[key] as string) : refuse(`the card's ${key} must be text`)
+    return CONTROL.test(said) ? refuse(`the card's ${key} has a control character or a line break: the Start sheet shows it as it is`) : said
+  }
+  if (value.title !== undefined) text('title')
+  text('channel')
+  text('repo')
+  text('base')
+  if (value.access !== 'sandboxed' && value.access !== 'full') refuse("the card's access must be sandboxed or full")
+  if (value.questions !== 'lead' && value.questions !== 'owner') refuse("the card's questions must be lead or owner")
+  if (!Array.isArray(value.hosts) || !value.hosts.every((host) => typeof host === 'string' && HOST.test(host))) refuse("the card's hosts must be a list of host names")
+  value.budget ??= config.work.budget
+  value.timeout ??= config.work.timeout
+  if (typeof value.budget !== 'number' || !(value.budget > 0) || !Number.isFinite(value.budget)) refuse("the card's budget must be a number of dollars above 0")
+  if (typeof value.timeout !== 'string' || !/^\d+[smhd]$/.test(value.timeout)) refuse("the card's timeout must be a duration such as 45m")
+  if (!Array.isArray(value.tasks) || value.tasks.length === 0) refuse('the card must have at least one task')
+  for (const [at, task] of (value.tasks as unknown[]).entries()) {
+    const entry = task as Record<string, unknown>
+    if (entry === null || typeof entry !== 'object' || Object.keys(entry).some((key) => !['text', 'worker', 'check'].includes(key))) refuse(`task ${at + 1} must be { text, worker, check }`)
+    if (typeof entry.text !== 'string' || entry.text.trim() === '') refuse(`task ${at + 1} has no text`)
+    if (CONTROL_BUT_NEWLINE.test(entry.text as string)) refuse(`task ${at + 1}'s text has a control character: the Start sheet shows it as it is`)
+    if (typeof entry.worker !== 'string' || !validWorker(entry.worker)) refuse(`task ${at + 1} names "${String(entry.worker)}" as its worker: a worker must be one of config.work.workers in parade.config.ts, and no agent's profile`)
+    if (entry.check !== null && (typeof entry.check !== 'string' || entry.check.trim() === '')) refuse(`task ${at + 1}'s check must be a command, or null`)
+    if (typeof entry.check === 'string' && CONTROL.test(entry.check)) refuse(`task ${at + 1}'s check has a control character or a line break: the Start sheet shows it as it is`)
+  }
+  const repo = resolve(folder, value.repo as string)
+  return { ...(value as unknown as Card), repo }
+}
+
+/**
+ * A card as the page sends it, checked as the CLI checks one, with the commit its base names now and the hash the
+ * sheet's nonce is bound to (sheetHash). The page has no card file, so no folder to read a relative repo from: its
+ * repo must be a path from the root.
+ */
+export function pageCard(value: unknown): { card: Card; sha: string; hash: string } {
+  const repo = value !== null && typeof value === 'object' ? (value as { repo?: unknown }).repo : undefined
+  if (typeof repo === 'string' && repo.trim() !== '' && !isAbsolute(repo)) refuse(`the card's repo ${repo} must be a full path: the page has no folder to read it from`)
+  const card = readCardValue(value, '/')
+  const sha = baseCommit(card.repo, card.base)
+  return { card, sha, hash: sheetHash(card, sha) }
+}
+
+/** The commit the card's base names in the owner's repository, by git as the guard runs it: none of the host's config or environment. */
+export function baseCommit(repo: string, ref: string): string {
+  if (!existsSync(repo) || !statSync(repo).isDirectory()) refuse(`the card's repo ${repo} is not a folder`)
+  try {
+    const sha = execFileSync(GIT, ['-C', repo, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`], { env: GIT_ENV as NodeJS.ProcessEnv, encoding: 'utf8', timeout: 30_000 }).trim()
+    if (/^[0-9a-f]{40}$/.test(sha)) return sha
+  } catch {}
+  return refuse(`the card's base ${ref} names no commit in ${repo}`)
+}
+
+/**
+ * parade's own folder: PARADE_ROOT, which `pnpm dev` gives the page and the host, or this file's. The page is bundled,
+ * where this file's place may not be its place on disk.
+ */
+const paradeRoot = (env: Env): string => env.PARADE_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..')
+
+/** The guard a check runs before anything installs, by its absolute path. */
+const guardPath = (env: Env): string => join(paradeRoot(env), 'lib', 'check-guard.ts')
+
+/** The muster parade is built against, to install the same one outside the repository. */
+const muVersion = (env: Env): string => {
+  try {
+    return (JSON.parse(readFileSync(join(paradeRoot(env), 'package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies['@openmuster/muster'] ?? 'latest'
+  } catch {
+    return 'latest'
+  }
+}
+
+/** pnpm by its absolute path: the real program, where mise would hand out a shim. */
+function pnpmPath(): string | null {
+  const run = (cmd: string, args: string[]): string => {
+    try {
+      return execFileSync(cmd, args, { encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    } catch {
+      return ''
+    }
+  }
+  const found = run('/usr/bin/which', ['pnpm'])
+  const real = found.includes('/shims/') ? run('mise', ['which', 'pnpm']) || found : found
+  return isAbsolute(real) && existsSync(real) ? real : null
+}
+const NO_PNPM = "pnpm isn't on your PATH, and a check installs with it"
+
+/** The board the host runs approved work on, when it does now: its record names a live pid, and its serve answers. */
+async function hostBoard(env: Env): Promise<string | null> {
+  try {
+    const record = JSON.parse(readFileSync(hostRecord(env), 'utf8')) as { pid?: unknown; url?: unknown; board?: unknown }
+    if (typeof record.pid !== 'number' || !(record.pid > 0) || typeof record.url !== 'string' || !record.url.startsWith('http://127.0.0.1:') || typeof record.board !== 'string') return null
+    process.kill(record.pid, 0)
+    await fetch(record.url, { signal: AbortSignal.timeout(3_000) })
+    return record.board
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Why Start won't make this card's job on `board` from the commit `sha`, or null. In order: secrets in the repository
+ * at the base, no `mu` a sandboxed run can use, no pnpm for a check, the host not running work (DOWN), the host on
+ * another board, and a channel that is synced or has a connected agent.
+ */
+export async function startRefusals(board: Board, card: Card, sha: string, env: Env = process.env): Promise<string | null> {
+  const secrets = secretsAtBase(card.repo, sha)
+  if (secrets) return secrets
+  if (card.access === 'sandboxed') {
+    const mu = muRefusal(env.PATH, [card.repo, worktreeRootOf(env)], muVersion(env))
+    if (mu) return mu
+  }
+  if (card.tasks.some((task) => task.check) && pnpmPath() === null) return NO_PNPM
+  const running = await hostBoard(env)
+  if (running === null) return DOWN
+  // Task ids are a board's own: a job saved for one board must be run by a host on that board.
+  const here = await boardOf(board)
+  if (here !== running) return `parade's host runs work on another board (${running}), and this would start on ${here}. Run pnpm job with the host's MUSTER_DIR and MUSTER_BOARD.`
+  return channelRefusal(board, card.channel, env)
+}
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/**
+ * The Start sheet of spec section 3, with the check's line of section 12.2 when a task has a check, a line at a time:
+ * a task's further lines, and then what it runs as, are lines of their own, indented under its number, so none starts
+ * where a sheet line does. The CLI prints them joined by line breaks; the page shows them as they are.
+ */
+export function sheetLines(card: Card, sha: string): string[] {
+  const n = card.tasks.length
+  const kind = n > 1 ? 'Tasks' : card.tasks[0]!.check ? 'Goal' : 'Task'
+  const title = card.title ?? card.tasks[0]!.text.split('\n')[0]!.slice(0, 80)
+  const hosts = allowedHosts(card.hosts)
+  return [
+    `Start "${title}" · ${kind} · ${plural(n, 'task')}`,
+    `  Runs as you on this Mac, each task in its own clone of ${basename(card.repo)} at ${card.base} (${sha})`,
+    ...(card.access === 'sandboxed'
+      ? [`  Sandboxed: no home folder, no ~/.ssh, no gh; network: board + ${hosts.join(', ')}`, "  The sandbox doesn't stop: text leaving through the board; the repo's own .env"]
+      : ['  FULL ACCESS: no sandbox. The agents can do whatever you can on this Mac: your files, keys and network']),
+    `  Questions: ${card.questions === 'lead' ? 'lead first, then you' : 'you'} · Budget $${card.budget} · Stops after ${card.timeout}`,
+    ...(card.tasks.some((task) => task.check) ? ["  The check runs your repo's code, as the agent changed it, on this Mac outside the sandbox."] : []),
+    '',
+    `  Repo: ${card.repo}`,
+    ...card.tasks.flatMap((task, at) => {
+      const [first, ...more] = task.text.split('\n')
+      const what = `· as ${task.worker} · check: ${task.check ?? 'none'}`
+      return more.length === 0 ? [`  ${at + 1}. ${first} ${what}`] : [`  ${at + 1}. ${first}`, ...more.map((line) => `     ${line}`), `     ${what}`]
+    }),
+  ]
+}
+
+/**
+ * Makes the card's tasks on `board` as the owner, labelled with a new job's id and each with its guarded check, saves
+ * the job, then lets the tasks go for the host to start. The tasks are made held until the job is saved; if anything
+ * fails on the way, the tasks made so far are called off, so nothing half made is left to run.
+ */
+export async function createJob(board: Board, card: Card, sha: string, env: Env = process.env): Promise<{ id: string; tasks: number[] }> {
+  const pnpm = card.tasks.some((task) => task.check) ? (pnpmPath() ?? refuse(NO_PNPM)) : null
+  const guard = guardPath(env)
+  if (pnpm && !existsSync(guard)) refuse(`parade's check guard isn't at ${guard}: set PARADE_ROOT to parade's folder`)
+  const here = await boardOf(board)
+  const id = newJobId()
+  const made: { id: number; worker: string; check: string | null; verify: string | null }[] = []
+  try {
+    for (const task of card.tasks) {
+      // The approved check, behind the guard: run on the host, in the task's clone, before anything installs. The job
+      // keeps this exact command, and a run trusts the board's check only while it is still this (lib/run-args.ts).
+      const verify = task.check ? verifyCommand(task.check, guard, card.repo, sha, { pnpm: pnpm! }) : null
+      const created = await board.taskCreate({
+        channel: card.channel,
+        text: task.text,
+        labels: { [JOB_LABEL]: id },
+        ...(verify ? { check: { command: verify, attempts: ATTEMPTS } } : {}),
+        hold: { kind: STARTING, reason: 'parade is saving the approved job' },
+      })
+      made.push({ id: created.task.id, worker: task.worker, check: task.check, verify })
+    }
+    const approved = { board: here, channel: card.channel, repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
+    saveJob({ id, ...approved, card: cardHash(approved), approvedAt: new Date().toISOString(), answers: {}, runs: {}, escalated: [], closed: false }, env)
+  } catch (error) {
+    for (const task of made) await board.taskCancel({ id: task.id }).catch(() => undefined)
+    throw error
+  }
+  // Let go: each turns ready, which the host takes as its cue to start it.
+  for (const task of made) await board.taskUnblock({ id: task.id })
+  return { id, tasks: made.map((task) => task.id) }
+}
+
+/** How long a nonce lasts: the time to read a sheet and press Start. */
+export const NONCE_MS = 10 * 60_000
+/** 32 random bytes, base64url: what a nonce looks like, checked before it becomes part of a path. */
+const NONCE = /^[A-Za-z0-9_-]{43}$/
+
+/** The hash of a card as the sheet shows it: checked, defaults filled in, the repo a path, and the commit its base named. */
+export const sheetHash = (card: Card, sha: string): string => createHash('sha256').update(JSON.stringify(canonical({ card, sha }))).digest('hex')
+
+type Bound = { hash: string; card: Card; sha: string; issuedAt: number }
+
+/** Where nonces are kept, made if missing: private to the owner. */
+const noncesDir = (env: Env): string => {
+  const dir = join(stateDir(env), 'nonces')
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  return dir
+}
+
+/**
+ * A one-time nonce for the page's Start, bound to this card and commit (sheetHash) and kept with them, so Start
+ * makes the job from what the sheet showed and nothing the request says. One file per nonce, made only if new,
+ * readable by the owner alone. Nonces past their time are removed as a new one is issued.
+ */
+export function issueNonce(card: Card, sha: string, env: Env = process.env, now: number = Date.now()): string {
+  const dir = noncesDir(env)
+  for (const name of readdirSync(dir)) {
+    try {
+      if (Date.now() - statSync(join(dir, name)).mtimeMs > NONCE_MS) rmSync(join(dir, name), { force: true })
+    } catch {}
+  }
+  const nonce = randomBytes(32).toString('base64url')
+  const bound: Bound = { hash: sheetHash(card, sha), card, sha, issuedAt: now }
+  writeFileSync(join(dir, nonce), JSON.stringify(bound), { flag: 'wx', mode: 0o600 })
+  return nonce
+}
+
+/**
+ * Takes a nonce, once: what it was bound to when it is for `hash` and in time, else null. It is moved out of the way
+ * before it is read, so of two Starts with one nonce only one finds it; it is spent by the try, right or wrong.
+ */
+export function claimNonce(nonce: unknown, hash: string, env: Env = process.env, now: number = Date.now()): { card: Card; sha: string } | null {
+  if (typeof nonce !== 'string' || !NONCE.test(nonce)) return null
+  const dir = noncesDir(env)
+  const taken = join(dir, `${nonce}.${process.pid}.${randomBytes(4).toString('hex')}.taken`)
+  try {
+    renameSync(join(dir, nonce), taken)
+  } catch {
+    return null
+  }
+  try {
+    const bound = JSON.parse(readFileSync(taken, 'utf8')) as Bound
+    if (typeof bound.issuedAt !== 'number' || !(now - bound.issuedAt < NONCE_MS) || now < bound.issuedAt) return null
+    if (typeof bound.hash !== 'string' || bound.hash !== hash || sheetHash(bound.card, bound.sha) !== hash) return null
+    return { card: bound.card, sha: bound.sha }
+  } catch {
+    return null
+  } finally {
+    rmSync(taken, { force: true })
+  }
+}
+
+/** Whether a nonce was good for `hash`, taking it: true once, then never again. */
+export const takeNonce = (nonce: unknown, hash: string, env: Env = process.env, now: number = Date.now()): boolean => claimNonce(nonce, hash, env, now) !== null
