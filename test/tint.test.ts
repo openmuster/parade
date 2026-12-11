@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tint, TINTS } from '../lib/tint.ts'
+import { chartTint, tint, TINTS } from '../lib/tint.ts'
 
 // An agent the roster doesn't name is drawn in a colour of its own, from its profile.
 describe('an agent\'s colour', () => {
@@ -16,5 +16,12 @@ describe('an agent\'s colour', () => {
   it('takes any name, an empty one too', () => {
     expect(TINTS).toContain(tint(''))
     expect(TINTS).toContain(tint('ünïcødé-агент'))
+  })
+})
+
+// A chart's series keep the colours they had before charts read the agent tints.
+describe('a chart\'s series colours', () => {
+  it('run blue, green, amber, purple, pink, cyan, then start over', () => {
+    expect(Array.from({ length: 7 }, (_, index) => chartTint(index))).toEqual(['#6cb6ff', '#56d4a0', '#f0b072', '#b392f0', '#f47fa4', '#7ad3e0', '#6cb6ff'])
   })
 })
