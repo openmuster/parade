@@ -260,7 +260,7 @@ describe('the work view', () => {
   })
 })
 
-describe('the work view, fix round 1', () => {
+describe('the work view, more', () => {
   it('says why Restart can do nothing, an approval asks to approve, and a task turning to Needs you is announced', async () => {
     let list: WorkTask[] = [
       { id: 21, title: 'Crashed run', state: 'stopped', line: 'Its run ended', exit: 1, retry: null },

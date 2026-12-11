@@ -78,7 +78,7 @@ describe('redact', () => {
   })
 })
 
-describe('redact, fix round 1', () => {
+describe('redact, more', () => {
   it.each([
     ['monkey=banana'],
     ['KEY=\nnext line stays'],
