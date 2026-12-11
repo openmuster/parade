@@ -372,6 +372,19 @@ describe('supervisor', () => {
     expect(argvs[0]).not.toContain('--trust-check')
   }, SLOW)
 
+  it('gives a task of work started from outside text no --trust-check, from its first launch, with an approved check and a clean thread', async () => {
+    const check = 'node -e 0'
+    const id = await checked('the task, in words from outside parade', check)
+    // As Start saves a card marked outside (Run it here): every task in `outside` from the start.
+    job([id], { access: 'sandboxed', tasks: [withCheck(id, check)], outside: [id] })
+    const argvs: string[][] = []
+    sup = supervisor({ team, served, env, worktreeRoot, guard: GUARD, spawn: (argv) => (argvs.push(argv), { pid: 0, exited: new Promise<number>(() => {}) }) })
+    await sup.start()
+    await until('a launch', () => argvs.length === 1)
+    expect(argvs[0]?.[1]).toBe(String(id))
+    expect(argvs[0]).not.toContain('--trust-check')
+  }, SLOW)
+
   it('refuses to run a task whose card names a worker that isn\'t one, or an agent\'s profile', async () => {
     const as = await task('run me as lead')
     const odd = await task('run me as someone')

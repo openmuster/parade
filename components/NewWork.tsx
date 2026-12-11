@@ -35,10 +35,11 @@ const folderOf = (path: string): string => path.replace(/\/+$/, '').split('/').a
  * locks it). Under the chip, one line of the defaults it would start with, each a picker: the channel's last work's,
  * else parade's. ⌘Enter (Ctrl+Enter off a Mac) takes a Task or a Goal to the Start sheet; nothing starts here.
  * `initial`: words to start from, put in the box each time a new one is handed over (a question's Run it here). Words
- * from outside parade (`outside`) stay Sandboxed and never go to lead, while they are in the box: only the Start sheet
- * takes them, marked outside. Emptying the box ends that.
+ * from outside parade (`outside.body`) stay Sandboxed and never go to lead while the box holds them, cleared and put
+ * back too: only the Start sheet takes them, marked outside, with their questions the owner's. A Start or another
+ * hand-over ends that.
  */
-export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; initial?: { text: string; outside?: true } | null; onClose: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
+export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; initial?: { text: string; outside?: { body: string } } | null; onClose: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
   const [text, setText] = useState('')
   const [chosen, setChosen] = useState<WorkType | null>(null)
   const [check, setCheck] = useState<string | null>(null)
@@ -46,7 +47,8 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   const [problem, setProblem] = useState('')
   const [sheet, setSheet] = useState<WorkCard | null>(null)
   const [sending, setSending] = useState(false)
-  const [outside, setOutside] = useState(false)
+  // The words from outside parade last handed over: while the box holds them, it is outside text.
+  const [handedBody, setHandedBody] = useState<string | null>(null)
   const id = useId()
   const checkId = useId()
   const mac = useMemo(() => (typeof navigator === 'undefined' ? true : onMac()), [])
@@ -58,7 +60,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   useEffect(() => {
     if (!initial) return
     setText(initial.text)
-    setOutside(initial.outside === true)
+    setHandedBody(initial.outside?.body ?? null)
     setChosen(null)
     setCheck(null)
     setProblem('')
@@ -68,10 +70,12 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     if (!props.open) setEdits(({ access: _access, ...rest }) => rest)
   }, [props.open])
 
+  const outside = handedBody !== null && text.includes(handedBody.trim())
   const locked = typed(text).type
   const type = locked ?? chosen ?? guessType(text)
   const guessed = !locked && chosen === null
-  const shownCheck = check ?? checkOf(typed(text).text) ?? ''
+  // Words from outside are never read for a command: a check is only what the owner types.
+  const shownCheck = check ?? (outside ? null : checkOf(typed(text).text)) ?? ''
   const settings: WorkSettings = { ...props.defaults, ...edits, ...(outside ? { access: 'sandboxed' as const } : {}) }
   const set = (change: Partial<WorkSettings>) => {
     setProblem('')
@@ -82,12 +86,11 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     const next = startable({ text, type, check: shownCheck, channel: props.channel, settings })
     if ('why' in next) return setProblem(next.why)
     setProblem('')
-    setSheet(outside ? { ...next.card, outside: true } : next.card)
+    setSheet(outside ? { ...next.card, questions: 'owner', outside: true } : next.card)
   }
 
   const clear = () => {
     setText('')
-    setOutside(false)
     setChosen(null)
     setCheck(null)
   }
@@ -116,7 +119,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   const started = (work: Started) => {
     setSheet(null)
     setText('')
-    setOutside(false)
+    setHandedBody(null)
     setChosen(null)
     setCheck(null)
     props.onStarted(work)
@@ -148,8 +151,6 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
             className="max-h-[40dvh] min-h-24 resize-none rounded-none border-0 bg-transparent px-3 pt-2.5 text-field leading-[1.45] shadow-none placeholder:text-faint focus-visible:ring-0 pointer-fine:text-sm"
             onChange={(event) => {
               setText(event.target.value)
-              // An emptied box holds nothing from outside: what is typed next is the owner's.
-              if (event.target.value === '') setOutside(false)
               setProblem('')
             }}
             onKeyDown={(event) => {

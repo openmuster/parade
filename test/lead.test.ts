@@ -431,6 +431,19 @@ describe('lead\'s watchers', () => {
     expect(runsOf('parade-lead')).toBe(1)
   })
 
+  it('sends a question in work started from outside text to the owner, without waking lead', async () => {
+    const id = (await team.taskCreate({ channel: 'dev', text: 'Pick the newsletter day' })).task.id
+    // As Start saves a card marked outside (Run it here), had its questions still gone to lead.
+    const card = { ...approved, board: here, tasks: [{ id, worker: 'worker', check: null }] }
+    saveJob({ id: 'job-a-1111', ...card, card: cardHash(card), approvedAt: new Date().toISOString(), answers: {}, runs: {}, escalated: [], closed: false, outside: [id] }, env)
+    const claim = await team.as('worker').taskClaim({ id })
+    await runSays(id, id, 'Weekly, or monthly?')
+    await team.as('worker').taskBlock({ id, token: claim.token, kind: 'needs_input', reason: 'Weekly or monthly cadence?' })
+    await settle()
+    expect(runsOf('parade-lead')).toBe(0)
+    expect(loadJob('job-a-1111', env)!.escalated).toEqual([id])
+  })
+
   it('treats a task whose card names a worker parade doesn\'t run as as outside', async () => {
     const id = await held({ worker: 'claude' })
     await settle()

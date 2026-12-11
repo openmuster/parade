@@ -72,7 +72,11 @@ export type Job = {
   runs: Record<number, { pid: number | null; run: number; state: 'running' | 'exited'; exit?: number; stalled?: true; token?: string }>
   /** Task ids escalated to the owner. */
   escalated: number[]
-  /** Task ids whose thread got outside text while a run had `--trust-check`: they never get it again. */
+  /**
+   * Task ids that count as outside for good: never `--trust-check`, never full access, and their questions never go to
+   * lead. Set at Start for every task of a card whose text came from outside parade (Run it here), and by the host for a
+   * task whose thread got outside text while a run had trust or full access.
+   */
   outside?: number[]
   /** Per completed task, the guarded files its branch changes from the base at `tip`, once the owner has been told in its thread. */
   guarded?: Record<number, { tip: string; names: string[] }>

@@ -176,6 +176,18 @@ describe('following a thread\'s activity', () => {
     expect(working?.text).toBe('Done now. ')
     expect(working?.steps.map((step) => step.what)).toEqual(['mu read 9'])
   })
+  it('keeps a word a step released: what follows in the same read takes nothing back', async () => {
+    const record = recorder(activityFile(dir, 10, 'claude'))
+    record({ kind: 'start', resumed: false })
+    record({ kind: 'text', text: 'Let me read the file:' })
+    record({ kind: 'tool', name: 'Read', what: 'a.ts' })
+    const { sent, working } = await followed(10, (_, now) => (now?.steps.length ?? 0) > 0)
+    // Wait a few more looks: a later look must not take the word back either.
+    const later = await followed(10, () => false)
+    for (const said of [sent, later.sent]) expect(said).not.toContain('"kind":"turn"')
+    expect(working?.text).toBe('Let me read the file:')
+    expect(later.working?.text).toBe('Let me read the file:')
+  })
   it('keeps a file only its owner can read, and stops following a session that writes without end, but still ends it', () => {
     const file = activityFile(dir, 1, 'claude')
     const record = recorder(file)

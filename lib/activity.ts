@@ -119,11 +119,13 @@ export function claudeReader(): (line: string) => Parsed | null {
  * to, or, when redacting more of the text changes what was sent (a PEM block's first line, say), sent again whole
  * after a `turn`, which starts the page's text over.
  */
-type Turn = { raw: string; shown: string; at: number }
+/** `upto`: how much of `raw` a step has released whole already, which a later look never takes back. */
+type Turn = { raw: string; shown: string; at: number; upto: number }
 
 /** What to send for `turn`'s text: all of it with `whole`, else up to its last space or line break. */
 function settle(turn: Turn, whole: boolean): Activity[] {
-  const end = whole ? turn.raw.length : Math.max(turn.raw.lastIndexOf(' '), turn.raw.lastIndexOf('\n'), turn.raw.lastIndexOf('\t')) + 1
+  const end = whole ? turn.raw.length : Math.max(turn.raw.lastIndexOf(' ') + 1, turn.raw.lastIndexOf('\n') + 1, turn.raw.lastIndexOf('\t') + 1, turn.upto)
+  if (whole) turn.upto = end
   const shown = redact(turn.raw.slice(0, end))
   if (shown === turn.shown) return []
   const was = turn.shown
@@ -141,7 +143,7 @@ function redacted(activity: Activity, turn: Turn): Activity[] {
   }
   // Whatever comes next ends the text: what is left of it goes first, whole. A new message, a start or the end starts it over.
   const before = activity.kind === 'tool' || activity.kind === 'tool-done' ? settle(turn, true) : []
-  if (activity.kind === 'start' || activity.kind === 'turn' || activity.kind === 'done') Object.assign(turn, { raw: '', shown: '' })
+  if (activity.kind === 'start' || activity.kind === 'turn' || activity.kind === 'done') Object.assign(turn, { raw: '', shown: '', upto: 0 })
   if (activity.kind === 'tool') return [...before, { ...activity, name: redact(activity.name), what: redact(activity.what) }]
   return [...before, activity]
 }
@@ -214,7 +216,7 @@ export function follow(dir: string, thread: number, options: { signal?: AbortSig
             // Only whole lines: the writer may be in the middle of one.
             const whole = bytes.lastIndexOf(0x0a) + 1
             read.set(name, from + whole)
-            const turn = turns.get(name) ?? { raw: '', shown: '', at: 0 }
+            const turn = turns.get(name) ?? { raw: '', shown: '', at: 0, upto: 0 }
             turns.set(name, turn)
             const out: Activity[] = []
             for (const line of bytes.subarray(0, whole).toString('utf8').split('\n')) {

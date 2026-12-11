@@ -341,7 +341,7 @@ describe('run it here', () => {
    * A keyed page on `path` on which the outside agent last called the board two hours ago: the server reads it as just
    * heard from (it wrote moments ago), so its row is rewritten on the way. `held`: the row comes only once it settles.
    */
-  const quietAsker = async (path: string, held: Promise<void> = Promise.resolve()): Promise<{ page: Page; sent: ReturnType<typeof jobRoutes> }> => {
+  const quietAsker = async (path: string, held: Promise<void> = Promise.resolve(), receiver: unknown = { resumes: false, seen: new Date(Date.now() - 2 * 3600_000).toISOString(), known: true }): Promise<{ page: Page; sent: ReturnType<typeof jobRoutes> }> => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
     await context.addCookies([{ name: 'parade_key', value: KEY, url }])
     const page = await context.newPage()
@@ -351,7 +351,7 @@ describe('run it here', () => {
       await held
       const response = await route.fetch()
       const body = (await response.json()) as { ok: { rows: { profile: string | null; receiver: unknown }[] } }
-      for (const row of body.ok.rows) if (row.profile === 'scout') row.receiver = { resumes: false, seen: new Date(Date.now() - 2 * 3600_000).toISOString(), known: true }
+      for (const row of body.ok.rows) if (row.profile === 'scout') row.receiver = receiver
       await route.fulfill({ response, json: body })
     })
     const sent = jobRoutes(page)
@@ -384,7 +384,7 @@ describe('run it here', () => {
     await run.click()
     await startSheet(page).waitFor()
     await expect.poll(() => startSheet(page).getByRole('region', { name: 'What will run' }).innerText()).toBe(LINES.join('\n'))
-    expect(sent.sheet).toEqual([{ card: { channel: 'asks', repo: join(dir, 'repo'), base: 'main', access: 'sandboxed', hosts: ['example.com'], budget: 3, timeout: '1h', questions: 'lead', outside: true, tasks: [{ text: TEXT, worker: 'worker', check: null }] } }])
+    expect(sent.sheet).toEqual([{ card: { channel: 'asks', repo: join(dir, 'repo'), base: 'main', access: 'sandboxed', hosts: ['example.com'], budget: 3, timeout: '1h', questions: 'owner', outside: true, tasks: [{ text: TEXT, worker: 'worker', check: null }] } }])
     expect(sent.start).toEqual([])
     expect(await tasks()).toBe(made)
     expect((await team.channels()).channels.length).toBe(channels)
@@ -425,6 +425,16 @@ describe('run it here', () => {
     await box.getByLabel('Describe the work').press('Enter')
     expect(await page.getByRole('dialog', { name: 'New work in #asks-fresh' }).count()).toBe(1)
     expect(proposed).toEqual([])
+    // Cleared and the words put back: still from outside.
+    const words = box.getByLabel('Describe the work')
+    await words.fill('')
+    await words.fill(`Please: ${TEXT}`)
+    expect(await access.isDisabled()).toBe(true)
+    expect(await ask.isDisabled()).toBe(true)
+    // Read for a type, the words may guess a Goal: no check is taken from them.
+    await expect.poll(() => box.getByRole('button', { name: /^Type: / }).textContent()).toBe('Goal · guessed')
+    expect(await box.getByLabel('Check').inputValue()).toBe('')
+    await words.fill(`/task ${TEXT}`)
     expect(sent.sheet).toEqual([])
     // A repo picked, ⌘Enter takes it to the sheet, marked outside.
     await box.getByRole('button', { name: /^Repo/ }).click()
@@ -435,7 +445,20 @@ describe('run it here', () => {
     await page.keyboard.press('ControlOrMeta+Enter')
     await startSheet(page).waitFor()
     expect(proposed).toEqual([])
-    expect(sent.sheet).toEqual([{ card: { channel: 'asks-fresh', repo: join(dir, 'repo'), base: 'main', access: 'sandboxed', hosts: ['registry.npmjs.org'], budget: 5, timeout: '45m', questions: 'lead', outside: true, tasks: [{ text: TEXT, worker: 'worker', check: null }] } }])
+    expect(sent.sheet).toEqual([{ card: { channel: 'asks-fresh', repo: join(dir, 'repo'), base: 'main', access: 'sandboxed', hosts: ['registry.npmjs.org'], budget: 5, timeout: '45m', questions: 'owner', outside: true, tasks: [{ text: TEXT, worker: 'worker', check: null }] } }])
+    await page.close()
+  })
+
+  it('isn\'t offered while the asker is listening: it will resume on your answer', async () => {
+    hostRuns(true)
+    startedBefore('asks-live')
+    const id = await askOutside('asks-live', 'Check the venue')
+    const { page } = await quietAsker(`/?c=asks-live&t=${id}`, Promise.resolve(), { resumes: true })
+    const note = drawer(page).getByRole('note', { name: 'Needs your answer' })
+    await expect.poll(() => note.locator('.receiver').getAttribute('data-receiver')).toBe('resumes')
+    // Its room is kept, out of sight and reach.
+    expect(await note.getByRole('button', { name: 'Run it here' }).count()).toBe(0)
+    expect(await note.locator('button', { hasText: 'Run it here' }).isDisabled()).toBe(true)
     await page.close()
   })
 

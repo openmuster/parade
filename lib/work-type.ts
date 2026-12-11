@@ -105,11 +105,12 @@ export function startable(input: { text: string; type: WorkType; check: string; 
 /**
  * Run it here, on a question from an agent that isn't listening (spec section 8): its task as one task of work, to the
  * Start sheet. The text is the asker's, so untrusted: it is shown and handed to the worker as it is, never read for a
- * type or a command, so it carries no check and runs Sandboxed, whatever it says. While the channel has no repo to
+ * type or a command, so it carries no check and runs Sandboxed, whatever it says. Its questions come to the owner: lead
+ * never reads words from outside. While the channel has no repo to
  * start from, the composer instead, with the text locked as a Task and held as outside text, for the owner to pick one.
  */
-export function runHere(text: string, channel: string, defaults: WorkSettings): { sheet: WorkCard } | { compose: string } {
+export function runHere(text: string, channel: string, defaults: WorkSettings): { sheet: WorkCard } | { compose: string; body: string } {
   const { repo, base, hosts, budget, timeout, worker } = defaults
-  if (!repo?.startsWith('/')) return { compose: `/task ${text}` }
-  return { sheet: { channel, repo, base, access: 'sandboxed', hosts, budget, timeout, questions: 'lead', outside: true, tasks: [{ text, worker, check: null }] } }
+  if (!repo?.startsWith('/')) return { compose: `/task ${text}`, body: text }
+  return { sheet: { channel, repo, base, access: 'sandboxed', hosts, budget, timeout, questions: 'owner', outside: true, tasks: [{ text, worker, check: null }] } }
 }

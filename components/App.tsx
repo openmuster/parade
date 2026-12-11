@@ -257,12 +257,12 @@ export function App() {
   const runsWork = !!snapshot?.channel && !!snapshot.newWork
   // A question's Run it here: the Start sheet for its task, or New work with its text while the channel has no repo.
   const [runCard, setRunCard] = useState<WorkCard | null>(null)
-  const [handed, setHanded] = useState<{ text: string; outside: true } | null>(null)
+  const [handed, setHanded] = useState<{ text: string; outside: { body: string } } | null>(null)
   const runTask = runsWork
     ? (text: string) => {
         const next = runHere(text, snapshot.channel!, snapshot.newWork!)
         if ('sheet' in next) return setRunCard(next.sheet)
-        setHanded({ text: next.compose, outside: true })
+        setHanded({ text: next.compose, outside: { body: next.body } })
         setNewWork(true)
       }
     : null
@@ -845,14 +845,17 @@ export function App() {
           initial={handed}
           onClose={() => {
             setNewWork(false)
+            setHanded(null)
             keys.closed(false)
           }}
           onStarted={(work) => {
             setNewWork(false)
+            setHanded(null)
             started(work)
           }}
           onProposed={(work) => {
             setNewWork(false)
+            setHanded(null)
             toast('Sent to lead', { description: `Lead answers in #${work.channel} with a proposal for you to start.` })
             go({ channel: work.channel, thread: work.thread, board: false })
           }}
