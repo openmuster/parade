@@ -223,7 +223,7 @@ describe('the page', () => {
     expect(await picked.locator('.face').getAttribute('data-face')).toBe('letter')
     // The roster's agent: parade runs it.
     expect(await list.getByRole('listitem', { name: 'Claude', exact: true }).locator('.face-from').textContent()).toBe('Claude (parade runs it)')
-    await picked.getByRole('button', { name: "Set picked's maker" }).click()
+    await picked.getByRole('button', { name: 'Set picked’s maker' }).click()
     // Keystone's menu opens in a portal a frame after the click: wait for it before reading what it lists.
     await page.getByRole('menuitem').first().waitFor()
     expect(await page.getByRole('menuitem').allTextContents()).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'None'])
@@ -234,7 +234,7 @@ describe('the page', () => {
     await expect.poll(() => picked.locator('.face').getAttribute('data-maker')).toBe('gemini')
     expect(await picked.locator('.face').getAttribute('data-source')).toBe('confirmed')
     expect(await picked.locator('.face-from').textContent()).toBe('Gemini (confirmed)')
-    await picked.getByRole('button', { name: "Set picked's maker" }).click()
+    await picked.getByRole('button', { name: 'Set picked’s maker' }).click()
     await page.getByRole('menuitem', { name: 'None' }).click()
     await expect.poll(async () => (await makers()).get('picked')).toBeNull()
     await expect.poll(() => picked.locator('.face').getAttribute('data-face')).toBe('letter')
@@ -1905,7 +1905,7 @@ describe('threads, activity and agents', () => {
     const claude = page.getByRole('listitem', { name: 'Claude' })
     await expect.poll(() => claude.textContent()).toContain('in #agents-here')
     // Its queue: what it holds, being done, and what waits for it.
-    const queue = claude.getByRole('group', { name: 'Claude\'s tasks' })
+    const queue = claude.getByRole('group', { name: 'Claude’s tasks' })
     expect(await queue.getByRole('button', { name: `#${job.task.id}: Hold this task, being done` }).count()).toBe(1)
     expect(await queue.getByRole('button', { name: `#${next.task.id}: Then this one, waiting` }).count()).toBe(1)
     // One list, the agents first: each agent says so at its end, and you say "you".
@@ -1967,7 +1967,7 @@ describe('threads, activity and agents', () => {
     // Yours, under a profile of its own: an agent, and no "via" you.
     expect(await helper.locator('.role').textContent()).toBe('Agent')
     expect(await helper.textContent()).not.toContain('via ')
-    expect(await helper.getByRole('group', { name: 'helper\'s tasks' }).getByRole('button', { name: `#${job.task.id}: Look at the logs, being done` }).count()).toBe(1)
+    expect(await helper.getByRole('group', { name: 'helper’s tasks' }).getByRole('button', { name: `#${job.task.id}: Look at the logs, being done` }).count()).toBe(1)
     // Parade doesn't run it: no "working now", and it is listed once.
     expect(await helper.locator('.working-now').count()).toBe(0)
     expect(await page.getByRole('listitem', { name: 'helper' }).count()).toBe(1)

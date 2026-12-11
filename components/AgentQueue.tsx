@@ -48,7 +48,7 @@ export function AgentQueue(props: { name: string; items: QueueItem[]; running: b
   const done = props.items.filter((item) => item.status === 'completed')
   if (left.length === 0 && done.length === 0) return null
   return (
-    <div className="agent-queue flex flex-col gap-0.5 pt-1 text-sm" role="group" aria-label={`${props.name}'s tasks`}>
+    <div className="agent-queue flex flex-col gap-0.5 pt-1 text-sm" role="group" aria-label={`${props.name}’s tasks`}>
       {left.length > 0 && <Section label="Left" icon={ListTodo} items={left} open running={props.running} onThread={props.onThread} />}
       {done.length > 0 && <Section label="Done" icon={ListChecks} items={done} open={false} running={false} onThread={props.onThread} />}
     </div>

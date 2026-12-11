@@ -145,7 +145,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
                 <FieldDescription>
                   {revoked
                     ? `Revoked. ${made.profile}’s next command is refused.`
-                    : `It holds a token: whoever reads it can ${made.can[made.channel]?.join(', ') ?? 'read and post'} in #${made.channel} as ${made.profile} until ${when(made.exp)}, or until you revoke it.`}
+                    : `It holds a token, so whoever reads it can ${made.can[made.channel]?.join(', ') ?? 'read and post'} in #${made.channel} as ${made.profile} until ${when(made.exp)}, or until you revoke it.`}
                 </FieldDescription>
               </Field>
               {problem && <FieldError>{problem.message}</FieldError>}
