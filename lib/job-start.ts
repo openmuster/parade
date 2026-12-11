@@ -419,8 +419,9 @@ const DESCRIPTION_CONTROL = /(?![\n\t])[\p{Cc}\p{Cf}\u2028\u2029]/u
 /** The most characters of a title taken from text: its first line, cut. */
 const TITLE_MAX = 80
 
-/** A title from text: its first line, at most TITLE_MAX characters, cut between characters (code points), never inside one. */
-export const titleOf = (text: string): string => [...text.split('\n')[0]!].slice(0, TITLE_MAX).join('')
+/** A title from text: its first line, a space for each tab (a title is one line, with no control character), at most
+ * TITLE_MAX characters, cut between characters (code points), never inside one. */
+export const titleOf = (text: string): string => [...text.split('\n')[0]!.replaceAll('\t', ' ')].slice(0, TITLE_MAX).join('')
 
 /** The title a work's channel is named by: the card's, else its first task's first line, as the sheet's. */
 export const workTitle = (card: Card): string => card.title ?? card.tasks[0]!.text.split('\n')[0]!

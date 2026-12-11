@@ -184,6 +184,21 @@ describe('the proposal card', () => {
     await page.close()
   })
 
+  it('holds Start while Edit is open, so it never starts from values typed but not applied', async () => {
+    hostRuns(true)
+    const { channel, root } = await workThread(block(proposalOf([task(1), task(2)])))
+    const page = await open(`/?c=${channel}&t=${root}`)
+    const start = card(page).getByRole('button', { name: 'Start' })
+    expect(await start.isDisabled()).toBe(false)
+    await card(page).getByRole('button', { name: 'Edit' }).click()
+    expect(await start.isDisabled()).toBe(true)
+    await card(page).getByLabel('Budget, $ a task').fill('3')
+    expect(await start.isDisabled()).toBe(true)
+    await card(page).getByRole('button', { name: 'Done' }).click()
+    await expect.poll(() => start.isDisabled()).toBe(false)
+    await page.close()
+  })
+
   it('turns red for full access, and the sheet asks for its own box', async () => {
     hostRuns(true)
     const { channel, root } = await workThread(block(proposalOf([task(1), task(2)], { access: 'full' })))

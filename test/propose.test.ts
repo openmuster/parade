@@ -132,6 +132,15 @@ describe('Enter: the description goes to lead', () => {
     expect(titleOf(`${'a'.repeat(79)}🔏🔏`)).toBe(`${'a'.repeat(79)}🔏`)
   })
 
+  it('takes a tab on the first line, the title getting a space for it', async () => {
+    const { status, body } = await enter(asked({ text: 'Show\twho signed\nstep one' }))
+    expect(body.error).toBeUndefined()
+    expect(status).toBe(200)
+    expect(body.ok!.channel).toMatch(/\/show-who-signed/)
+    expect((await team.readThread({ id: body.ok!.thread })).message.text).toContain('Show\twho signed')
+    expect(titleOf('a\tb')).toBe('a b')
+  })
+
   it('says the description was posted when only its record failed', async () => {
     // Where the records go is a file: the record can't be written, after the post.
     writeFileSync(join(process.env.PARADE_STATE!, 'work-threads'), '')

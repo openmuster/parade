@@ -58,7 +58,8 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
   const wrong = 'error' in checked ? checked.error : null
   const proposal = 'error' in checked ? shown : checked
   const n = proposal.tasks.length
-  const why = props.actions?.cantStart ?? (wrong ? `The edit isn’t valid: ${wrong}.` : hasWaits(proposal) ? WAITS : null)
+  // While Edit is open, typed values aren't applied yet: Start waits for Done, so it never starts from them.
+  const why = props.actions?.cantStart ?? (editing ? 'Press Done to apply the edit before you start.' : wrong ? `The edit isn’t valid: ${wrong}.` : hasWaits(proposal) ? WAITS : null)
   const full = proposal.access === 'full'
 
   const set = (change: Partial<Proposal>) => setShown((now) => ({ ...now, ...change }))
