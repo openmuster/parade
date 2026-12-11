@@ -182,11 +182,22 @@ describe('where and with what an agent starts', () => {
     expect(workdir({ profile: 'claude', name: 'Claude', colour: '', command: [], cwd: join(import.meta.dirname, '..') }, {})).toBeNull()
     expect(workdir({ profile: 'claude', name: 'Claude', colour: '', command: [] }, { PARADE_WORK: '/tmp/x' })).toBe('/tmp/x/claude')
   })
-  it('passes only the names on its list, with parade\'s lead-reply and mu first on PATH', () => {
-    const env = agentEnv({ PATH: '/usr/bin', HOME: '/h', GITHUB_TOKEN: 'x', ANTHROPIC_API_KEY: 'k' })
+  it('passes only the names on its list, with parade\'s mu first on PATH', () => {
+    const env = agentEnv({ PATH: '/usr/bin', HOME: '/h', GITHUB_TOKEN: 'x', ANTHROPIC_API_KEY: 'k', PARADE_LEAD_THREAD: '9' }, 'claude')
     expect(Object.keys(env).sort()).toEqual(['ANTHROPIC_API_KEY', 'HOME', 'PATH'])
-    expect(env.PATH?.split(':')[0]).toMatch(/\/bin$/)
-    expect(env.PATH?.split(':')[1]).toMatch(/node_modules\/\.bin$/)
+    expect(env.PATH?.split(':')[0]).toMatch(/node_modules\/\.bin$/)
+    expect(env.PATH?.split(':')[1]).toBe('/usr/bin')
+  })
+  it('gives lead-reply (bin/) and the thread it was woken for to lead alone', () => {
+    const lead = agentEnv({ PATH: '/usr/bin', PARADE_LEAD_THREAD: '9' }, 'parade-lead', 12)
+    expect(lead.PATH?.split(':')[0]).toBe(join(import.meta.dirname, '..', 'bin'))
+    expect(lead.PATH?.split(':')[1]).toMatch(/node_modules\/\.bin$/)
+    // The wake's own thread, never one passed in.
+    expect(lead.PARADE_LEAD_THREAD).toBe('12')
+    expect(agentEnv({ PATH: '/usr/bin' }, 'parade-lead').PARADE_LEAD_THREAD).toBeUndefined()
+    const claude = agentEnv({ PATH: '/usr/bin' }, 'claude', 12)
+    expect(claude.PATH?.split(':')).not.toContain(join(import.meta.dirname, '..', 'bin'))
+    expect(claude.PARADE_LEAD_THREAD).toBeUndefined()
   })
   it('forgets wakes older than the window', () => {
     expect(recent('100,5000,9000', 10_000, 6000)).toEqual([5000, 9000])

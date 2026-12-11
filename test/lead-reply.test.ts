@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { board, type Board } from '@openmuster/muster'
@@ -21,7 +21,7 @@ beforeEach(() => {
   mkdirSync(join(root, 'config'))
   team = board({ dir: join(root, 'board') })
   // Lead's environment as a wake gives it: its profile, the board's folder, parade's bin and mu first on PATH.
-  env = agentEnv({ PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', MUSTER_DIR: join(root, 'board'), MUSTER_CONFIG: join(root, 'config'), MUSTER_PROFILE: 'parade-lead' }) as Record<string, string>
+  env = agentEnv({ PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', MUSTER_DIR: join(root, 'board'), MUSTER_CONFIG: join(root, 'config'), MUSTER_PROFILE: 'parade-lead' }, 'parade-lead') as Record<string, string>
   said = []
 })
 afterEach(() => {
@@ -29,14 +29,15 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const run = (args: string[]) => leadReply(args, { cwd: folder, env, err: (line) => said.push(line) })
+/** As the wake for `thread` started lead: its env names that thread. */
+const run = (args: string[], thread: string = args[0] ?? '') => leadReply(args, { cwd: folder, env: { ...env, PARADE_LEAD_THREAD: thread }, err: (line) => said.push(line) })
 const replies = async (id: number) => (await team.readThread({ id })).replies
 
 describe('lead-reply: lead\'s only way to post', () => {
   it('posts reply.md from its folder to the thread, as lead, by the command on an agent\'s PATH', async () => {
     const id = (await team.post({ channel: 'work', text: 'a question' })).id
     writeFileSync(join(folder, 'reply.md'), 'lead says\n\n```parade-lead\n{"answer":"A"}\n```\n')
-    const ran = spawnSync('lead-reply', [String(id)], { cwd: folder, env: env as NodeJS.ProcessEnv, encoding: 'utf8' })
+    const ran = spawnSync('lead-reply', [String(id)], { cwd: folder, env: { ...env, PARADE_LEAD_THREAD: String(id) } as unknown as NodeJS.ProcessEnv, encoding: 'utf8' })
     expect(ran.status).toBe(0)
     const [reply] = await replies(id)
     expect(reply?.text).toContain('{"answer":"A"}')
@@ -68,5 +69,37 @@ describe('lead-reply: lead\'s only way to post', () => {
     expect(run([String(id)])).toBe(1)
     expect(said.at(-1)).toContain('no reply.md')
     expect(await replies(id)).toEqual([])
+  })
+
+  it('removes reply.md once posted, so a later wake never posts it again', async () => {
+    const id = (await team.post({ channel: 'work', text: 'a question' })).id
+    writeFileSync(join(folder, 'reply.md'), 'once')
+    expect(run([String(id)])).toBe(0)
+    expect(existsSync(join(folder, 'reply.md'))).toBe(false)
+    expect(run([String(id)])).toBe(1)
+    expect((await replies(id)).map((reply) => reply.text)).toEqual(['once'])
+  })
+
+  it('posts only to the thread this wake was for, and nowhere when the wake named none', async () => {
+    const woken = (await team.post({ channel: 'work', text: 'the question lead was woken for' })).id
+    const other = (await team.post({ channel: 'work', text: 'another task' })).id
+    writeFileSync(join(folder, 'reply.md'), 'crossed')
+    expect(run([String(other)], String(woken))).toBe(1)
+    expect(said.at(-1)).toContain(`#${woken}`)
+    expect(run([String(other)], '')).toBe(1)
+    expect(leadReply([String(other)], { cwd: folder, env, err: (line) => said.push(line) })).toBe(1)
+    expect(await replies(other)).toEqual([])
+    expect(existsSync(join(folder, 'reply.md'))).toBe(true)
+  })
+
+  it('refuses a reply.md with another name for it (a hard link), and posts nothing', async () => {
+    const id = (await team.post({ channel: 'work', text: 'a question' })).id
+    const secret = join(root, 'secret.txt')
+    writeFileSync(secret, 'PRIVATE')
+    linkSync(secret, join(folder, 'reply.md'))
+    expect(run([String(id)])).toBe(1)
+    expect(said.at(-1)).toContain('link')
+    expect(await replies(id)).toEqual([])
+    expect(existsSync(secret)).toBe(true)
   })
 })

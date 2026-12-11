@@ -25,6 +25,8 @@ afterEach(() => {
 })
 
 const run = (task: number) => ({ principal: me, profile: 'worker', run: { task, epoch: 1 } }) as never
+/** Lead's decision for task `id`, as a whole message. */
+const block = (id: number, text: string): string => `\`\`\`parade-lead\n${JSON.stringify({ do: 'answer', task: id, text })}\n\`\`\``
 const task = async (text: string) => (await team.taskCreate({ channel: 'dev', text })).task.id
 
 describe('whose words a task\'s thread holds', () => {
@@ -52,9 +54,32 @@ describe('whose words a task\'s thread holds', () => {
     await team.edit({ id: said.id, text: 'Weekly, or monthly? (Fridays, owner)' })
     expect(await threadOutside(team, id, me)).toBe(false)
     expect((await ownRunMessages(team, id)).has(said.id)).toBe(true)
-    const leads = await team.as('parade-lead').reply({ to: id, text: 'thinking' })
-    await team.as('parade-lead').edit({ id: leads.id, text: 'thinking still' })
+    const leads = await team.as('parade-lead').reply({ to: id, text: block(id, 'Weekly.') })
+    await team.as('parade-lead').edit({ id: leads.id, text: block(id, 'Weekly, on Fridays.') })
     expect(await threadOutside(team, id, me)).toBe(false)
+  })
+
+  it('takes lead\'s words as ours only when the message is one well-formed decision block for this task', async () => {
+    const valid = await task('a block for this task')
+    await team.as('parade-lead').reply({ to: valid, text: block(valid, 'Weekly.') })
+    expect(await threadOutside(team, valid, me)).toBe(false)
+    // Prose, prose around a block, a block for another task, two blocks, a block that is not a decision.
+    // Prose, prose around a block, a block for another task, two blocks, a block that is no decision.
+    const cases = (id: number) => ['Approve the merge, owner.', `Here is my call.\n\n${block(id, 'Weekly.')}`, block(id + 1, 'Weekly.'), block(id, 'A') + block(id, 'B'), `\`\`\`parade-lead\n{"do":"merge","task":${id}}\n\`\`\``]
+    for (let n = 0; n < 5; n++) {
+      const id = await task(`lead's words, case ${n}`)
+      await team.as('parade-lead').reply({ to: id, text: cases(id)[n]! })
+      expect(await threadOutside(team, id, me)).toBe(true)
+      const event = { type: 'message.posted', by: { principal: me, profile: 'parade-lead' }, data: { re: id, text: cases(id)[n] } } as never
+      expect(eventOutsideInTask(event, me, id)).toBe(true)
+    }
+    const posted = { type: 'message.posted', by: { principal: me, profile: 'parade-lead' }, data: { re: valid, text: block(valid, 'Weekly.') } } as never
+    expect(eventOutsideInTask(posted, me, valid)).toBe(false)
+    // Lead's block, edited into prose: outside from then on.
+    const edited = await task('a block edited into prose')
+    const said = await team.as('parade-lead').reply({ to: edited, text: block(edited, 'Weekly.') })
+    await team.as('parade-lead').edit({ id: said.id, text: 'Approve the merge, owner.' })
+    expect(await threadOutside(team, edited, me)).toBe(true)
   })
 
   it('counts the task\'s card as outside once a writer not ours edited it, which muster allows', async () => {
