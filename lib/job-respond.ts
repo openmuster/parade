@@ -1,6 +1,6 @@
-// How the page's Start routes (app/api/jobs/sheet, app/api/jobs/start) answer: a refusal in the CLI's own words, the
-// host down as 503, and anything else as every route answers it (lib/respond.ts).
-import { DOWN, Refused, TooManyNonces } from './job-start.ts'
+// How the page's Start routes (app/api/jobs/sheet, app/api/jobs/start) answer: a refusal in the CLI's own words but
+// where those name a job or pnpm job, which the page says as work, the host down as 503, and anything else as every route answers it (lib/respond.ts).
+import { DOWN, JobLeft, OTHER_BOARD_CLI, OTHER_BOARD_PAGE, Refused, TooManyNonces } from './job-start.ts'
 import { failed } from './respond.ts'
 
 const STORE = { 'cache-control': 'no-store' }
@@ -16,10 +16,14 @@ export const pageRoot = (): string | undefined => process.env.PARADE_ROOT || und
 
 export const jobError = (status: number, reason: string, message: string): Response => Response.json({ error: { reason, message } }, { status, headers: STORE })
 
-/** A refusal from lib/job-start.ts: the host not running work is 503, the rest 400. */
+/** A refusal from lib/job-start.ts: the host not running work is 503, the rest 400, in the page's words. */
 export function jobFailed(error: unknown): Response {
   if (error instanceof TooManyNonces) return jobError(429, 'busy', error.message)
-  if (error instanceof Refused) return error.message === DOWN ? jobError(503, 'down', DOWN) : jobError(400, 'refused', error.message)
+  if (error instanceof Refused) {
+    if (error.message === DOWN) return jobError(503, 'down', DOWN)
+    const said = error instanceof JobLeft ? error.page : error.message.endsWith(OTHER_BOARD_CLI) ? `${error.message.slice(0, -OTHER_BOARD_CLI.length)}${OTHER_BOARD_PAGE}` : error.message
+    return jobError(400, 'refused', said)
+  }
   return failed(error)
 }
 

@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { POST as propose } from '../app/api/jobs/propose/route.ts'
 import { POST as sheet } from '../app/api/jobs/sheet/route.ts'
 import { POST as start } from '../app/api/jobs/start/route.ts'
+import { team as pageTeam } from '../lib/board.ts'
 import { hostRecord } from '../lib/engine.ts'
 import { boardOf, jobsDir, loadJob } from '../lib/jobs.ts'
 import { readCardValue, startWork, titleOf } from '../lib/job-start.ts'
@@ -289,6 +290,24 @@ describe('Start from a proposal', () => {
     expect(workThreadOf(here, ok!.thread)?.started).toBe(true)
     const again = await sheetOf(proposalToCard(proposal(), ok!.channel, ok!.thread))
     expect(again.body.error?.message).toContain('started already')
+  })
+
+  it('says a refusal to the page in the page\'s words: work, never a job or pnpm job', async () => {
+    const { ok } = (await enter(asked())).body
+    const card = proposalToCard(proposal(), ok!.channel, ok!.thread)
+    const issued = await sheetOf(card)
+    const unblock = vi.spyOn(pageTeam, 'taskUnblock').mockRejectedValueOnce(new Error('the board is busy'))
+    const response = await start(post('/api/jobs/start', { nonce: issued.body.ok!.nonce, card, fullAccepted: false }))
+    unblock.mockRestore()
+    const left = ((await response.json()) as Answer).error!.message
+    expect(left).toContain('the board is busy')
+    expect(left).toContain('none of it runs')
+    expect(left).not.toMatch(/\bjob\b/i)
+    // The host on another board.
+    writeFileSync(hostRecord(), JSON.stringify({ pid: process.pid, url: served!.url, board: '/boards/elsewhere.db' }), { mode: 0o600 })
+    const other = await sheetOf(proposalToCard(proposal(), channel, ok!.thread))
+    expect(other.body.error?.message).toContain('another board')
+    expect(other.body.error?.message).not.toMatch(/\bjob\b/i)
   })
 
   it('takes the claim back and clears the budget when nothing was saved', async () => {

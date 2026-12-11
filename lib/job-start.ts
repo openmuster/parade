@@ -215,9 +215,13 @@ export async function startRefusals(board: Board, card: Card, sha: string, env: 
   if (running === null) return DOWN
   // Task ids are a board's own: a job saved for one board must be run by a host on that board.
   const here = await boardOf(board)
-  if (here !== running) return `parade's host runs work on another board (${running}), and this would start on ${here}. Run pnpm job with the host's MUSTER_DIR and MUSTER_BOARD.`
+  if (here !== running) return `parade's host runs work on another board (${running}), and this would start on ${here}.${OTHER_BOARD_CLI}`
   return proposedRefusal(here, card, env) ?? channelRefusal(board, card.channel, env)
 }
+
+/** What the CLI says to do about a host on another board; the page says OTHER_BOARD_PAGE instead (lib/job-respond.ts). */
+export const OTHER_BOARD_CLI = " Run pnpm job with the host's MUSTER_DIR and MUSTER_BOARD."
+export const OTHER_BOARD_PAGE = " Run parade's page and its host on one board: the same MUSTER_DIR and MUSTER_BOARD."
 
 /** Why a card with text from outside parade doesn't start with full access. */
 export const OUTSIDE_FULL = "this card's task text is from outside parade, and text from outside never runs with full access: start it Sandboxed"
@@ -340,17 +344,22 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
     for (const task of made) await board.taskCancel({ id: task.id }).catch(() => undefined)
     if (!(error instanceof Refused)) process.stderr.write(`parade: ${(error as Error)?.stack ?? String(error)}\n`)
     const said = error instanceof Error ? error.message.replace(/[.\s]*$/, '') : String(error)
-    throw new JobLeft(id, `${said}. Job ${id} was saved, then closed with its tasks called off: none of it runs.`)
+    throw new JobLeft(id, `${said}. Job ${id} was saved, then closed with its tasks called off: none of it runs.`, `${said}. The work was saved, then stopped with its tasks called off: none of it runs.`)
   }
   return { id, tasks: made.map((task) => task.id) }
 }
 
-/** A Start that failed after its job was saved: the job is closed and its tasks called off, and `job` names it. */
+/**
+ * A Start that failed after its job was saved: the job is closed and its tasks called off, and `job` names it.
+ * `page`: the same said in the page's words, which name no job.
+ */
 export class JobLeft extends Refused {
   readonly job: string
-  constructor(job: string, message: string) {
+  readonly page: string
+  constructor(job: string, message: string, page: string = message) {
     super(message)
     this.job = job
+    this.page = page
   }
 }
 
@@ -439,7 +448,10 @@ async function startProposed(board: Board, card: Card, thread: number, sha: stri
     return { ...(await createJob(board, outside ? { ...card, outside: true } : card, sha, env, root)), channel }
   } catch (error) {
     // A job was saved: its work thread has started it, and doesn't again. The job is closed, so nothing of it runs.
-    if (error instanceof JobLeft) throw new JobLeft(error.job, `${error.message} Work thread #${thread} has started its work and can't start it again: describe it again in New work.`)
+    if (error instanceof JobLeft) {
+      const more = ` Work thread #${thread} has started its work and can't start it again: describe it again in New work.`
+      throw new JobLeft(error.job, `${error.message}${more}`, `${error.page}${more}`)
+    }
     releaseWorkStart(here, thread, env)
     await board.budgetSet({ channel, usd: null }).catch(() => undefined)
     if (!(error instanceof Refused)) process.stderr.write(`parade: ${(error as Error)?.stack ?? String(error)}\n`)

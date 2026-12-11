@@ -29,13 +29,13 @@ export function covers(pattern: string, channel: string): boolean {
  */
 export async function channelRefusal(team: Board, channel: string, env: Env = process.env, now: number = Date.now()): Promise<string | null> {
   const synced = Object.values(linearTeams(env)).find((team) => within(channel, team.channel))
-  if (synced) return `the channel ${channel} is synced with Linear (as #${synced.channel}): a job's channel takes no sync. Pick another channel.`
+  if (synced) return `the channel ${channel} is synced with Linear (as #${synced.channel}): work's channel takes no sync. Pick another channel.`
   const { tokens } = await team.backend.tokens.list()
   const connected = tokens.find((token) =>
     !token.revoked && token.exp * 1000 > now && token.run === undefined && !(token.profile === null && token.can === null) &&
     (token.can === null || Object.keys(token.can).some((pattern) => covers(pattern, channel))),
   )
-  if (connected) return `the channel ${channel} has a connected agent: token ${connected.id}${connected.profile ? ` (as ${connected.profile})` : ''} can reach it. A job's channel takes no connected agent: pick another channel, or revoke the token (mu token revoke ${connected.id}).`
+  if (connected) return `the channel ${channel} has a connected agent: token ${connected.id}${connected.profile ? ` (as ${connected.profile})` : ''} can reach it. Work's channel takes no connected agent: pick another channel, or revoke the token (mu token revoke ${connected.id}).`
   return null
 }
 
