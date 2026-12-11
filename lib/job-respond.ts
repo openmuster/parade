@@ -23,10 +23,10 @@ export function jobFailed(error: unknown): Response {
   return failed(error)
 }
 
-/** The body of a Start write: a JSON object with only `keys`, else why not. */
-export async function jobBody(request: Request, keys: readonly string[]): Promise<Record<string, unknown> | Response> {
+/** The body of a job write (sheet, start, propose): a JSON object with only `keys`, else why not. `note` is said after an extra field. */
+export async function jobBody(request: Request, keys: readonly string[], note?: string): Promise<Record<string, unknown> | Response> {
   if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return jobError(415, 'invalid', 'A write is JSON.')
-  const big = (): Response => jobError(413, 'size', `A Start is at most ${BODY_MAX / 1024 / 1024} MB.`)
+  const big = (): Response => jobError(413, 'size', `This write is at most ${BODY_MAX / 1024 / 1024} MB.`)
   if (Number(request.headers.get('content-length') ?? 0) > BODY_MAX) return big()
   // Read a piece at a time, and stopped past the limit: nothing is parsed that is too big to be a card.
   const pieces: Uint8Array[] = []
@@ -50,8 +50,8 @@ export async function jobBody(request: Request, keys: readonly string[]): Promis
   } catch {
     return jobError(400, 'invalid', 'A write is JSON.')
   }
-  if (body === null || typeof body !== 'object' || Array.isArray(body)) return jobError(400, 'invalid', `A Start is { ${keys.join(', ')} }.`)
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) return jobError(400, 'invalid', `This write is { ${keys.join(', ')} }.`)
   const extra = Object.keys(body).filter((key) => !keys.includes(key))
-  if (extra.length) return jobError(400, 'invalid', `A Start is { ${keys.join(', ')} }, and takes nothing else: ${extra.join(', ')}. What runs is the card the sheet showed.`)
+  if (extra.length) return jobError(400, 'invalid', `This write is { ${keys.join(', ')} }, and takes nothing else: ${extra.join(', ')}.${note ? ` ${note}` : ''}`)
   return body as Record<string, unknown>
 }

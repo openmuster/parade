@@ -17,7 +17,7 @@ const SPENT = 'This Start sheet was used already, has run out, or the work chang
 export async function POST(request: Request): Promise<Response> {
   const no = refused(request, { write: true, keyAlways: true })
   if (no) return no
-  const body = await jobBody(request, ['nonce', 'card', 'fullAccepted'])
+  const body = await jobBody(request, ['nonce', 'card', 'fullAccepted'], 'What runs is the card the sheet showed.')
   if (body instanceof Response) return body
   try {
     const { card: posted, hash } = pageCard(body.card)

@@ -14,7 +14,7 @@ import { POST as sheet } from '../app/api/jobs/sheet/route.ts'
 import { POST as start } from '../app/api/jobs/start/route.ts'
 import { hostRecord } from '../lib/engine.ts'
 import { boardOf, jobsDir, loadJob } from '../lib/jobs.ts'
-import { readCardValue, startWork } from '../lib/job-start.ts'
+import { readCardValue, startWork, titleOf } from '../lib/job-start.ts'
 import { parseProposal, proposalToCard, type Proposal } from '../lib/proposal.ts'
 import { startServe, type Served } from '../lib/serve.ts'
 import { workThreadOf } from '../lib/work-thread.ts'
@@ -123,6 +123,29 @@ describe('Enter: the description goes to lead', () => {
     expect(jobFiles()).toEqual([])
   })
 
+  it('takes a tab in the description, and cuts a long first line by characters, never inside one', async () => {
+    const { status, body } = await enter(asked({ text: `${'🔏'.repeat(100)}\n\tstep one` }))
+    expect(body.error).toBeUndefined()
+    expect(status).toBe(200)
+    expect((await team.readThread({ id: body.ok!.thread })).message.text).toContain('\tstep one')
+    expect(titleOf('🔏'.repeat(100))).toBe('🔏'.repeat(80))
+    expect(titleOf(`${'a'.repeat(79)}🔏🔏`)).toBe(`${'a'.repeat(79)}🔏`)
+  })
+
+  it('says the description was posted when only its record failed', async () => {
+    // Where the records go is a file: the record can't be written, after the post.
+    writeFileSync(join(process.env.PARADE_STATE!, 'work-threads'), '')
+    try {
+      const { status, body } = await enter(asked())
+      expect(status).toBe(400)
+      expect(body.error?.message).not.toContain('left empty')
+      expect(body.error?.message).toMatch(/the description was posted there \(#\d+\)/)
+      expect(body.error?.message).toContain("lead won't answer it")
+    } finally {
+      rmSync(join(process.env.PARADE_STATE!, 'work-threads'), { force: true })
+    }
+  })
+
   it('makes nothing while the host is not running work', async () => {
     rmSync(hostRecord(), { force: true })
     const { status, body } = await enter(asked())
@@ -168,6 +191,13 @@ describe('Enter: the description goes to lead', () => {
     const { status } = await enter(asked(change))
     expect(status).toBe(400)
     await nothingMade()
+  })
+
+  it('says what it takes in words of its own, not a Start\'s', async () => {
+    const { body } = await enter(asked({ autoStart: true }))
+    expect(body.error?.message).toBe('This write is { channel, text, type, settings }, and takes nothing else: autoStart.')
+    const response = await propose(post('/api/jobs/propose', [asked()]))
+    expect(((await response.json()) as Answer).error?.message).toBe('This write is { channel, text, type, settings }.')
   })
 
   it('needs the key, on this machine too', async () => {

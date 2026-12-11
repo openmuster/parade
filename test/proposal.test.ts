@@ -68,6 +68,16 @@ describe('parseProposal', () => {
     ['an empty check', (v) => { v.tasks[0]!.check = ' ' }],
     ['a negative estimate', (v) => { v.estimate = -1 }],
     ['a worker that is no profile', (v) => { v.tasks[0]!.worker = 'Worker Bee' }],
+    ['more than 50 tasks', (v) => { v.tasks = Array.from({ length: 51 }, (_, at) => task(at + 1)) }],
+    ['a title over 200 characters', (v) => { v.title = 'x'.repeat(201) }],
+    ['a task title over 200 characters', (v) => { v.tasks[0]!.title = 'x'.repeat(201) }],
+    ['a task text over 20000 characters', (v) => { v.tasks[0]!.text = 'x'.repeat(20_001) }],
+    ['a check over 2000 characters', (v) => { v.tasks[0]!.check = 'x'.repeat(2_001) }],
+    ['more than 20 hosts', (v) => { v.hosts = Array.from({ length: 21 }, (_, at) => `h${at}.example.com`) }],
+    ['a budget over 10000', (v) => { v.budget = 10_001 }],
+    ['an estimate over 10000', (v) => { v.estimate = 10_001 }],
+    ['a task that is two tasks', (v) => { v.type = 'task' }],
+    ['a goal that is two tasks', (v) => { v.type = 'goal' }],
   ])('refuses %s', (_, change) => {
     const result = parseProposal(block(value(change)))
     expect(result).toHaveProperty('error')
@@ -83,6 +93,22 @@ describe('parseProposal', () => {
     ['a fence inside the block', block(value((v) => { v.tasks[0]!.text = 'see ```' }))],
   ])('refuses %s', (_, text) => {
     expect(parseProposal(text)).toHaveProperty('error')
+  })
+
+  it('takes each limit itself', () => {
+    const at = parsed(block(value((v) => {
+      v.title = 'x'.repeat(200)
+      v.tasks = Array.from({ length: 50 }, (_, n) => task(n + 1))
+      v.tasks[0]!.text = 'x'.repeat(20_000)
+      v.tasks[0]!.check = 'x'.repeat(2_000)
+      v.hosts = Array.from({ length: 20 }, (_, n) => `h${n}.example.com`)
+      v.budget = 10_000
+      v.estimate = 10_000
+    })))
+    expect(at.tasks).toHaveLength(50)
+    // A title is counted in characters, not UTF-16 units: 200 emoji are 200.
+    expect(parsed(block(value((v) => { v.title = '🔏'.repeat(200) }))).title).toHaveLength(400)
+    expect(parsed(block(value((v) => { v.type = 'task'; v.tasks = [task(1)] }))).type).toBe('task')
   })
 
   it('suggests a split above 8 tasks, and keeps the tasks', () => {

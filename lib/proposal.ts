@@ -38,6 +38,12 @@ export const SPLIT_ABOVE = 8
 /** Above this many tasks the card groups them into stages. */
 export const STAGES_ABOVE = 4
 
+/** The most a proposal holds, so a card stays readable and a block can't be made to hang the page. */
+export const LIMITS = { tasks: 50, title: 200, text: 20_000, check: 2_000, hosts: 20, dollars: 10_000 }
+
+/** Characters, as a person counts them: code points, not UTF-16 units. */
+const chars = (text: string): number => [...text].length
+
 const KEYS = ['type', 'title', 'tasks', 'questions', 'access', 'hosts', 'repo', 'base', 'budget', 'timeout', 'estimate']
 const TASK_KEYS = ['title', 'text', 'worker', 'check', 'waitsOn']
 
@@ -62,12 +68,16 @@ function exactly(value: Record<string, unknown>, keys: string[], what: string): 
   if (extra.length) wrong(`${what} has fields parade doesn't know: ${extra.join(', ')}`)
 }
 
-/** Text on one line, with no control character: what the card and the sheet show as it is. */
-function line(value: unknown, what: string): string {
+/** Text on one line, with no control character: what the card and the sheet show as it is. At most `max` characters. */
+function line(value: unknown, what: string, max: number = LIMITS.text): string {
   if (typeof value !== 'string' || value.trim() === '') wrong(`${what} must be text`)
   if (CONTROL.test(value as string)) wrong(`${what} has a control character or a line break`)
+  if (chars(value as string) > max) wrong(`${what} is over ${max} characters`)
   return value as string
 }
+
+/** A number of dollars: finite, at most LIMITS.dollars. */
+const dollars = (value: unknown, above: number): boolean => typeof value === 'number' && Number.isFinite(value) && value > above && value <= LIMITS.dollars
 
 /** How deep each task waits: 0 for none, else one more than the deepest it waits on (all earlier, so already known). */
 function depths(tasks: ProposalTask[]): number[] {
@@ -97,28 +107,33 @@ function read(text: string): Proposal {
   const proposal = value as Record<string, unknown>
   exactly(proposal, KEYS, 'the proposal')
   if (proposal.type !== 'task' && proposal.type !== 'goal' && proposal.type !== 'plan') wrong('its type must be task, goal or plan')
-  const title = line(proposal.title, 'its title')
-  const repo = line(proposal.repo, 'its repo')
+  const title = line(proposal.title, 'its title', LIMITS.title)
+  const repo = line(proposal.repo, 'its repo', LIMITS.check)
   if (!repo.startsWith('/')) wrong('its repo must be a full path')
-  const base = line(proposal.base, 'its base')
+  const base = line(proposal.base, 'its base', LIMITS.title)
   if (proposal.access !== 'sandboxed' && proposal.access !== 'full') wrong('its access must be sandboxed or full')
   if (proposal.questions !== 'lead' && proposal.questions !== 'owner') wrong('its questions must go to lead or owner')
   if (!Array.isArray(proposal.hosts) || !proposal.hosts.every((host) => typeof host === 'string' && HOST.test(host))) wrong('its hosts must be a list of host names')
-  if (typeof proposal.budget !== 'number' || !(proposal.budget > 0) || !Number.isFinite(proposal.budget)) wrong('its budget must be a number of dollars above 0')
+  if ((proposal.hosts as unknown[]).length > LIMITS.hosts) wrong(`it names more than ${LIMITS.hosts} hosts`)
+  if (!dollars(proposal.budget, 0)) wrong(`its budget must be a number of dollars above 0, at most ${LIMITS.dollars}`)
   if (typeof proposal.timeout !== 'string' || !DURATION.test(proposal.timeout)) wrong('its timeout must be a duration such as 45m')
-  if (proposal.estimate !== null && !(typeof proposal.estimate === 'number' && proposal.estimate >= 0 && Number.isFinite(proposal.estimate))) wrong('its estimate must be a number of dollars, or null')
+  if (proposal.estimate !== null && !(proposal.estimate === 0 || dollars(proposal.estimate, 0))) wrong(`its estimate must be a number of dollars, at most ${LIMITS.dollars}, or null`)
   if (!Array.isArray(proposal.tasks) || proposal.tasks.length === 0) wrong('it must have at least one task')
+  if ((proposal.tasks as unknown[]).length > LIMITS.tasks) wrong(`it has more than ${LIMITS.tasks} tasks: split the work`)
+  if (proposal.type !== 'plan' && (proposal.tasks as unknown[]).length !== 1) wrong(`a ${proposal.type} is exactly one task: more is a plan`)
   const tasks = (proposal.tasks as unknown[]).map((entry, at): ProposalTask => {
     const what = `task ${at + 1}`
     if (!isObject(entry)) wrong(`${what} must be an object`)
     const task = entry as Record<string, unknown>
     exactly(task, TASK_KEYS, what)
-    const taskTitle = line(task.title, `${what}'s title`)
+    const taskTitle = line(task.title, `${what}'s title`, LIMITS.title)
     if (typeof task.text !== 'string' || task.text.trim() === '') wrong(`${what} has no text`)
     if (CONTROL_BUT_NEWLINE.test(task.text as string)) wrong(`${what}'s text has a control character`)
+    if (chars(task.text as string) > LIMITS.text) wrong(`${what}'s text is over ${LIMITS.text} characters`)
     if (typeof task.worker !== 'string' || !PROFILE.test(task.worker)) wrong(`${what}'s worker must be a profile name`)
     if (task.check !== null && (typeof task.check !== 'string' || task.check.trim() === '')) wrong(`${what}'s check must be a command, or null`)
     if (typeof task.check === 'string' && CONTROL.test(task.check)) wrong(`${what}'s check has a control character or a line break`)
+    if (typeof task.check === 'string' && chars(task.check) > LIMITS.check) wrong(`${what}'s check is over ${LIMITS.check} characters`)
     const waits = task.waitsOn
     if (!Array.isArray(waits) || !waits.every((on) => typeof on === 'number' && Number.isInteger(on) && on >= 0 && on < at)) wrong(`${what} may wait only on earlier tasks, by their index from 0`)
     return { title: taskTitle, text: task.text as string, worker: task.worker as string, check: task.check as string | null, waitsOn: [...new Set(waits as number[])] }

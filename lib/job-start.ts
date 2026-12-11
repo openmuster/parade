@@ -186,7 +186,7 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 export function sheetLines(card: Card, sha: string): string[] {
   const n = card.tasks.length
   const kind = n > 1 ? 'Tasks' : card.tasks[0]!.check ? 'Goal' : 'Task'
-  const title = card.title ?? card.tasks[0]!.text.split('\n')[0]!.slice(0, 80)
+  const title = card.title ?? titleOf(card.tasks[0]!.text)
   const hosts = allowedHosts(card.hosts)
   return [
     `Start "${title}" · ${kind} · ${plural(n, 'task')}`,
@@ -256,8 +256,10 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
 
 /** A Start that failed after its job was saved: the job is closed and its tasks called off, and `job` names it. */
 export class JobLeft extends Refused {
-  constructor(readonly job: string, message: string) {
+  readonly job: string
+  constructor(job: string, message: string) {
     super(message)
+    this.job = job
   }
 }
 
@@ -372,17 +374,18 @@ export async function proposeWork(board: Board, input: ProposeInput, env: Env = 
   if (typeof input.text !== 'string' || input.text.trim() === '') refuse('Describe the work first')
   const text = (input.text as string).trim()
   if (text.length > DESCRIPTION_MAX) refuse(`A description is at most ${DESCRIPTION_MAX} characters: say the rest to lead in the thread`)
-  if (CONTROL_BUT_NEWLINE.test(text)) refuse('The description has a control character: lead and the Start sheet read it as it is')
+  if (DESCRIPTION_CONTROL.test(text)) refuse('The description has a control character: lead and the Start sheet read it as it is')
   if (typeof input.type !== 'string' || !Object.hasOwn(TYPE_WORDS, input.type)) refuse('The type is task, goal or plan')
   const settings = input.settings as Record<string, unknown> | null
   if (settings === null || typeof settings !== 'object' || Array.isArray(settings)) refuse('New work needs its settings: repo, base, access, hosts, budget, time limit and worker')
   const extra = Object.keys(settings!).filter((key) => !SETTINGS.includes(key))
   if (extra.length) refuse(`The settings have fields parade doesn't know: ${extra.join(', ')}`)
   if (typeof settings!.repo !== 'string') refuse('Pick a repo: its full path')
-  const title = text.split('\n')[0]!.slice(0, 80)
+  const title = titleOf(text)
   const { repo, base, access, hosts, budget, timeout, worker } = settings!
-  // Asked as a Start of the description alone would be: the repo at its base, the worker, the host, the channel.
-  const { card, sha } = pageCard({ title, channel: input.channel, repo, base, access, hosts, budget, timeout, questions: 'lead', tasks: [{ text, worker, check: null }] })
+  // Asked as a Start of the description alone would be: the repo at its base, the worker, the host, the channel. A
+  // card's task text takes no tab (the sheet prints it as it is), so the asking card has spaces where it had tabs.
+  const { card, sha } = pageCard({ title, channel: input.channel, repo, base, access, hosts, budget, timeout, questions: 'lead', tasks: [{ text: text.replaceAll('\t', ' '), worker, check: null }] })
   const why = await startRefusals(board, card, sha, env, root)
   if (why) refuse(why)
   const here = await boardOf(board)
@@ -394,14 +397,30 @@ export async function proposeWork(board: Board, input: ProposeInput, env: Env = 
     `@[${owner}+${LEAD}] propose this as work.`,
     `Type: ${TYPE_WORDS[input.type as string]} · Repo: ${card.repo} at ${card.base} · ${card.access === 'full' ? 'Full access' : 'Sandboxed'} · Hosts: ${card.hosts.length ? card.hosts.join(', ') : 'none'} · Budget: $${card.budget} a task · Time limit: ${card.timeout} · Worker: ${card.tasks[0]!.worker}`,
   ].join('\n')
+  let posted: { id: number }
   try {
-    const posted = await board.post({ channel, text: said })
-    saveWorkThread({ thread: posted.id, channel, board: here, at: new Date().toISOString() }, env)
-    return { channel, thread: posted.id }
+    posted = await board.post({ channel, text: said })
   } catch (error) {
     throw leftEmpty(error, channel)
   }
+  try {
+    saveWorkThread({ thread: posted.id, channel, board: here, at: new Date().toISOString() }, env)
+  } catch (error) {
+    process.stderr.write(`parade: ${(error as Error)?.stack ?? String(error)}\n`)
+    const why = error instanceof Error ? error.message.replace(/[.\s]*$/, '') : String(error)
+    refuse(`${why}. #${channel} was made and the description was posted there (#${posted.id}), but parade couldn't record it as a work thread: lead won't answer it, and nothing starts from it. Describe the work again.`)
+  }
+  return { channel, thread: posted.id }
 }
+
+/** What a description may not hold: control and format characters, but a line break or a tab. */
+const DESCRIPTION_CONTROL = /(?![\n\t])[\p{Cc}\p{Cf}\u2028\u2029]/u
+
+/** The most characters of a title taken from text: its first line, cut. */
+const TITLE_MAX = 80
+
+/** A title from text: its first line, at most TITLE_MAX characters, cut between characters (code points), never inside one. */
+export const titleOf = (text: string): string => [...text.split('\n')[0]!].slice(0, TITLE_MAX).join('')
 
 /** The title a work's channel is named by: the card's, else its first task's first line, as the sheet's. */
 export const workTitle = (card: Card): string => card.title ?? card.tasks[0]!.text.split('\n')[0]!
