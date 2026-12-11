@@ -24,6 +24,12 @@ and Activity lists it under **Needs your answer**, with an amber count in the ra
 read or not. A task a person held with `needs_input`, you (a drag to Blocked) or anyone else, asks you
 nothing, and says **on hold**.
 
+Under the question, the thread says whether anyone will receive your answer, from muster's presence for the
+agent that asked (what the Agents list shows as listening and checked in): "**<name> will resume on your
+answer**" when it has a wait open on the board, or called it in the last two minutes; otherwise "**<name> isn't
+listening · last seen 1h ago: your answer will wait on the board**", for an agent that went idle after asking.
+The answer is kept either way: it is on the board when the agent next reads it.
+
 Inside a job you approved, questions and approval holds go to lead (`parade-lead`) first, and reach you only when lead sends
 them up, after 10 minutes without an answer, once lead has answered 3 times, or when the job says you answer
 everything. Until then they are not under **Needs your answer**. An approval hold on a task inside a job shows

@@ -58,6 +58,23 @@ export function isHere(row: Pick<AgentRow, 'you' | 'working' | 'presence'>, now:
   return Number.isFinite(seen) && now - seen < HERE_FOR
 }
 
+/** How long after someone last called the board an answer to their question still counts as heard. */
+export const RESUMES_FOR = 2 * 60_000
+
+/**
+ * Who will receive an answer to someone's question: they `resume` on it when they have a wait open on the board
+ * now, or called it in the last two minutes; else the answer waits on the board, and `seen` says when they last
+ * called it (null: muster hasn't heard from them since it started keeping track).
+ */
+export type Receiver = { resumes: true } | { resumes: false; seen: string | null }
+
+export function receiverOf(presence: Presence | null, now: number): Receiver {
+  if (presence?.listening) return { resumes: true }
+  const seen = presence?.seen ? Date.parse(presence.seen) : Number.NaN
+  if (Number.isFinite(seen) && now - seen < RESUMES_FOR) return { resumes: true }
+  return { resumes: false, seen: Number.isFinite(seen) ? presence!.seen : null }
+}
+
 /** What muster's `actors()` says of one actor's presence. */
 export type Seen = { seen: string | null; waiting: boolean }
 
