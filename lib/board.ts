@@ -2,8 +2,9 @@
 // and starts nothing, so the pages and `host.ts` share it; only `host.ts` runs the watchers (`team.start()`).
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { board, command, env, http, linear, type Duration, type Watch } from '@openmuster/muster'
+import { board, command, env, http, linear, type Board, type Duration, type Watch } from '@openmuster/muster'
 import { config } from '../parade.config.ts'
+import { LEAD, leadWatchers, type LeadOptions } from './lead.ts'
 
 /** What a wake gets of the host's environment, beside PATH, HOME and the board's own. Nothing else is passed. */
 export const PASS = ['ANTHROPIC_API_KEY', 'CLAUDE_CONFIG_DIR', 'PARADE_AGENT', 'PARADE_WORK', 'PARADE_WORK_PORT', 'PARADE_ROOT', 'PARADE_STATE']
@@ -18,19 +19,30 @@ const wakeScript = () => join(process.env.PARADE_ROOT ?? join(dirname(fileURLToP
  * wakes nothing here. No `coalesce`: it would hold the first wake back, and `wake.ts` reads the whole
  * thread anyway. The timeout is long because muster's default of a minute would stop a session and try it
  * again, five times.
+ *
+ * Lead's own watcher takes only what is no hop from a person (`hopLimit: 0`): the host's writes on lead's behalf
+ * (an answer applied, a question sent up) are made by a watcher's run, one hop on, so lead isn't woken by its own
+ * decision. Then lead's two watchers in lib/lead.ts. `options.team`: the host's own board, which lead's 10-minute
+ * timer writes through once the run that set it is over.
  */
-export const watchers = (): Record<string, Watch> =>
-  Object.fromEntries(
+/** An agent's watcher: `parade-<profile>`, and a profile that starts `parade-` already (lead's) by that name. */
+export const watcherName = (profile: string): string => (profile.startsWith('parade-') ? profile : `parade-${profile}`)
+
+export const watchers = (options: LeadOptions = {}): Record<string, Watch> => ({
+  ...Object.fromEntries(
     config.agents.map((agent) => [
-      `parade-${agent.profile}`,
+      watcherName(agent.profile),
       {
         tail: { for: agent.profile, types: ['message.posted'] },
         as: agent.profile,
         timeout: config.wakeTimeout as Duration,
+        ...(agent.profile === LEAD ? { hopLimit: 0 } : {}),
         run: command(({ event }) => [process.execPath, wakeScript(), String(event.thread)], { env: PASS }),
       } satisfies Watch,
     ]),
-  )
+  ),
+  ...leadWatchers({ ...options, wake: { script: wakeScript, pass: PASS } }),
+})
 
 /** `ENG=eng,SEC=security` as Linear team keys to channels. */
 export const teamsOf = (text: string | undefined): Record<string, string> =>
@@ -69,7 +81,7 @@ const sync = linearSync()
 const hosts = (process.env.PARADE_HOOK_HOSTS ?? '').split(',').map((name) => name.trim()).filter(Boolean)
 
 /** The default board on this machine (MUSTER_DIR, MUSTER_BOARD), or the one at MUSTER_URL: there, no agent is woken and nothing is synced. */
-export const team = board(url ? { backend: http({ url, token: process.env.MUSTER_TOKEN ?? '' }) } : { watch: watchers(), ...(sync ? { sync, serve: { hosts } } : {}) })
+export const team: Board = board(url ? { backend: http({ url, token: process.env.MUSTER_TOKEN ?? '' }) } : { watch: watchers({ team: () => team }), ...(sync ? { sync, serve: { hosts } } : {}) })
 
 /** Whether this board syncs with anything: whether `host.ts` has webhooks to listen for. */
 export const synced = !url && sync !== undefined

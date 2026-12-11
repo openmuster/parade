@@ -3,7 +3,9 @@ import { channelPath } from './channel.ts'
 import { isMaker, type Maker } from './maker.ts'
 import { isColumn, type Column } from './columns.ts'
 import { byPerson } from './message.ts'
+import { boardOf, jobOfTask } from './jobs.ts'
 import { stillAsked } from './questions.ts'
+import { APPROVAL } from './routing.ts'
 import { moveTask } from './tasks.ts'
 
 /** A write the page may ask for. Anything else, or a field of the wrong kind, is refused before the board sees it. */
@@ -112,11 +114,15 @@ async function deleteOwn(team: Board, message: number): Promise<Message> {
  * Answers a task held for an answer: the reply and the unblock in one write (muster's `answer`). One that is no
  * longer held that way is refused, so the words aren't lost as a reply nobody unblocked for: send them as one.
  * `asked`: the block it answers, by its place in the log. When a newer question has replaced that one, the answer
- * is refused too, so a late try can't release a question it was never written for.
+ * is refused too, so a late try can't release a question it was never written for. A task of approved work held for
+ * approval (a worker's "ready to merge", sent up to the owner) is answered as that: muster answers `needs_input` unless
+ * told the kind. Outside a job, only `needs_input` is answered here, as before.
  */
-async function answer(team: Board, task: number, text: string, asked: number | undefined, key: { idempotencyKey?: string }) {
+async function answer(team: Board, task: number, text: string, asked: number | undefined, key: { idempotencyKey?: string }, env: Record<string, string | undefined>) {
   if (asked !== undefined && !(await stillAsked(team, task, asked))) throw new Refusal('not_asking', `#${task} asks something new since. Send it as a reply instead.`)
-  const answered = await team.taskAnswer({ ids: [task], text, ...key })
+  const held = await team.task(task)
+  const approval = held?.state === 'blocked' && held.hold?.kind === APPROVAL && jobOfTask(await boardOf(team), task, env) !== null
+  const answered = await team.taskAnswer({ ids: [task], text, ...key, ...(approval ? { kind: APPROVAL } : {}) })
   const skipped = answered.skipped.find((entry) => entry.id === task)
   if (skipped) throw new Refusal('not_asking', `#${task} isn't waiting for an answer any more. Send it as a reply instead.`)
   return answered
@@ -134,8 +140,8 @@ async function confirmMaker(team: Board, actor: unknown, maker: unknown): Promis
   return confirm.call(team, { actor, maker })
 }
 
-/** Does one write as the person, and returns what the board answered. */
-export async function act(team: Board, body: unknown): Promise<unknown> {
+/** Does one write as the person, and returns what the board answered. `env`: where parade's state is, for the jobs. */
+export async function act(team: Board, body: unknown, env: Record<string, string | undefined> = process.env): Promise<unknown> {
   const ask = (body ?? {}) as Record<string, unknown>
   switch (ask.do) {
     case 'post':
@@ -143,7 +149,7 @@ export async function act(team: Board, body: unknown): Promise<unknown> {
     case 'reply':
       return team.reply({ to: id(ask.to, 'to'), text: text(ask.text, 'text'), attachments: files(ask.attachments), ...sendKey(ask.idempotencyKey) })
     case 'answer':
-      return answer(team, id(ask.id, 'id'), text(ask.text, 'text'), ask.asked === undefined ? undefined : id(ask.asked, 'asked'), sendKey(ask.idempotencyKey))
+      return answer(team, id(ask.id, 'id'), text(ask.text, 'text'), ask.asked === undefined ? undefined : id(ask.asked, 'asked'), sendKey(ask.idempotencyKey), env)
     case 'react':
       return team.react({ id: id(ask.id, 'id'), emoji: text(ask.emoji, 'emoji'), ...(ask.remove === true ? { remove: true } : {}) })
     case 'preview':

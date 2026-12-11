@@ -30,8 +30,8 @@ export type Snapshot = {
    */
   before: number | null
   open: { message: Message; replies: Message[]; task: Task | null } | null
-  /** Where each agent's folder is served, for previews: null when nothing serves them. */
-  work: { port: number } | null
+  /** Where each agent's folder is served, for previews, and the capability it is served under: null when nothing serves them. */
+  work: { port: number; cap: string } | null
   /** The channel's tasks, the latest active last, when the board is asked for. `more`: some were left out. */
   tasks: { list: TaskListing[]; more: boolean } | null
   /** Of the tasks on screen (the open one, the board's, the channel's threads'), those asking you something: lib/questions.ts. */
@@ -66,8 +66,8 @@ export async function snapshot(team: Board, view: View = {}, env: Record<string,
     tasks = { list: listed.tasks.map((task) => (task.text.length > BRIEF ? { ...task, text: `${task.text.slice(0, BRIEF - 1)}…` } : task)), more: listed.more }
   } else if (view.board) tasks = { list: [], more: false }
   const port = Number(env.PARADE_WORK_PORT)
-  const questions = await asking(team, [open?.task, ...(tasks?.list ?? []), ...threads.map((thread) => thread.task)])
-  return { cursor, me: all[0]!, members: all, channels: channels.map(({ path, threads: count }) => ({ path, threads: count })), channel, threads, pages, older, before, open, work: Number.isInteger(port) && port > 0 ? { port } : null, tasks, questions }
+  const questions = await asking(team, [open?.task, ...(tasks?.list ?? []), ...threads.map((thread) => thread.task)], env)
+  return { cursor, me: all[0]!, members: all, channels: channels.map(({ path, threads: count }) => ({ path, threads: count })), channel, threads, pages, older, before, open, work: Number.isInteger(port) && port > 0 && env.PARADE_WORK_CAP ? { port, cap: env.PARADE_WORK_CAP } : null, tasks, questions }
 }
 
 /**

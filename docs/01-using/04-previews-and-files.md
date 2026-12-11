@@ -29,7 +29,9 @@ its own: `http://localhost:4311/<profile>/…`. An agent that writes `index.html
 mu label <message> preview=http://localhost:4311/claude/
 ```
 
-has it in the preview, a click from the thread. Any `http` address works the same way (a dev server you
+has it in the preview, a click from the thread. The page opens it under a capability of its own,
+`http://localhost:4311/<cap>/claude/`, made from parade's key: the folders answer nothing else, so a worker
+running on this machine can't read them. Any `http` address works the same way (a dev server you
 started, say). You can paste one under the preview yourself.
 
 That address differs from parade's by its port, so a page an agent wrote is another site to your browser:

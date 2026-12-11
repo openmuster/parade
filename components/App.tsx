@@ -303,8 +303,12 @@ export function App() {
     if (open) return [open.message, ...open.replies]
     return snapshot.threads.flatMap((thread) => (thread.last && thread.last.id !== thread.message.id ? [thread.message, thread.last] : [thread.message]))
   }, [snapshot, open])
-  const showing: Shown = pinned ?? (page ? whatToShow(messages, page) : { kind: 'none' })
-  const items = useMemo(() => (page ? itemsOf(messages, page) : []), [messages, page])
+  // Where the page is, and where the agents' folders are served and under which capability (lib/work.ts).
+  const workPort = snapshot?.work?.port
+  const workCap = snapshot?.work?.cap
+  const here = useMemo<Page | null>(() => (page ? { ...page, work: workPort !== undefined && workCap !== undefined ? { port: workPort, cap: workCap } : null } : null), [page, workPort, workCap])
+  const showing: Shown = pinned ?? (here ? whatToShow(messages, here) : { kind: 'none' })
+  const items = useMemo(() => (here ? itemsOf(messages, here) : []), [messages, here])
   // Keyed by it, so each board reads its own layout before its first paint.
   const canvasName = open ? `t${open.message.id}` : `c${channel}`
   const busy = (id: string): boolean => messages.some((message) => message.reactions.eyes?.includes(id))

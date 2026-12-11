@@ -5,6 +5,8 @@
 import { actorKind, type Board, type By, type Task } from '@openmuster/muster'
 import { plain, settled } from './text.ts'
 import { titleOf } from './brief.ts'
+import { boardOf, openJobsIfAny, type Job } from './jobs.ts'
+import { APPROVAL, routeOf } from './routing.ts'
 
 export const ASKED = 'needs_input'
 
@@ -17,8 +19,8 @@ export const heldForAnswer = (task: Pick<Task, 'state' | 'hold'> | null | undefi
  */
 export const asks = (task: Pick<Task, 'state' | 'hold'>, blockedBy: By | null): boolean => heldForAnswer(task) && blockedBy !== null && actorKind(blockedBy) === 'agent'
 
-/** The latest `needs_input` block of a task: who put it on, where it is in the log, and when. */
-export type Ask = { by: By; seq: number; at: string }
+/** The latest block of a task that may ask the owner (`needs_input`, or an approval hold): who put it on, where it is in the log, and when. */
+export type Ask = { by: By; seq: number; at: string; kind: string }
 
 /**
  * Every task's latest `needs_input` block, kept in memory per board and read on from where it stopped, so a
@@ -48,8 +50,9 @@ export async function askIndex(team: Board): Promise<AskIndex> {
       for (const event of page.events) {
         const id = (event.data as { id?: unknown }).id
         if (typeof id !== 'number') continue
-        if (event.type === 'task.blocked' && (event.data as { kind?: unknown }).kind === ASKED) {
-          at.asked.set(id, { by: event.by, seq: event.seq, at: event.at })
+        const kind = (event.data as { kind?: unknown }).kind
+        if (event.type === 'task.blocked' && (kind === ASKED || kind === APPROVAL)) {
+          at.asked.set(id, { by: event.by, seq: event.seq, at: event.at, kind })
           at.open.add(id)
         } else at.open.delete(id)
       }
@@ -66,20 +69,49 @@ export async function blockedBy(team: Board, id: number): Promise<By | null> {
   return (await askIndex(team)).asked.get(id)?.by ?? null
 }
 
+/**
+ * The jobs open now on this board, read once per call and only when a hold needs one, so a board with nothing held
+ * reads no file, and an unreadable state folder means no job: the owner is asked, which fails toward being seen. A
+ * job on another board is never this board's: its task ids name that board's tasks.
+ */
+const jobsOf = (board: string, env: Record<string, string | undefined>): (() => Job[]) => {
+  let jobs: Job[] | null = null
+  return () => (jobs ??= (() => { try { return openJobsIfAny(board, env) } catch { return [] } })())
+}
+
+/**
+ * Whether a held task is a question for the owner, and not for lead. A `needs_input` block by an agent is one
+ * wherever it is, once routed to the owner. An approval hold is one only for a task in a job, once routed to the
+ * owner: boards carry many approval holds outside any job, and those have never been the owner's to answer.
+ */
+function forOwner(task: Pick<Task, 'id' | 'state' | 'hold'>, ask: Ask, jobs: () => Job[], now: number): boolean {
+  if (task.state !== 'blocked' || task.hold?.kind !== ask.kind) return false
+  if (ask.kind !== APPROVAL && !asks(task, ask.by)) return false
+  const job = jobs().find((entry) => entry.tasks.some((held) => held.id === task.id)) ?? null
+  if (ask.kind === APPROVAL && job === null) return false
+  // A person's approval hold is the owner's own, never lead's: it shows at once, as it did before lead.
+  if (actorKind(ask.by) !== 'agent') return true
+  return routeOf({ kind: ask.kind, job, taskId: task.id, askedAt: ask.at, now }) === 'owner'
+}
+
+/** Whether a task is still held by the block the log says, whoever that is for: if not, it isn't read again. */
+const stillHeld = (task: Pick<Task, 'state' | 'hold'> | null | undefined, ask: Ask): task is Pick<Task, 'state' | 'hold'> => !!task && task.state === 'blocked' && task.hold?.kind === ask.kind && (ask.kind === APPROVAL || actorKind(ask.by) === 'agent')
+
 /** A task asking the person something, who asked (an actor's whole ID), and which block asked it (its place in the log). */
 export type Asking = { id: number; by: string; seq: number }
 
 export const actorOf = (by: By): string => (by.profile ? `${by.principal}+${by.profile}` : by.principal)
 
 /** Of these tasks, those that ask the person something, and who asked each. No read of the log beyond what is new. */
-export async function asking(team: Board, tasks: readonly (Pick<Task, 'id' | 'state' | 'hold'> | null | undefined)[]): Promise<Asking[]> {
-  const held = [...new Map(tasks.filter((task): task is Pick<Task, 'id' | 'state' | 'hold'> => heldForAnswer(task)).map((task) => [task.id, task])).values()]
+export async function asking(team: Board, tasks: readonly (Pick<Task, 'id' | 'state' | 'hold'> | null | undefined)[], env: Record<string, string | undefined> = process.env, now: number = Date.now()): Promise<Asking[]> {
+  const held = [...new Map(tasks.filter((task): task is Pick<Task, 'id' | 'state' | 'hold'> => !!task && task.state === 'blocked' && (task.hold?.kind === ASKED || task.hold?.kind === APPROVAL)).map((task) => [task.id, task])).values()]
   if (held.length === 0) return []
   const index = await askIndex(team)
+  const jobs = jobsOf(await boardOf(team), env)
   const found: Asking[] = []
   for (const task of held) {
     const ask = index.asked.get(task.id)
-    if (ask && asks(task, ask.by)) found.push({ id: task.id, by: actorOf(ask.by), seq: ask.seq })
+    if (ask && forOwner(task, ask, jobs, now)) found.push({ id: task.id, by: actorOf(ask.by), seq: ask.seq })
   }
   return found
 }
@@ -96,21 +128,27 @@ export type Question = { id: number; channel: string; title: string; question: s
  * Every question on the board waiting for the person, the latest asked first: the tasks the log says may still be
  * held for an answer, each read as it is now. However many tasks are parked or blocked otherwise, none is left out.
  */
-export async function questions(team: Board): Promise<Question[]> {
+export async function questions(team: Board, env: Record<string, string | undefined> = process.env, now: number = Date.now()): Promise<Question[]> {
   const index = await askIndex(team)
+  const jobs = jobsOf(index.open.size > 0 ? await boardOf(team) : '', env)
   const out: Question[] = []
   for (const id of [...index.open].sort((a, b) => index.asked.get(b)!.seq - index.asked.get(a)!.seq)) {
     const ask = index.asked.get(id)!
-    if (actorKind(ask.by) !== 'agent') continue
+    // Approval holds count whoever blocked them, as the work supervisor places them; a `needs_input` needs an agent blocker.
+    if (ask.kind === ASKED && actorKind(ask.by) !== 'agent') continue
+    // A job-less approval is never listed, so it costs no read of its thread. It stays open: its task may join a job.
+    if (ask.kind === APPROVAL && !jobs().some((job) => job.tasks.some((held) => held.id === id))) continue
     // Its first message and its task as they are now, without its replies: none comes after the last ID there is.
     const read = await team.readThread({ id, after: Number.MAX_SAFE_INTEGER }).catch(() => null)
     if (!read) continue
     const task = read.task
-    if (!task || !asks(task, ask.by)) {
+    if (!stillHeld(task, ask)) {
       // Read, and not asking: the log moved it some way the index doesn't follow. It isn't read again.
       index.open.delete(id)
       continue
     }
+    // Held, but for lead: it stays open, to be listed once lead escalates it or the time runs out.
+    if (!forOwner(task, ask, jobs, now)) continue
     const { message } = read
     out.push({ id, channel: message.channel, title: titleOf(plain(settled(message.text, message.mentions), (actor) => actor.split('+').at(-1) ?? actor)), question: task.hold?.reason ?? null, by: actorOf(ask.by), at: ask.at, seq: ask.seq })
   }

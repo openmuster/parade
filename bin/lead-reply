@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lead's reply command: posts reply.md from the folder it runs in to one thread (scripts/lead-reply.ts).
+here=$(cd "$(dirname "$0")" && pwd -P)
+exec node "$here/../scripts/lead-reply.ts" "$@"

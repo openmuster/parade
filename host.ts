@@ -1,33 +1,56 @@
 // parade's watchers, in a process of their own beside the page: `pnpm host` (node host.ts). It holds each
-// watcher's lease, so of any number of hosts on one board, one wakes an agent at a time. Stopped with
-// SIGTERM or SIGINT, it lets the wake in flight finish recording, then exits. (After muster's factory template.)
-import { dirname } from 'node:path'
+// watcher's lease, so of any number of hosts on one board, one wakes an agent at a time. Beside them it runs
+// approved work (lib/engine.ts): a local `mu serve` for the workers, and the supervisor, fed every board event.
+// Stopped with SIGTERM or SIGINT, it stops starting runs (those going finish on their own), stops the serve, lets
+// the wake in flight finish recording, then exits. (After muster's factory template.)
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { synced, team } from './lib/board.ts'
+import { startEngine, type Engine } from './lib/engine.ts'
 import { serveHooks } from './lib/hooks.ts'
+import { ownerKey } from './lib/key.ts'
 
 process.env.PARADE_ROOT ??= dirname(fileURLToPath(import.meta.url))
+const log = (line: string): void => void process.stderr.write(`parade: ${line}\n`)
 
 let host: ReturnType<typeof team.start>
 try {
-  host = team.start({ log: (line) => process.stderr.write(`parade: ${line}\n`) })
+  host = team.start({ log })
 } catch (error) {
-  process.stderr.write(`parade: ${(error as Error).message}\n`)
+  log((error as Error).message)
   process.exit(1)
 }
 // With a sync declared, its webhooks are taken here, on a port of their own: the one thing to point a tunnel at.
 const hookPort = Number(process.env.PARADE_HOOK_PORT ?? 4312)
 const hooks = synced ? serveHooks(team, { port: hookPort }) : null
-if (hooks) process.stderr.write(`parade: webhooks at http://127.0.0.1:${hookPort}/api/board/webhooks/lin\n`)
+if (hooks) log(`webhooks at http://127.0.0.1:${hookPort}/api/board/webhooks/lin`)
+// A host started on its own, asked to keep the page keyed, has no key from `pnpm dev`: it takes the owner's, made once.
+if (process.env.PARADE_KEY_LOCAL === '1' && !process.env.PARADE_KEY) {
+  process.env.PARADE_KEY = ownerKey()
+  log(`the page's key, for a page started with PARADE_KEY_LOCAL=1 and this PARADE_KEY: http://127.0.0.1:${process.env.PARADE_PORT ?? 4310}/#k=${process.env.PARADE_KEY}`)
+}
+// A board at a URL runs no watchers here, and no work either.
+const engine: Promise<Engine | null> = process.env.MUSTER_URL
+  ? Promise.resolve(null)
+  : startEngine({ team, dir: process.env.MUSTER_DIR ?? join(homedir(), '.muster'), log }).catch((error: unknown) => {
+      log(`approved work isn't run: ${(error as Error).message}`)
+      return null
+    })
 for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130]] as const) {
   process.once(signal, () => {
     hooks?.close()
     host.stop()
-    void host.done.finally(() => {
-      team.close()
-      process.exit(code)
-    })
+    void engine
+      .then((running) => running?.stop())
+      .catch((error: unknown) => log(`stopping approved work: ${(error as Error).message}`))
+      .finally(() =>
+        host.done.finally(() => {
+          team.close()
+          process.exit(code)
+        }),
+      )
   })
 }
-process.stderr.write(`parade: ${team.watchers.map((watcher) => watcher.name).join(', ')} on ${(await team.whoami()).where}\n`)
+log(`${team.watchers.map((watcher) => watcher.name).join(', ')} on ${(await team.whoami()).where}`)
 await host.done

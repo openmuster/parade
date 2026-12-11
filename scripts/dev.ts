@@ -14,7 +14,8 @@ import { homedir, networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { hostNames, namedLinks } from '../lib/host.ts'
-import { serveWork } from '../lib/work.ts'
+import { engineRuns, ownerKey, pageEnv } from '../lib/key.ts'
+import { serveWork, workCap } from '../lib/work.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const env = process.env
@@ -63,9 +64,17 @@ if (env.PARADE_LAN === '1') {
   env.PARADE_SHARE = `http://${address}:${port}/#k=${env.PARADE_KEY}`
 }
 
+// The host runs approved work, and a sandboxed worker can reach 127.0.0.1: then the page asks for the key on this
+// machine too, the key kept in the state folder so the link's cookie lasts (lib/key.ts). The agents' folders are
+// served under a capability made from the key, which the page adds to a preview's address (lib/work.ts).
+// Only then: a page that asks for the key while nothing runs work would lock its owner out for nothing.
+const waking = engineRuns(env)
+const childEnv = waking ? pageEnv(env) : env
+childEnv.PARADE_WORK_CAP = workCap(childEnv.PARADE_KEY ?? ownerKey(env))
+
 const children: ChildProcess[] = []
 const start = (name: string, words: string[]): void => {
-  const child = spawn(words[0]!, words.slice(1), { cwd: ROOT, env, stdio: 'inherit' })
+  const child = spawn(words[0]!, words.slice(1), { cwd: ROOT, env: childEnv as NodeJS.ProcessEnv, stdio: 'inherit' })
   child.on('exit', (code) => {
     if (stopping) return
     process.stderr.write(`parade: ${name} stopped (${code ?? 'signal'}).\n`)
@@ -85,17 +94,16 @@ const stop = (code: number): void => {
 process.once('SIGINT', () => stop(130))
 process.once('SIGTERM', () => stop(143))
 
-const work = serveWork({ root: env.PARADE_WORK, port: workPort, host: bind })
+const work = serveWork({ root: env.PARADE_WORK, port: workPort, host: bind, cap: childEnv.PARADE_WORK_CAP })
 start('the page', [join(ROOT, 'node_modules', '.bin', 'next'), prod ? 'start' : 'dev', '-H', bind, '-p', String(port)])
-const waking = env.PARADE_WAKE !== '0' && !env.MUSTER_URL
 if (waking) start('the host', [process.execPath, join(ROOT, 'host.ts')])
 
 process.stderr.write(
   [
     '',
-    `parade   http://127.0.0.1:${port}${env.PARADE_OPEN === '1' ? `/#k=${env.PARADE_KEY}` : ''}`,
+    `parade   http://127.0.0.1:${port}${env.PARADE_OPEN === '1' || childEnv.PARADE_KEY_LOCAL === '1' ? `/#k=${childEnv.PARADE_KEY}` : ''}`,
     env.PARADE_SHARE ? `         ${env.PARADE_SHARE}   (other devices: the link carries the key, and whoever has it can write here)` : null,
-    ...namedLinks(named, env.PARADE_KEY ?? '').map((link) => `         ${link}   (by its name, over HTTPS: a TLS passthrough on 443 to port ${port}, such as tailscale serve)`),
+    ...namedLinks(named, childEnv.PARADE_KEY ?? '').map((link) => `         ${link}   (by its name, over HTTPS: a TLS passthrough on 443 to port ${port}, such as tailscale serve)`),
     `board    ${env.MUSTER_URL ?? join(env.MUSTER_DIR ?? join(homedir(), '.muster'), `${env.MUSTER_BOARD ?? 'main'}.db`)}`,
     `agents   ${waking ? 'woken when a person writes to them' : 'not started (PARADE_WAKE=0, or a board at a URL)'}; their folders: ${env.PARADE_WORK} at http://127.0.0.1:${workPort}/<agent>/`,
     '',

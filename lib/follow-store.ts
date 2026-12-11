@@ -145,10 +145,10 @@ export async function following(team: Board, thread: number, env: Env = process.
 export async function activity(team: Board, env: Env = process.env): Promise<{ cursor: number; items: ActivityItem[]; unread: number; questions: Question[] }> {
   // The questions are the board's, not your marks': they are listed even when the read state can't be read.
   const state = await readState(team, env)
-  if (!state) return { cursor: 0, items: [], unread: 0, questions: await questions(team) }
+  if (!state) return { cursor: 0, items: [], unread: 0, questions: await questions(team, env) }
   const index = await involvement(team, state.key, state.me)
   const given = { chosen: state.follow, involved: (thread: number) => index.threads.has(thread), me: state.me, marks: state.marks, unread: state.reads.threads }
-  return { cursor: state.reads.cursor, ...activityOf([...index.mentions.values()], await latestThreads(team), given), questions: await questions(team) }
+  return { cursor: state.reads.cursor, ...activityOf([...index.mentions.values()], await latestThreads(team), given), questions: await questions(team, env) }
 }
 
 /** `/api/for-me`: Activity, read like the rest of the board. */
