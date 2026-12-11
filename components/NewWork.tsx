@@ -22,6 +22,8 @@ import { StartSheet, type Started } from './StartSheet'
 export type Proposed = { channel: string; thread: number }
 
 const ACCESS_NAMES = { sandboxed: 'Sandboxed', full: 'Full access' } as const
+/** Why the composer holding words from outside parade won't take them to lead, nor out of the sandbox. */
+const FROM_OUTSIDE = 'From outside parade: it runs Sandboxed, and goes to lead only once you write it yourself.'
 const DURATION = /^\d+[smhd]$/
 
 /** A setting's last part, as the line shows it: a repo by its folder's name. */
@@ -32,9 +34,11 @@ const folderOf = (path: string): string => path.replace(/\/+$/, '').split('/').a
  * the work, and the chip under it guesses its type as you type (Tab steps it; a `/task`, `/goal` or `/plan` prefix
  * locks it). Under the chip, one line of the defaults it would start with, each a picker: the channel's last work's,
  * else parade's. ⌘Enter (Ctrl+Enter off a Mac) takes a Task or a Goal to the Start sheet; nothing starts here.
- * `initial`: words to start from, put in the box each time a new one is handed over (a question's Run it here).
+ * `initial`: words to start from, put in the box each time a new one is handed over (a question's Run it here). Words
+ * from outside parade (`outside`) stay Sandboxed and never go to lead, while they are in the box: only the Start sheet
+ * takes them, marked outside. Emptying the box ends that.
  */
-export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; initial?: { text: string } | null; onClose: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
+export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; initial?: { text: string; outside?: true } | null; onClose: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
   const [text, setText] = useState('')
   const [chosen, setChosen] = useState<WorkType | null>(null)
   const [check, setCheck] = useState<string | null>(null)
@@ -42,6 +46,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   const [problem, setProblem] = useState('')
   const [sheet, setSheet] = useState<WorkCard | null>(null)
   const [sending, setSending] = useState(false)
+  const [outside, setOutside] = useState(false)
   const id = useId()
   const checkId = useId()
   const mac = useMemo(() => (typeof navigator === 'undefined' ? true : onMac()), [])
@@ -53,6 +58,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   useEffect(() => {
     if (!initial) return
     setText(initial.text)
+    setOutside(initial.outside === true)
     setChosen(null)
     setCheck(null)
     setProblem('')
@@ -66,7 +72,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   const type = locked ?? chosen ?? guessType(text)
   const guessed = !locked && chosen === null
   const shownCheck = check ?? checkOf(typed(text).text) ?? ''
-  const settings: WorkSettings = { ...props.defaults, ...edits }
+  const settings: WorkSettings = { ...props.defaults, ...edits, ...(outside ? { access: 'sandboxed' as const } : {}) }
   const set = (change: Partial<WorkSettings>) => {
     setProblem('')
     setEdits((now) => ({ ...now, ...change }))
@@ -76,11 +82,12 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     const next = startable({ text, type, check: shownCheck, channel: props.channel, settings })
     if ('why' in next) return setProblem(next.why)
     setProblem('')
-    setSheet(next.card)
+    setSheet(outside ? { ...next.card, outside: true } : next.card)
   }
 
   const clear = () => {
     setText('')
+    setOutside(false)
     setChosen(null)
     setCheck(null)
   }
@@ -89,6 +96,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   const ask = async () => {
     const said = typed(text).text.trim()
     if (sending) return
+    if (outside) return setProblem(FROM_OUTSIDE)
     if (!said) return setProblem('Describe the work first.')
     if (!settings.repo?.startsWith('/')) return setProblem('Pick a repo: its full path.')
     setProblem('')
@@ -108,6 +116,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   const started = (work: Started) => {
     setSheet(null)
     setText('')
+    setOutside(false)
     setChosen(null)
     setCheck(null)
     props.onStarted(work)
@@ -139,6 +148,8 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
             className="max-h-[40dvh] min-h-24 resize-none rounded-none border-0 bg-transparent px-3 pt-2.5 text-field leading-[1.45] shadow-none placeholder:text-faint focus-visible:ring-0 pointer-fine:text-sm"
             onChange={(event) => {
               setText(event.target.value)
+              // An emptied box holds nothing from outside: what is typed next is the owner's.
+              if (event.target.value === '') setOutside(false)
               setProblem('')
             }}
             onKeyDown={(event) => {
@@ -180,7 +191,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
           </Field>
         )}
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs">
-          <Pick label="Access" shown={ACCESS_NAMES[settings.access]} warn={settings.access === 'full'}>
+          <Pick label="Access" shown={ACCESS_NAMES[settings.access]} warn={settings.access === 'full'} locked={outside ? FROM_OUTSIDE : null}>
             {() => <AccessPick value={settings.access} onPick={(access) => set({ access })} />}
           </Pick>
           <Pick label="Hosts" shown={settings.hosts.length ? settings.hosts.join(', ') : 'board only'}>
@@ -195,8 +206,8 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
           </Pick>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className="min-w-0 flex-1 text-sm text-pretty text-warn">{problem}</p>
-          <Button variant="outline" aria-keyshortcuts="Enter" isLoading={sending} onClick={() => void ask()}>
+          <p role="status" className={cn('min-w-0 flex-1 text-sm text-pretty', problem ? 'text-warn' : 'text-muted-foreground')}>{problem || (outside ? FROM_OUTSIDE : '')}</p>
+          <Button variant="outline" aria-keyshortcuts="Enter" isLoading={sending} disabled={outside} title={outside ? FROM_OUTSIDE : undefined} onClick={() => void ask()}>
             Ask lead to plan
             <Kbd aria-hidden><CornerDownLeft /></Kbd>
           </Button>
@@ -211,15 +222,16 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   )
 }
 
-/** One value of the defaults line: its name and value, which opens a picker to change it. */
-function Pick(props: { label: string; shown: string; full?: string; warn?: boolean; children: (close: () => void) => ReactNode }) {
+/** One value of the defaults line: its name and value, which opens a picker to change it. `locked`: why it can't be changed now. */
+function Pick(props: { label: string; shown: string; full?: string; warn?: boolean; locked?: string | null; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={<Button variant="ghost" size="xs" tone="quiet" className="max-w-full min-w-0 font-normal" />}
-        aria-label={`${props.label}: ${props.full ?? props.shown}`}
-        title={props.full ?? props.shown}
+        disabled={!!props.locked}
+        aria-label={`${props.label}: ${props.full ?? props.shown}${props.locked ? `. ${props.locked}` : ''}`}
+        title={props.locked ?? props.full ?? props.shown}
       >
         <span className="text-muted-foreground">{props.label.toLowerCase()}</span>
         <span className={cn('truncate', props.warn && 'text-destructive')}>{props.shown}</span>

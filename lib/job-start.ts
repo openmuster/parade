@@ -37,7 +37,11 @@ export const DOWN = "Starting agents needs parade's host running (pnpm dev)"
 
 /** One task of a card. `waitsOn`: the indexes of earlier tasks it waits for, from 0; a card with any is a Plan run in stages. */
 export type CardTask = { text: string; worker: string; check: string | null; waitsOn?: number[] }
-export type Card = Omit<Job, 'id' | 'board' | 'card' | 'approvedAt' | 'answers' | 'runs' | 'escalated' | 'closed' | 'outside' | 'guarded' | 'stages' | 'tasks'> & { title?: string; tasks: CardTask[] }
+/**
+ * A card. `outside`: its task text came from outside parade (a question's Run it here, spec section 8), so it never
+ * runs with full access, and every task of its job is marked outside: no run of it gets `--trust-check`.
+ */
+export type Card = Omit<Job, 'id' | 'board' | 'card' | 'approvedAt' | 'answers' | 'runs' | 'escalated' | 'closed' | 'outside' | 'guarded' | 'stages' | 'tasks'> & { title?: string; outside?: true; tasks: CardTask[] }
 
 /** The most tasks in a stage another follows: muster's, as a task waits for at most this many. */
 const STAGE_MAX = 20
@@ -57,7 +61,7 @@ function titled(text: string): { title: string; body?: string } | null {
   return text.startsWith(`${title}\n\n`) && body !== '' ? { title: title!, body } : null
 }
 
-const KEYS = ['title', 'channel', 'thread', 'repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'questions', 'tasks']
+const KEYS = ['title', 'channel', 'thread', 'repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'questions', 'outside', 'tasks']
 
 /**
  * A card, checked field by field. A relative repo is read from `folder`. A card without a budget or a timeout takes
@@ -80,6 +84,7 @@ export function readCardValue(input: unknown, folder: string): Card {
   text('base')
   if (value.access !== 'sandboxed' && value.access !== 'full') refuse("the card's access must be sandboxed or full")
   if (value.questions !== 'lead' && value.questions !== 'owner') refuse("the card's questions must be lead or owner")
+  if (value.outside !== undefined && value.outside !== true) refuse("the card's outside must be true, or left out")
   if (!Array.isArray(value.hosts) || !value.hosts.every((host) => typeof host === 'string' && HOST.test(host))) refuse("the card's hosts must be a list of host names")
   value.budget ??= config.work.budget
   value.timeout ??= config.work.timeout
@@ -194,6 +199,7 @@ async function hostBoard(env: Env): Promise<string | null> {
  * or has a connected agent.
  */
 export async function startRefusals(board: Board, card: Card, sha: string, env: Env = process.env, root: string = FILE_ROOT): Promise<string | null> {
+  if (card.outside && card.access === 'full') return OUTSIDE_FULL
   const secrets = secretsAtBase(card.repo, sha)
   if (secrets) return secrets
   if (card.access === 'sandboxed') {
@@ -211,6 +217,9 @@ export async function startRefusals(board: Board, card: Card, sha: string, env: 
   if (here !== running) return `parade's host runs work on another board (${running}), and this would start on ${here}. Run pnpm job with the host's MUSTER_DIR and MUSTER_BOARD.`
   return proposedRefusal(here, card, env) ?? channelRefusal(board, card.channel, env)
 }
+
+/** Why a card with text from outside parade doesn't start with full access. */
+export const OUTSIDE_FULL = "this card's task text is from outside parade, and text from outside never runs with full access: start it Sandboxed"
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
@@ -238,6 +247,7 @@ export function sheetLines(card: Card, sha: string): string[] {
       ? [`  Sandboxed: no home folder, no ~/.ssh, no gh; network: board + ${hosts.join(', ')}`, "  The sandbox doesn't stop: text leaving through the board; the repo's own .env"]
       : ['  FULL ACCESS: no sandbox. The agents can do whatever you can on this Mac: your files, keys and network']),
     `  Questions: ${card.questions === 'lead' ? 'lead first, then you' : 'you'} · Budget $${card.budget} · Stops after ${card.timeout}`,
+    ...(card.outside ? ['  Task text from outside parade: it runs sandboxed, and its check is never trusted.'] : []),
     ...(card.tasks.some((task) => task.check) ? ["  The check runs your repo's code, as the agent changed it, on this Mac outside the sandbox."] : []),
     ...(stages ? ['  Stages run in turn: once a stage is done, its branches are merged into parade/<work>/stage-<n>, and the next starts from that. A conflict stops the work and asks you.'] : []),
     ...(stages && stages.length > 1 ? [`  A stage before the last can't change guarded files (${GUARDED.join(', ')}): put such changes in the last stage.`] : []),
@@ -312,7 +322,8 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
       }
     }
     const approved = { board: here, channel: card.channel, ...(card.thread === undefined ? {} : { thread: card.thread }), repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
-    saveJob({ id, ...approved, ref: card.base, card: cardHash(approved), approvedAt: new Date().toISOString(), answers: {}, runs: {}, escalated: [], closed: false }, env)
+    // Text from outside: every task is marked from the start, so the host never trusts its check (lib/run-args.ts).
+    saveJob({ id, ...approved, ref: card.base, card: cardHash(approved), approvedAt: new Date().toISOString(), answers: {}, runs: {}, escalated: [], closed: false, ...(card.outside ? { outside: made.map((task) => task.id) } : {}) }, env)
   } catch (error) {
     for (const task of made) await board.taskCancel({ id: task.id }).catch(() => undefined)
     throw error

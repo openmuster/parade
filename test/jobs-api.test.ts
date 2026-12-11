@@ -178,6 +178,43 @@ describe('a good start', () => {
   }, 60_000)
 })
 
+describe('task text from outside parade (Run it here)', () => {
+  const OUTSIDE = '  Task text from outside parade: it runs sandboxed, and its check is never trusted.'
+  it('says so on the sheet, and the job is made with every task marked outside', async () => {
+    const plain = await getSheet(card())
+    expect(plain.lines).not.toContain(OUTSIDE)
+    const outside = card((value) => (value.outside = true))
+    const shown = await getSheet(outside)
+    expect(shown.lines).toContain(OUTSIDE)
+    expect(shown.lines).toEqual(sheetLines(readCardValue(outside, '/'), base))
+    // The nonce is bound to the flag: the same card without it is another card.
+    expect((await start(post('/api/jobs/start', { nonce: shown.nonce, card: card(), fullAccepted: false }))).status).toBe(409)
+    const again = await getSheet(outside)
+    const response = await start(post('/api/jobs/start', { nonce: again.nonce, card: outside, fullAccepted: false }))
+    expect(response.status).toBe(200)
+    const { id, tasks } = ((await response.json()) as { ok: { id: string; tasks: number[] } }).ok
+    expect(loadJob(id)?.outside).toEqual(tasks)
+  }, 60_000)
+
+  it('refuses full access, before any nonce', async () => {
+    const full = card((value) => {
+      value.outside = true
+      value.access = 'full'
+    })
+    const response = await sheet(post('/api/jobs/sheet', { card: full }))
+    expect(response.status).toBe(400)
+    expect(((await response.json()) as { error: { message: string } }).error.message).toMatch(/outside parade.*full access|full access.*outside parade/i)
+    await nothingMade()
+  })
+
+  it('takes outside only as true', async () => {
+    for (const outside of [false, 'true', 1, null]) {
+      const response = await sheet(post('/api/jobs/sheet', { card: card((value) => (value.outside = outside)) }))
+      expect(response.status).toBe(400)
+    }
+  })
+})
+
 describe('a Plan', () => {
   it('makes its tasks in muster\'s stages, records each task\'s stage, and lets only the first stage go', async () => {
     const value = card((value) => {

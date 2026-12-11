@@ -257,12 +257,12 @@ export function App() {
   const runsWork = !!snapshot?.channel && !!snapshot.newWork
   // A question's Run it here: the Start sheet for its task, or New work with its text while the channel has no repo.
   const [runCard, setRunCard] = useState<WorkCard | null>(null)
-  const [handed, setHanded] = useState<{ text: string } | null>(null)
+  const [handed, setHanded] = useState<{ text: string; outside: true } | null>(null)
   const runTask = runsWork
     ? (text: string) => {
         const next = runHere(text, snapshot.channel!, snapshot.newWork!)
         if ('sheet' in next) return setRunCard(next.sheet)
-        setHanded({ text: next.compose })
+        setHanded({ text: next.compose, outside: true })
         setNewWork(true)
       }
     : null
