@@ -183,6 +183,17 @@ describe('GET /api/jobs', () => {
     expect(got.asked).toBeUndefined()
   })
 
+  it('redacts a hold\'s kind, in its line and as its hold', async () => {
+    const id = await task()
+    const token = await claim(id)
+    await worker.taskBlock({ id, token, kind: 'sk-ant-api03-abcdef_0123456789-xyzxyz' } as Parameters<Board['taskBlock']>[0])
+    job([id], { runs: { [id]: { pid: null, run: 1, state: 'exited', exit: 1 } } })
+    const got = await one(id)
+    expect(got.state).toBe('needs')
+    expect(got.hold).toBe('[REDACTED]')
+    expect(got.line).toBe('Held: [REDACTED]')
+  })
+
   it('Check failed: the check used its attempts, with the attempt, the check and an excerpt', async () => {
     const id = await task('Fix the pager', { check: { command: 'pnpm test', attempts: 2 } })
     const token = await claim(id, true)
@@ -273,7 +284,7 @@ describe('GET /api/jobs', () => {
   })
 })
 
-describe('GET /api/jobs, fix round 1', () => {
+describe('GET /api/jobs, more', () => {
   it('a work id that is not this board\'s, or not one, reads as no work', async () => {
     expect((await detail('job-nothere-abcd')).job).toBeNull()
     expect((await detail('../etc')).job).toBeNull()

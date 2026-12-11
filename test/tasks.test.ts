@@ -127,6 +127,12 @@ describe('the board in a snapshot', () => {
     expect(view.tasks?.list[0]).toMatchObject({ id: first.id, text: 'a task' })
   })
 
+  it('redacts a hold\'s kind as it redacts its reason', async () => {
+    await make({ hold: { kind: 'sk-ant-api03-abcdef_0123456789-xyzxyz', reason: 'API_KEY=sk-ant-api03-AbCdEf_0123456789-xyzXYZ' } })
+    const view = await snapshot(team, { channel: 'work', board: true }, {})
+    expect(view.tasks!.list[0]!.hold).toEqual({ kind: '[REDACTED]', reason: 'API_KEY=[REDACTED]' })
+  })
+
   it('cuts a long brief short: a card shows the start of it', async () => {
     await make({ text: 'x'.repeat(5000) })
     const view = await snapshot(team, { channel: 'work', board: true }, {})

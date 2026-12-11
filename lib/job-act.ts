@@ -59,6 +59,7 @@ export async function workAct(team: Board, ask: Record<string, unknown>, env: En
       throw new Refusal('not_stuck', `#${id} isn't stalled or failed: there is nothing to retry.`)
     }
     case 'checkAccept': {
+      open(job)
       if (task?.state !== 'blocked' || task.hold?.kind !== CHECK_HOLD) {
         throw new Refusal('not_held', task?.state === 'failed' && task.failKind === CHECK_HOLD
           ? `#${id}'s check used all its attempts, and the board failed the task: there is no hold to accept it from. Retry it, or look at its work in its thread.`

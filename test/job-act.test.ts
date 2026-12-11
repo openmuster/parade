@@ -189,4 +189,12 @@ describe('Accept anyway', () => {
     expect((await act({ do: 'checkAccept', job: saved.id, task: id })).status).toBe(200)
     expect((await team.task(id))!.state).not.toBe('blocked')
   })
+
+  it('refuses work that was stopped, and leaves the hold', async () => {
+    const id = await task()
+    await worker.taskBlock({ id, token: await claim(id), kind: 'verify_failed', reason: 'the check failed' })
+    const saved = job([id], { closed: true })
+    expect((await act({ do: 'checkAccept', job: saved.id, task: id })).error?.reason).toBe('closed')
+    expect((await team.task(id))!.state).toBe('blocked')
+  })
 })

@@ -26,7 +26,7 @@ export function shownTask<T extends Pick<Task, 'result' | 'reason' | 'hold' | 'v
     ...task,
     result: line(task.result),
     reason: line(task.reason),
-    hold: task.hold && { ...task.hold, reason: line(task.hold.reason) },
+    hold: task.hold && { ...task.hold, kind: redact(task.hold.kind), reason: line(task.hold.reason) },
     verifying: task.verifying && { ...task.verifying, result: line(task.verifying.result) },
   }
 }

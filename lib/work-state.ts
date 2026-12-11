@@ -149,9 +149,11 @@ export function taskState(input: { job: Job; entry: JobTask; task: Task | null; 
   if (job.closed) return { ...base, state: 'stopped', line: 'The work was stopped: nothing more of it runs', retry: null }
   if (task.state === 'blocked') {
     const kind = task.hold?.kind ?? ''
+    // The kind is the blocker's own word, shown as it is redacted; the routing below reads it as written.
+    const shownKind = redact(kind)
     const reason = lineOf(task.hold?.reason)
     const asking = (kind === ASKED || kind === APPROVAL) && ask !== null && ask.kind === kind
-    if (!asking) return { ...base, state: 'needs', line: reason || `Held: ${kind}`, hold: kind }
+    if (!asking) return { ...base, state: 'needs', line: reason || `Held: ${shownKind}`, hold: shownKind }
     // An agent's question goes where the routing rule says; a person's hold (the host's, the owner's) is the owner's.
     if (actorKind(ask.by) === 'agent' && routeOf({ kind, job, taskId: id, askedAt: ask.at, now }) === 'lead') return { ...base, state: 'lead', line: reason || 'lead is deciding', since: ask.at }
     return { ...base, state: 'needs', line: reason || lineOf(said.worker) || (kind === APPROVAL ? 'Waits for your approval' : 'Asks you something'), asked: ask.seq, escalation: said.escalation, ...(kind === APPROVAL ? { hold: kind } : {}) }
