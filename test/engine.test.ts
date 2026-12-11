@@ -204,7 +204,8 @@ describe('the engine', () => {
       expect(revoked()).not.toContain(old)
       process.kill(-standIn.pid!, 'SIGKILL')
       const end = Date.now() + 20_000
-      while (!revoked().includes(old) && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 200))
+      // Until the board has it revoked, not only until `mu token revoke` was started: under load the two differ.
+      while (!(revoked().includes(old) && tokens().find((token) => token.id === old)?.revoked) && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 200))
       expect(logs.join('\n')).toContain(`#${id} run 1 exited with a code nobody saw`)
       expect(revoked()).toEqual([old])
       expect(tokens().find((token) => token.id === old)?.revoked).toBe(true)
