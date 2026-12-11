@@ -30,7 +30,7 @@ const EDGE: Record<WorkTaskState, string> = {
   needs: 'border-l-warning bg-warning/[0.05]',
   checkFailed: 'border-l-destructive',
   stopped: 'border-l-destructive',
-  waiting: 'border-l-border opacity-80',
+  waiting: 'border-l-border',
   done: 'border-l-success',
 }
 

@@ -49,6 +49,7 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
   const [details, setDetails] = useState(false)
   const [asking, setAsking] = useState(false)
   const [sheet, setSheet] = useState<WorkCard | null>(null)
+  const ids = useId()
   // Lead edited its message: the card starts again from what it says now.
   useEffect(() => setShown(props.proposal), [props.proposal])
   const checked = parseProposal(asBlock(shown))
@@ -74,8 +75,8 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
         </div>
         {editing ? (
           <Field className="ps-5">
-            <FieldLabel className="text-xs">Check for task {at + 1}</FieldLabel>
-            <Input size="sm" className="font-mono" value={task.check ?? ''} placeholder="no check" autoComplete="off" spellCheck={false} onChange={(event) => setTask(at, { check: event.target.value === '' ? null : event.target.value })} />
+            <FieldLabel htmlFor={`${ids}-check-${at}`} className="text-xs">Check for task {at + 1}</FieldLabel>
+            <Input id={`${ids}-check-${at}`} size="sm" className="font-mono" value={task.check ?? ''} placeholder="no check" autoComplete="off" spellCheck={false} onChange={(event) => setTask(at, { check: event.target.value === '' ? null : event.target.value })} />
           </Field>
         ) : (
           <div className="ps-5 text-xs">

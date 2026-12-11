@@ -129,6 +129,9 @@ describe('the proposal card', () => {
 
     // Edit changes a value on this card only: the board keeps lead's words.
     await card(page).getByRole('button', { name: 'Edit' }).click()
+    // Each task's check is a field named by its label, as the settings are.
+    expect(await card(page).getByLabel('Check for task 1').inputValue()).toBe('pnpm test --filter keys')
+    expect(await card(page).getByLabel('Check for task 2').inputValue()).toBe('')
     await card(page).getByLabel('Budget, $ a task').fill('8')
     await card(page).getByRole('button', { name: 'Done' }).click()
     await card(page).getByText('$8 a task').waitFor()
