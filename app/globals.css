@@ -181,7 +181,7 @@
      its thread, but what it holds is a message, and its words are there to be selected and copied. */
   button, [role='button']:not(.row), [role='tab'], [role='option'], [role='menuitem'] { -webkit-user-select: none; user-select: none; }
   /* No faux styles: an italic or a weight the fonts don't have is never faked by slanting or smearing another. */
-  body { @apply overflow-hidden bg-background font-sans text-sm text-foreground antialiased; font-synthesis: none; }
+  body { @apply overflow-hidden bg-background font-sans text-sm text-foreground antialiased; font-synthesis-style: none; }
   ::selection { background: color-mix(in oklch, var(--info) 35%, transparent); }
 }
 
