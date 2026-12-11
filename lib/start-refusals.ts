@@ -2,6 +2,8 @@
 // connected agent, and a job whose repository has secrets in its tree at the base. Each answers with the reason, or
 // null. `pnpm job start` asks both (scripts/job.ts). docs/02-agents/04-jobs.md says what is scanned and why.
 import { execFileSync } from 'node:child_process'
+import { accessSync, constants, realpathSync } from 'node:fs'
+import { delimiter, isAbsolute, join, resolve, sep } from 'node:path'
 import type { Board } from '@openmuster/muster'
 import { linearTeams } from './board.ts'
 import { fold, GIT, GIT_ENV } from './guard-match.ts'
@@ -73,4 +75,35 @@ export function secretsAtBase(repo: string, sha: string): string | null {
   const shown = found.slice(0, SHOWN).map((path) => JSON.stringify(path)).join(', ')
   const more = found.length > SHOWN ? ` and ${found.length - SHOWN} more` : ''
   return `the repo has files that hold secrets at ${sha.slice(0, 12)}: ${shown}${more}. A worker's clone would have them. Remove them from the repository (an .env.example is fine), or start from a base without them: see docs/02-agents/04-jobs.md, "Secrets in the repository".`
+}
+
+/**
+ * Why a sandboxed job can't start for want of `mu`, or null. muster won't start a confined agent when the only `mu`
+ * on PATH is one the agent could write (program_in_tree): in its repository, in its clone's folder, or in a project's
+ * `node_modules/.bin`, which is where `pnpm job` finds parade's own. Without this, each run is refused at once and the
+ * task is retried until it stalls. `writable`: the folders a run's agent may write (the repository, the worktree root).
+ */
+export function muRefusal(path: string | undefined, writable: readonly string[], version: string): string | null {
+  const real = (p: string): string | null => {
+    try {
+      return realpathSync(p)
+    } catch {
+      return null
+    }
+  }
+  const roots = writable.map((root) => real(root) ?? resolve(root))
+  const inside = (file: string): boolean => roots.some((root) => file === root || file.startsWith(`${root}${sep}`))
+  const inModules = (p: string): boolean => p.split(sep).includes('node_modules')
+  for (const dir of (path ?? '').split(delimiter)) {
+    if (!isAbsolute(dir) || inModules(dir)) continue
+    const file = real(join(dir, 'mu'))
+    if (!file || inModules(file) || inside(file) || inside(real(dir) ?? dir)) continue
+    try {
+      accessSync(file, constants.X_OK)
+      return null
+    } catch {
+      // Not a program: look on.
+    }
+  }
+  return `no mu is installed outside the folders a worker may write, so muster won't start a sandboxed run. Install it once: npm install -g @openmuster/muster@${version} (with mise, run mise reshim after).`
 }

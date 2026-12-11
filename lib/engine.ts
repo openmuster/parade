@@ -15,6 +15,7 @@ import { config } from '../parade.config.ts'
 import { stateDir } from './activity.ts'
 import { revokeToken, startServe, tokenId, type Served } from './serve.ts'
 import { boardOf, jobsDir, loadJob, unboundJobs } from './jobs.ts'
+import { muRefusal } from './start-refusals.ts'
 import { alive, muSpawn, supervisor, type Spawn, type Supervisor } from './supervisor.ts'
 
 type Env = Record<string, string | undefined>
@@ -28,6 +29,9 @@ const TAIL_MS = 250
 export type Engine = { served: Served; supervisor: Supervisor; stop(): Promise<void> }
 
 /** Where a host that runs approved work says so: its pid, its serve's URL, and its board as jobs name it (boardOf). */
+/** Where each task's clone goes: PARADE_WORKTREES, or ~/scratch/parade/worktrees. */
+export const worktreeRootOf = (env: Env): string => env.PARADE_WORKTREES ?? join(homedir(), 'scratch', 'parade', 'worktrees')
+
 export const hostRecord = (env?: Env): string => join(stateDir(env), 'host.json')
 
 /**
@@ -153,8 +157,11 @@ export async function startEngine(opts: { team: Board; dir: string; env?: Env; p
   } catch (error) {
     return notRun(`mu serve didn't start: ${(error as Error).message}`)
   }
-  const worktreeRoot = opts.worktreeRoot ?? env.PARADE_WORKTREES ?? join(homedir(), 'scratch', 'parade', 'worktrees')
+  const worktreeRoot = opts.worktreeRoot ?? worktreeRootOf(env)
   mkdirSync(worktreeRoot, { recursive: true, mode: 0o700 })
+  // Sandboxed runs need a mu no worker can write; say so at start rather than at each refused run.
+  const noMu = muRefusal(env.PATH, [ROOT, worktreeRoot], 'the version in package.json')
+  if (noMu) log(`sandboxed work won't start: ${noMu}`)
   const mu = opts.mu ?? join(ROOT, 'node_modules', '.bin', 'mu')
   const words = workerCommand(env, log)
   const spawn = words ? swapAgent(muSpawn({ mu, cwd: worktreeRoot }), words) : undefined

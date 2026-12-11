@@ -14,13 +14,13 @@ import { basename, dirname, isAbsolute, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import type { Board } from '@openmuster/muster'
 import { config } from '../parade.config.ts'
-import { hostRecord, GUARD } from '../lib/engine.ts'
+import { hostRecord, GUARD, worktreeRootOf } from '../lib/engine.ts'
 import { GIT, GIT_ENV } from '../lib/guard-match.ts'
 import { updateJob } from '../lib/job-write.ts'
 import { boardOf, cardHash, JOB_LABEL, jobsDir, loadJob, newJobId, saveJob, type Job } from '../lib/jobs.ts'
 import { JOB_CAP, TASK_CAP } from '../lib/lead.ts'
 import { allowedHosts, verifyCommand } from '../lib/run-args.ts'
-import { channelRefusal, secretsAtBase } from '../lib/start-refusals.ts'
+import { channelRefusal, muRefusal, secretsAtBase } from '../lib/start-refusals.ts'
 import { alive } from '../lib/supervisor.ts'
 import { validWorker } from '../lib/trust.ts'
 
@@ -172,6 +172,9 @@ async function team(): Promise<Board> {
   return (await import('../lib/board.ts')).team
 }
 
+/** The muster parade is built against, to install the same one outside the repository. */
+const muVersion = (): string => (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { dependencies: Record<string, string> }).dependencies['@openmuster/muster'] ?? 'latest'
+
 async function start(args: string[]): Promise<void> {
   const path = args.find((arg) => !arg.startsWith('--')) ?? refuse('usage: pnpm job start <card.json>')
   const yes = args.includes('--yes')
@@ -181,6 +184,10 @@ async function start(args: string[]): Promise<void> {
   const sha = baseCommit(card.repo, card.base)
   const secrets = secretsAtBase(card.repo, sha)
   if (secrets) refuse(secrets)
+  if (card.access === 'sandboxed') {
+    const mu = muRefusal(env.PATH, [card.repo, worktreeRootOf(env)], muVersion())
+    if (mu) refuse(mu)
+  }
   const pnpm = card.tasks.some((task) => task.check) ? (pnpmPath() ?? refuse("pnpm isn't on your PATH, and a check installs with it")) : null
   const running = await hostBoard()
   if (running === null) refuse(DOWN)
