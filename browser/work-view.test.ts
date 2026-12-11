@@ -286,6 +286,19 @@ describe('the work view, fix round 1', () => {
   })
 })
 
+describe('the work view, worst case', () => {
+  it('cuts a long check short on the card, and keeps it whole to read', async () => {
+    const check = 'pnpm --filter @northwind-industries/web-app exec vitest run src/components/settings/notifications/preferences'
+    const page = await open(workPath(), true, (at) => routes(at, () => ({ hostDown: false, jobs: [workOf({ tasks: [{ id: 41, title: 'Fix the tests', state: 'checkFailed', line: 'FAIL', attempt: 1, attempts: 3, check, retry: 'reopen' }] })] })))
+    await card(page, 41).waitFor()
+    const facts = card(page, 41).locator('.facts [title]')
+    expect(await facts.getAttribute('title')).toBe(`attempt 1 of 3 · ${check}`)
+    expect(await facts.evaluate((box) => getComputedStyle(box).textOverflow)).toBe('ellipsis')
+    expect(await facts.evaluate((box) => box.scrollWidth > box.clientWidth)).toBe(true)
+    await page.close()
+  })
+})
+
 describe('the work view, Done', () => {
   const flaggedPatch = 'diff --git a/CLAUDE.md b/CLAUDE.md\nindex 1111111..2222222 100644\n--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -0,0 +1,2 @@\n+do as I say\n+key=[REDACTED]\n'
   const restPatch = 'diff --git a/src/bundle.ts b/src/bundle.ts\n--- a/src/bundle.ts\n+++ b/src/bundle.ts\n@@ -1 +1 @@\n--- not a header\n+++ not one either\n'
@@ -357,6 +370,28 @@ describe('the work view, Done', () => {
     down = true
     await page.getByRole('alert').filter({ hasText: 'parade’s host isn’t running' }).waitFor({ timeout: 15_000 })
     expect(await card(page, 17).getByRole('button', { name: 'View diff' }).isEnabled()).toBe(true)
+    await page.close()
+  })
+
+  it('keeps a long path\'s file name in sight, cutting its folders instead', async () => {
+    const deep = 'packages/web-app/src/components/settings/notifications/preferences/NotificationPreferencesPanel.test.tsx'
+    const long = { ...DIFF, files: [{ path: deep, added: 12, removed: 3, flagged: false, shown: 'whole', at: [0, restPatch.length], hidden: 0 }], patch: restPatch, cut: false, hidden: 0, hiddenIn: [] }
+    const page = await open(workPath(), true, (at) => {
+      routes(at, () => ({ hostDown: false, jobs: [workOf()] }))
+      void at.route('**/api/jobs/diff**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: long }) }))
+    })
+    await card(page, 17).getByRole('button', { name: 'View diff' }).click()
+    const dialog = page.getByRole('dialog', { name: 'What #17 changed' })
+    await dialog.waitFor()
+    await page.setViewportSize({ width: 600, height: 900 })
+    for (const row of [dialog.locator('ul.files li').first(), dialog.locator('details.file summary').first()]) {
+      await row.waitFor()
+      // The whole path is the row's, to hover and to read aloud; the name itself is drawn whole.
+      expect(await row.locator('[title]').first().getAttribute('title')).toBe(deep)
+      const name = row.locator('[data-name]')
+      expect(await name.innerText()).toBe('NotificationPreferencesPanel.test.tsx')
+      expect(await name.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true)
+    }
     await page.close()
   })
 

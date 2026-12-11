@@ -45,6 +45,20 @@ function kindsOf(lines: string[]): Kind[] {
   })
 }
 
+/**
+ * A path in one line: its folders cut short at their end when it doesn't fit, its file name drawn whole (and cut only
+ * once the folders are gone). Paths differ at their end, so an end cut would make many look the same.
+ */
+function Path({ path }: { path: string }) {
+  const at = path.lastIndexOf('/') + 1
+  return (
+    <span className="flex min-w-0 flex-1 font-mono" title={path}>
+      {at > 0 && <span className="min-w-0 shrink truncate">{path.slice(0, at)}</span>}
+      <span data-name className="max-w-full min-w-0 shrink-0 truncate">{path.slice(at)}</span>
+    </span>
+  )
+}
+
 const SHOWN_WORDS: Record<DiffFile['shown'], string | null> = { whole: null, part: 'partly shown', none: 'not shown' }
 
 /** One file's part of the patch, its lines drawn only while it is open. Flagged files start open. */
@@ -56,7 +70,7 @@ function FileDiff({ file, patch }: { file: DiffFile; patch: string }) {
     <details className="file group rounded-md border" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="flex min-h-8 min-w-0 cursor-pointer items-center gap-2 px-2.5 py-1 text-xs [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden className="size-3.5 flex-none text-muted-foreground transition-transform duration-150 ease-out group-open:rotate-90 motion-reduce:transition-none" />
-        <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path}</span>
+        <Path path={file.path} />
         {file.flagged && <Badge variant="warning" size="sm">flagged</Badge>}
         {file.hidden > 0 && <Badge variant="info" size="sm">{file.hidden} hidden</Badge>}
         {SHOWN_WORDS[file.shown] && <span className="flex-none text-warn">{SHOWN_WORDS[file.shown]}</span>}
@@ -124,7 +138,7 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
                 <ul className="files m-0 flex max-h-48 list-none flex-col overflow-auto [scrollbar-width:thin] rounded-md border p-0">
                   {diff.files.map((file, at) => (
                     <li key={at} data-flagged={file.flagged ? '' : undefined} data-shown={file.shown} data-hidden={file.hidden > 0 ? '' : undefined} className={cn('flex min-w-0 items-center gap-2 border-b px-2.5 py-1 text-xs last:border-b-0', file.flagged && 'bg-warning/[0.06]')}>
-                      <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path}</span>
+                      <Path path={file.path} />
                       {file.flagged && <Badge variant="warning" size="sm">flagged</Badge>}
                       {file.hidden > 0 && <Badge variant="info" size="sm">{file.hidden} hidden</Badge>}
                       {SHOWN_WORDS[file.shown] && <span className="flex-none text-warn">{SHOWN_WORDS[file.shown]}</span>}

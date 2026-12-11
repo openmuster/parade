@@ -91,6 +91,8 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
   const act = (body: Record<string, unknown>) => actions.act({ ...body, job: work.id, ...(body.do === 'jobStop' ? {} : { task: task.id }) })
 
   let facts: ReactNode = null
+  // The facts are one line, cut short: what is cut is read whole on hover. A check or a hold can run long.
+  let factsWhole: string | undefined
   let main: ReactNode = null
   let note: string | null = null
   switch (task.state) {
@@ -104,10 +106,12 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
       break
     case 'needs':
       facts = task.hold && task.asked === undefined ? `held: ${task.hold}` : 'asks you'
+      factsWhole = facts as string
       if (task.asked === undefined) main = <Button size="sm" variant="outline" onClick={() => actions.openTask(task.id)}>Open the thread</Button>
       break
     case 'checkFailed':
       facts = <>attempt {task.attempt} of {task.attempts}{task.check ? <> · <code className="font-mono">{task.check}</code></> : null}</>
+      if (task.check) factsWhole = `attempt ${task.attempt} of ${task.attempts} · ${task.check}`
       note = task.retry ? null : cantRetry(work.closed)
       main = press('retry', 'Retry', () => act({ do: 'jobRetry' }), { off: note })
       break
@@ -141,7 +145,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
       </div>
       {/* Two lines kept, said or not, so the card is as tall in every state. */}
       <p className={cn('line m-0 line-clamp-2 min-h-[2lh] text-sm break-words text-foreground/90', (task.state === 'waiting' || task.state === 'lead') && 'text-muted-foreground')}>{task.line}</p>
-      <div className="facts flex h-5 min-w-0 items-center truncate text-xs text-muted-foreground tabular-nums">{facts}</div>
+      <div className="facts flex h-5 min-w-0 items-center text-xs text-muted-foreground tabular-nums"><span className="min-w-0 truncate" title={factsWhole}>{facts}</span></div>
       {task.state === 'needs' && task.asked !== undefined && <Question work={work} task={task} actions={actions} />}
       <div className="flex h-8 items-center gap-2" role="group" aria-label={`What to do with #${task.id}`}>
         {main}

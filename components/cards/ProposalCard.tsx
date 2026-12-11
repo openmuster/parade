@@ -68,8 +68,8 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
       <li key={at} className="flex flex-col gap-0.5 py-1.5" data-task={at}>
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-muted-foreground tabular-nums">{at + 1}.</span>
-          <span className="font-medium break-words">{task.title}</span>
-          <span className="text-xs text-muted-foreground">as {task.worker}</span>
+          <span className="min-w-0 font-medium wrap-anywhere">{task.title}</span>
+          <span className="min-w-0 text-xs text-muted-foreground wrap-anywhere">as {task.worker}</span>
           {task.waitsOn.length > 0 && <span className="text-xs text-muted-foreground">waits on {task.waitsOn.map((on) => on + 1).join(', ')}</span>}
         </div>
         {editing ? (
@@ -82,7 +82,7 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
             {task.check ? <>check: <code className="break-all">{task.check}</code></> : <span className="text-muted-foreground">no check</span>}
           </div>
         )}
-        {details && <p className="ps-5 text-sm whitespace-pre-wrap break-words" data-slot="task-text">{task.text}</p>}
+        {details && <p className="ps-5 text-sm whitespace-pre-wrap wrap-anywhere" data-slot="task-text">{task.text}</p>}
       </li>
     )
   }
@@ -91,7 +91,7 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
     <Card size="xs" variant="outline" data-slot="proposal-card" data-full={full ? '' : undefined} className={cn('my-2 max-w-xl gap-2 bg-raise/50 whitespace-normal', full && 'border-destructive')} aria-label={`Lead's proposal: ${proposal.title}`} role="group">
       <CardHeader className="flex flex-col gap-0.5">
         <span className="text-xs text-muted-foreground">Lead’s proposal · {TYPE_NAMES[proposal.type]} · {plural(n, 'task')}{proposal.estimate !== null && <> · about ${proposal.estimate} (lead’s estimate)</>}</span>
-        <span dir="auto" className="font-semibold text-balance break-words">{proposal.title}</span>
+        <span dir="auto" className="font-semibold text-balance wrap-anywhere">{proposal.title}</span>
         {proposal.suggestSplit && <span role="note" className="text-sm text-warn">More than 8 tasks: consider splitting this into smaller pieces of work.</span>}
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
@@ -119,8 +119,8 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
           <DescriptionList size="sm">
             <Item term="Questions go to">{proposal.questions === 'lead' ? 'lead first' : 'me'}</Item>
             <Item term="Access"><span className={cn(full && 'font-medium text-destructive')}>{full ? 'Full access' : 'Sandboxed'}</span></Item>
-            <Item term="Hosts">{proposal.hosts.length ? proposal.hosts.join(', ') : 'board only'}</Item>
-            <Item term="Repo"><span className="font-mono break-all">{proposal.repo}</span> at <span className="font-mono">{proposal.base}</span></Item>
+            <Item term="Hosts"><span className="wrap-anywhere">{proposal.hosts.length ? proposal.hosts.join(', ') : 'board only'}</span></Item>
+            <Item term="Repo"><span className="font-mono break-all">{proposal.repo}</span> at <span className="font-mono break-all">{proposal.base}</span></Item>
             <Item term="Budget">${proposal.budget} a task</Item>
             <Item term="Time limit">{proposal.timeout}</Item>
           </DescriptionList>

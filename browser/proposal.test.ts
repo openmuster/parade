@@ -167,6 +167,23 @@ describe('the proposal card', () => {
     await page.close()
   })
 
+  it('keeps a worst-case proposal inside its card: one long word in a title, a commit for a base, a long worker name', async () => {
+    hostRuns(true)
+    const NAME = 'Rename useNotificationPreferencesSubscriptionManagerContextProvider to usePreferences'
+    const long = { title: NAME, text: 'All of it.', worker: 'frontend-reviewer-with-a-very-long-profile-name', check: 'pnpm --filter @northwind-industries/web-app exec vitest run src/settings/notifications', waitsOn: [] }
+    const { channel, root } = await workThread(block(proposalOf([long], { type: 'task', title: NAME, base: '0123456789abcdef0123456789abcdef01234567', hosts: ['registry.npmjs.org', 'objects.githubusercontent.com', 'northwind-industries-holdings.jfrog.io'] })))
+    const page = await open(`/?c=${channel}&t=${root}`)
+    await card(page).waitFor()
+    // Nothing runs past the card's edge: every word wraps inside it.
+    expect(await card(page).evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0)
+    const edge = (await card(page).boundingBox())!
+    for (const part of await card(page).locator('[data-task] span, dd').all()) {
+      const box = (await part.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual(edge.x + edge.width + 0.5)
+    }
+    await page.close()
+  })
+
   it('shows a block that does not parse as its text, with "ask again"', async () => {
     hostRuns(true)
     const { channel, root } = await workThread(block(proposalOf([task(1, [1])])))
