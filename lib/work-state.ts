@@ -89,7 +89,7 @@ export type Said = {
   report: string | null
   /** The host's latest escalation to the owner, parsed. */
   escalation: Escalation | null
-  /** A branch named in the thread, for a done task when no host says its serve's address. */
+  /** A branch named in the thread. Shown on a done task only when neither the job's record nor a host's address names one; the diff never uses it. */
   branch: string | null
 }
 
@@ -138,8 +138,9 @@ export function taskState(input: { job: Job; entry: JobTask; task: Task | null; 
   const exit = run?.exit !== undefined ? { exit: run.exit } : {}
   if (!task) return { ...base, state: 'stopped', line: `#${id} isn't on the board` }
   if (task.state === 'completed') {
-    // The branch the runner named in the thread is the one it brought in; the address is only how it is worked out.
-    const branch = said.branch ?? (input.served ? taskBranch(input.served, id) : null)
+    // The branch the host recorded, else the one the serve's address names: a worker's words never choose it. One the
+    // thread names is shown only when neither can say, and the diff view never reads it.
+    const branch = job.branches?.[id]?.branch ?? (input.served ? taskBranch(input.served, id) : null) ?? said.branch
     return { ...base, state: 'done', line: lineOf(task.result) || 'Done', ...(branch ? { branch } : {}) }
   }
   if (task.state === 'canceled') return { ...base, state: 'stopped', line: 'Canceled', retry: null }

@@ -1,12 +1,14 @@
 // GET /api/jobs/diff?job=<job>&task=<id> → { branch, base, tip, files, patch, cut, commands } (lib/job-diff.ts): what a
 // done task changed, for the owner to review before merging it by hand (spec section 9). Always asks for the key, on
 // this machine too, as GET /api/jobs does: a diff is the owner's code. Only the job and the task are read from the
-// query; the branch is the one the work view names for the task, and the range is from the job's record. Nothing is
+// query; the branch is the one the host recorded in the job (or its serve's address names), never one a thread
+// names, and the range is from the job's record. Nothing is
 // merged: there is no write here, and GET is all this route takes.
 import { team } from '@/lib/board'
 import { refused } from '@/lib/guard'
 import { jobDiff, NotFound } from '@/lib/job-diff'
-import { boardOf, loadJob } from '@/lib/jobs'
+import { hostUrl } from '@/lib/host-record'
+import { boardOf, loadJob, taskBranch } from '@/lib/jobs'
 import { failed, ok } from '@/lib/respond'
 import { detailOf, workList } from '@/lib/work-state'
 
@@ -26,11 +28,16 @@ export async function GET(request: Request): Promise<Response> {
     if (!job || job.board !== (await boardOf(team))) return missing('No such work on this board.')
     const task = Number(said)
     if (!job.tasks.some((entry) => entry.id === task)) return missing(`#${task} isn't a task of this work.`)
-    // The branch as the work view names it for this task, and only a done task's.
-    const shown = detailOf(await workList(team, process.env), job.id).job?.tasks.find((entry) => entry.id === task)
-    if (!shown || shown.state !== 'done' || !shown.branch) return missing(`#${task} isn't done, so it has no branch to review yet.`)
-    if (!new RegExp(`^muster/[0-9a-f]{8}/${task}$`).test(shown.branch)) return missing(`#${task}'s branch isn't one parade can name.`)
-    return ok(await jobDiff(job, task, shown.branch))
+    // Only a done task's, as the work view reads it. The view reads the latest work only.
+    const work = detailOf(await workList(team, process.env), job.id).job
+    if (!work) return missing('This work is older than the work parade keeps in view: only recent work is kept. Review its branch with git.')
+    if (work.tasks.find((entry) => entry.id === task)?.state !== 'done') return missing(`#${task} isn't done, so it has no branch to review yet.`)
+    // The branch the host recorded, else the one its serve's address names: never one a thread names.
+    const served = hostUrl(process.env)
+    const branch = job.branches?.[task]?.branch ?? (served ? taskBranch(served, task) : null)
+    if (!branch) return missing("The host hasn't seen this task's branch yet: start parade's host, and it looks.")
+    if (!new RegExp(`^muster/[0-9a-f]{8}/${task}$`).test(branch)) return missing(`#${task}'s branch isn't one parade can name.`)
+    return ok(await jobDiff(job, task, branch))
   } catch (error) {
     if (error instanceof NotFound) return missing(error.message)
     return failed(error)

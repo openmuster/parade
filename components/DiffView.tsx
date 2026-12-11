@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { read, Refused } from '@/lib/client'
-import type { JobDiff } from '@/lib/job-diff'
+import type { DiffFile, JobDiff } from '@/lib/job-diff'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/parade/button'
 import { Alert, AlertDescription, AlertTitle } from '@keystoneui/react/alert'
@@ -14,18 +14,65 @@ import { Spinner } from '@keystoneui/react/spinner'
 /** A count, or a dash for a binary file's. */
 const count = (n: number | null): string => (n === null ? '–' : String(n))
 
-/** How a patch line reads: added, removed, a file's or a hunk's header, or context. */
-const tone = (line: string): string =>
-  line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff --git') ? 'font-semibold text-foreground'
-    : line.startsWith('@@') ? 'text-muted-foreground'
-      : line.startsWith('+') ? 'bg-success/10 text-success-text'
-        : line.startsWith('-') ? 'bg-destructive/10 text-destructive'
-          : 'text-foreground/85'
+type Kind = 'header' | 'hunk' | 'added' | 'removed' | 'context'
+
+const LOOK: Record<Kind, string> = {
+  header: 'font-semibold text-foreground',
+  hunk: 'text-muted-foreground',
+  added: 'bg-success/10 text-success-text',
+  removed: 'bg-destructive/10 text-destructive',
+  context: 'text-foreground/85',
+}
+
+/**
+ * Each line of one file's part of the patch, by kind. A file's header is its `diff --git` line and the lines after it
+ * up to its first hunk; past that, `+++` and `---` are an added and a removed line like any other.
+ */
+function kindsOf(lines: string[]): Kind[] {
+  let header = false
+  return lines.map((line) => {
+    if (line.startsWith('diff --git ')) {
+      header = true
+      return 'header'
+    }
+    if (line.startsWith('@@')) {
+      header = false
+      return 'hunk'
+    }
+    if (header) return 'header'
+    return line.startsWith('+') ? 'added' : line.startsWith('-') ? 'removed' : 'context'
+  })
+}
+
+const SHOWN_WORDS: Record<DiffFile['shown'], string | null> = { whole: null, part: 'partly shown', none: 'not shown' }
+
+/** One file's part of the patch, its lines drawn only while it is open. Flagged files start open. */
+function FileDiff({ file, patch }: { file: DiffFile; patch: string }) {
+  const [open, setOpen] = useState(file.flagged)
+  const lines = open && file.at ? patch.slice(file.at[0], file.at[1]).replace(/\n$/, '').split('\n') : []
+  const kinds = kindsOf(lines)
+  return (
+    <details className="file rounded-md border" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="flex min-w-0 cursor-pointer items-center gap-2 px-2.5 py-1 text-xs">
+        <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path}</span>
+        {file.flagged && <Badge variant="warning" size="sm">flagged</Badge>}
+        {file.hidden > 0 && <Badge variant="info" size="sm">{file.hidden} hidden</Badge>}
+        {SHOWN_WORDS[file.shown] && <span className="flex-none text-warn">{SHOWN_WORDS[file.shown]}</span>}
+      </summary>
+      {open && (
+        <pre tabIndex={0} aria-label={`The patch of ${file.path}`} className="patch m-0 max-h-[50dvh] overflow-auto border-t bg-panel py-2 font-mono text-xs leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+          {lines.map((line, at) => <span key={at} data-line={kinds[at]} className={cn('block px-3 whitespace-pre', LOOK[kinds[at]!])}>{line || ' '}</span>)}
+        </pre>
+      )}
+    </details>
+  )
+}
 
 /**
  * A done task's changes, for review before merging (spec section 9): the files, the ones that steer later agents or
- * the install flagged and listed first, the commands to merge by hand, to copy, and the patch, redacted and cut at
- * 512 KB. Parade merges nothing: there is no merge button, only the commands.
+ * the install flagged and listed first, how many values redaction hid and where, the commands to merge the commit
+ * reviewed by hand, to copy, and the patch, one section per file, cut at 512 KB. Parade merges nothing: there is no
+ * merge button, only the commands.
  */
 export function DiffView({ job, task, open, onClose }: { job: string; task: number; open: boolean; onClose: () => void }) {
   const [diff, setDiff] = useState<JobDiff | null>(null)
@@ -43,6 +90,7 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
   }, [open, job, task])
 
   const flagged = diff?.files.filter((file) => file.flagged) ?? []
+  const range = diff ? `git diff ${diff.base}..${diff.tip}` : ''
   return (
     <Modal open={open} onOpenChange={(next) => { if (!next) onClose() }}>
       <ModalContent size="xl" scrollBehavior="inside" className="diff-view">
@@ -62,14 +110,22 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
                 <AlertDescription>These steer later agents or the install: instructions, CI, hooks, package and registry config.</AlertDescription>
               </Alert>
             )}
+            {diff.hidden > 0 && (
+              <p className="hidden-values m-0 text-xs text-pretty text-warn">
+                {diff.hidden === 1 ? '1 value' : `${diff.hidden} values`} hidden in this patch: read them with <code className="font-mono select-all">{range}</code> before merging.
+              </p>
+            )}
             <section aria-label="Files changed" className="flex flex-col gap-1">
               <h3 className="text-xs font-medium text-muted-foreground">{diff.files.length === 1 ? '1 file' : `${diff.files.length} files`}</h3>
+              {diff.cut && <p className="files-cut m-0 text-xs text-warn">The patch is cut at 512 KB: the files marked are partly shown or not shown. See them whole with <code className="font-mono select-all">{range}</code>.</p>}
               {diff.files.length === 0 ? <p className="m-0 text-sm text-muted-foreground">This branch changes nothing from where it started.</p> : (
                 <ul className="files m-0 flex max-h-48 list-none flex-col overflow-auto rounded-md border p-0">
-                  {diff.files.map((file) => (
-                    <li key={file.path} data-flagged={file.flagged ? '' : undefined} className={cn('flex min-w-0 items-center gap-2 border-b px-2.5 py-1 text-xs last:border-b-0', file.flagged && 'bg-warning/[0.06]')}>
+                  {diff.files.map((file, at) => (
+                    <li key={at} data-flagged={file.flagged ? '' : undefined} data-shown={file.shown} data-hidden={file.hidden > 0 ? '' : undefined} className={cn('flex min-w-0 items-center gap-2 border-b px-2.5 py-1 text-xs last:border-b-0', file.flagged && 'bg-warning/[0.06]')}>
                       <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path}</span>
                       {file.flagged && <Badge variant="warning" size="sm">flagged</Badge>}
+                      {file.hidden > 0 && <Badge variant="info" size="sm">{file.hidden} hidden</Badge>}
+                      {SHOWN_WORDS[file.shown] && <span className="flex-none text-warn">{SHOWN_WORDS[file.shown]}</span>}
                       <span className="flex-none font-mono tabular-nums text-success-text">+{count(file.added)}</span>
                       <span className="flex-none font-mono tabular-nums text-destructive">−{count(file.removed)}</span>
                     </li>
@@ -80,8 +136,8 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
             <section aria-label="Merge it yourself" className="flex flex-col gap-1">
               <h3 className="text-xs font-medium text-muted-foreground">Merge it yourself, in the repository</h3>
               <ul className="commands m-0 flex list-none flex-col gap-1 p-0">
-                {diff.commands.map((command) => (
-                  <li key={command.command} className="flex min-w-0 items-center gap-2 rounded-md border bg-panel py-1 ps-2.5 pe-1">
+                {diff.commands.map((command, at) => (
+                  <li key={at} className="flex min-w-0 items-center gap-2 rounded-md border bg-panel py-1 ps-2.5 pe-1">
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs text-muted-foreground">{command.label}</span>
                       <code className="block truncate font-mono text-xs select-all" title={command.command}>{command.command}</code>
@@ -92,10 +148,7 @@ export function DiffView({ job, task, open, onClose }: { job: string; task: numb
               </ul>
             </section>
             <section aria-label="Patch" className="flex min-w-0 flex-col gap-1">
-              {diff.cut && <p className="cut m-0 text-xs text-warn">The patch is cut at 512 KB. The files above are all of them; see the rest with <code className="font-mono select-all">git diff {diff.base.slice(0, 12)}..{diff.tip.slice(0, 12)}</code>.</p>}
-              <pre tabIndex={0} aria-label={`The patch of #${task}`} className="patch m-0 max-h-[50dvh] min-h-24 overflow-auto rounded-md border bg-panel py-2 font-mono text-xs leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                {diff.patch.replace(/\n$/, '').split('\n').map((line, at) => <span key={at} className={cn('block px-3 whitespace-pre', tone(line))}>{line || ' '}</span>)}
-              </pre>
+              {diff.files.map((file, at) => (file.at ? <FileDiff key={at} file={file} patch={diff.patch} /> : null))}
             </section>
           </div>
         )}

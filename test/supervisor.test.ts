@@ -935,6 +935,9 @@ describe('merge approvals', () => {
     expect(ownerGit('log', '-1', '--format=%s', `refs/heads/${branchOf(id)}`)).toBe(`work for ${id}`)
     expect(ownerGit('rev-parse', 'HEAD')).toBe(base)
     await until('the job closed', () => loadJob(j.id, env)?.closed === true)
+    // The branch as the host found it, which the diff view reads: never one a thread names.
+    await until('the branch recorded', () => loadJob(j.id, env)?.branches?.[id] !== undefined)
+    expect(loadJob(j.id, env)?.branches).toEqual({ [id]: { branch: branchOf(id), tip: ownerGit('rev-parse', `refs/heads/${branchOf(id)}`) } })
     expect(loadJob(j.id, env)?.guarded).toBeUndefined()
     expect((await replies(id)).some((text) => text.includes('guarded'))).toBe(false)
   }, SLOW)

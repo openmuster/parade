@@ -1,30 +1,44 @@
 // What a done task changed, for the owner to review before merging it by hand (spec section 9): its branch against
 // the commit it started from, in the owner's repository, with the paths that steer later agents or the install
-// (lib/guard-match.ts isGuardedName) flagged and listed first, and the commands to merge it. Nothing here merges,
-// writes a ref or touches a working tree: git only reads, as the stage merge runs it (lib/stages.ts SAFE and
-// LOCAL_ONLY on top of GIT_ENV), and never with a diff driver, textconv or pager the repository's config names.
+// (lib/guard-match.ts isGuardedName) flagged, listed first, and their hunks first in the patch, and the commands to
+// merge the very commit reviewed. Nothing here merges, writes a ref or touches a working tree: git only reads, as the
+// stage merge runs it (lib/stages.ts SAFE and LOCAL_ONLY on top of GIT_ENV), and never with a diff driver, textconv
+// or pager the repository's config names.
 //
-// The patch is a worker's words: it goes through redact() before the page gets it, and is cut at a line past
-// PATCH_CAP. The file list is read apart from the patch, so it stays whole when the patch is cut.
+// The patch is a worker's words: each line goes through redaction on its own, so nothing hidden reaches past its
+// line (a PEM key's body lines are hidden up to its END, within its file), and how many values were hidden is said,
+// with the files they are in. The patch is cut past PATCH_CAP, and each file says whether it is shown. The file list
+// is read apart from the patch, so it stays whole when the patch is cut.
 import { spawn } from 'node:child_process'
 import { GIT, GIT_ENV, isGuardedName } from './guard-match.ts'
 import { stageBranch, type Job } from './jobs.ts'
-import { redact } from './redact.ts'
+import { redact, redactCounted } from './redact.ts'
 import { LOCAL_ONLY, SAFE, stageStart } from './stages.ts'
 
 /** The most of a patch the page gets, in bytes. */
 export const PATCH_CAP = 512 * 1024
 /** The most a file list may take, in bytes, before git is stopped: far past any list a page can show. */
 const LIST_CAP = 16 * 1024 * 1024
+/** The most flagged paths named to git one by one to put their hunks first; past it, the patch keeps git's order. */
+const FLAGGED_FIRST_MAX = 1000
+/** A line longer than this that doesn't fit is cut short with LINE_CUT, rather than left out with all after it. */
+const LONG_LINE = 4096
+const LINE_CUT = ' … [line cut]'
 
-export type DiffFile = { path: string; added: number | null; removed: number | null; flagged: boolean }
+/** How much of a file's hunks the patch holds. */
+export type Shown = 'whole' | 'part' | 'none'
+/**
+ * A file the branch changes. `added` and `removed` are null for a binary file. `at`: where its part of the patch is,
+ * as string offsets into `patch`, null when none of it is shown. `hidden`: values redacted in its shown part.
+ */
+export type DiffFile = { path: string; added: number | null; removed: number | null; flagged: boolean; shown: Shown; at: [number, number] | null; hidden: number }
 /** A command to copy, and what it does. */
 export type MergeCommand = { label: string; command: string }
 /**
- * GET /api/jobs/diff. `base` and `tip`: the commits diffed, `base..tip`. `added` and `removed` are null for a binary
- * file. `cut`: the patch was longer than PATCH_CAP and ends at the last whole line that fits.
+ * GET /api/jobs/diff. `base` and `tip`: the commits diffed, `base..tip`. `cut`: some file isn't shown whole.
+ * `hidden`: values redacted in the patch, in the files `hiddenIn` names.
  */
-export type JobDiff = { branch: string; base: string; tip: string; files: DiffFile[]; patch: string; cut: boolean; commands: MergeCommand[] }
+export type JobDiff = { branch: string; base: string; tip: string; files: DiffFile[]; patch: string; cut: boolean; hidden: number; hiddenIn: string[]; commands: MergeCommand[] }
 
 /** What a page asked for that isn't there to show: answered as 404, with these words. */
 export class NotFound extends Error {}
@@ -38,6 +52,7 @@ export const shellQuote = (word: string): string => `'${word.replace(/'/g, `'\\'
  * --no-textconv), which the repository's config can't undo.
  */
 const READ = ['-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false', '-c', 'diff.relative=false', '-c', 'diff.submodule=short', '-c', 'color.ui=false']
+const DIFF = ['diff', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color']
 
 type Read = { code: number; out: Buffer; over: boolean; err: string }
 
@@ -75,38 +90,144 @@ async function commitOf(repo: string, ref: string): Promise<string | null> {
   throw new Error(`git rev-parse failed in ${repo}: ${at.err.split('\n')[0]}`)
 }
 
-/** `text` cut to at most `cap` bytes, at the end of its last whole line that fits. */
-const cutAt = (text: Buffer, cap: number): Buffer => {
-  if (text.length <= cap) return text
-  const end = text.lastIndexOf(0x0a, cap - 1)
-  return end < 0 ? Buffer.alloc(0) : text.subarray(0, end + 1)
+/** Whether `ref` is a branch name as written and a branch in the repository. */
+async function isBranch(repo: string, ref: string): Promise<boolean> {
+  if (ref === '' || ref.startsWith('-')) return false
+  const format = await read(repo, ['check-ref-format', '--branch', ref], 4096)
+  if (format.code !== 0 || format.out.toString('utf8').trim() !== ref) return false
+  return (await commitOf(repo, `refs/heads/${ref}`)) !== null
 }
 
-/** `git diff --numstat -z`: `added\tremoved\tpath\0` each, `-` for a binary file's counts. */
-function filesOf(out: string): DiffFile[] {
-  const files: DiffFile[] = []
+type Listed = { path: string; added: number | null; removed: number | null; flagged: boolean }
+
+/** `git diff --numstat -z`: `added\tremoved\tpath\0` each, `-` for a binary file's counts. In git's order (by path). */
+function listOf(out: string): Listed[] {
+  const files: Listed[] = []
   for (const entry of out.split('\0')) {
     const found = /^(-|\d+)\t(-|\d+)\t([\s\S]+)$/.exec(entry)
     if (!found) continue
     const path = found[3]!
     files.push({ path, added: found[1] === '-' ? null : Number(found[1]), removed: found[2] === '-' ? null : Number(found[2]), flagged: isGuardedName(path) })
   }
-  // Flagged first, each group in git's order (by path).
-  return [...files.filter((file) => file.flagged), ...files.filter((file) => !file.flagged)].map((file) => ({ ...file, path: redact(file.path) }))
+  return files
 }
 
-/** The commands to merge the task by hand: onto the branch the card named, the task's branch, or its whole stage once merged. */
-function commandsOf(job: Job, branch: string, stage: number): MergeCommand[] {
+/** A patch as git wrote it, one piece per file in git's order (a piece starts at its `diff --git` line). `over`: its last piece was cut short. */
+function piecesOf(out: Buffer): string[] {
+  const text = out.toString('utf8')
+  const pieces: string[] = []
+  let start = text.startsWith('diff --git ') ? 0 : -1
+  let at = text.indexOf('\ndiff --git ')
+  if (start < 0 && at < 0) return text === '' ? [] : [text]
+  if (start < 0) start = 0
+  while (at >= 0) {
+    if (at + 1 > start) pieces.push(text.slice(start, at + 1))
+    start = at + 1
+    at = text.indexOf('\ndiff --git ', start)
+  }
+  pieces.push(text.slice(start))
+  return pieces.filter((piece) => piece !== '')
+}
+
+const PEM_BEGIN = /-----BEGIN ([A-Z0-9 ]+)-----/
+const R = '[REDACTED]'
+
+/**
+ * One patch line redacted on its own. `pem`: the label of a PEM block begun on an earlier line of this file and not yet
+ * ended: its lines are hidden, the diff's mark before each kept, up to its END.
+ */
+function redactLine(line: string, state: { pem: string | null }): { text: string; hidden: number } {
+  if (state.pem !== null) {
+    if (line.startsWith('@@')) return { text: line, hidden: 0 }
+    const end = `-----END ${state.pem}-----`
+    const at = line.indexOf(end)
+    if (at < 0) return { text: `${line.slice(0, 1)}${R}`, hidden: 0 }
+    state.pem = null
+    const rest = redactCounted(line.slice(at + end.length))
+    return { text: `${line.slice(0, 1)}${R}${rest.text}`, hidden: rest.hidden }
+  }
+  const begun = PEM_BEGIN.exec(line)
+  if (begun && !line.includes(`-----END ${begun[1]}-----`, begun.index)) state.pem = begun[1]!
+  return redactCounted(line)
+}
+
+/** `line` cut to at most `bytes` bytes, whole characters only. */
+function cutLine(line: string, bytes: number): string {
+  let out = line.slice(0, bytes)
+  while (Buffer.byteLength(out) > bytes) out = out.slice(0, Math.max(0, out.length - Math.ceil((Buffer.byteLength(out) - bytes) / 4) - 1))
+  // Never end on half a surrogate pair.
+  return /[\uD800-\uDBFF]$/.test(out) ? out.slice(0, -1) : out
+}
+
+/** Builds the patch, file by file, within PATCH_CAP. */
+class Patch {
+  text = ''
+  left = PATCH_CAP
+  hidden = 0
+
+  /** Adds `piece` (one file's hunks; `cutShort`: git's output stopped inside it). Says how much of it went in, where, and what it hid. */
+  add(piece: string | undefined, cutShort: boolean): { shown: Shown; at: [number, number] | null; hidden: number } {
+    if (piece === undefined || this.left <= 0) return { shown: 'none', at: null, hidden: 0 }
+    const lines = piece.split('\n')
+    // A piece ends with its newline: the last "line" is empty, or, cut short by git, the part of a line it got to.
+    const ragged = lines.pop()!
+    const start = this.text.length
+    const state = { pem: null as string | null }
+    let hidden = 0
+    let whole = !cutShort
+    const take = (line: string, partial: boolean): boolean => {
+      const done = redactLine(line, state)
+      const text = partial ? `${done.text}${LINE_CUT}` : done.text
+      const bytes = Buffer.byteLength(text) + 1
+      if (bytes <= this.left) {
+        this.text += `${text}\n`
+        this.left -= bytes
+        hidden += done.hidden
+        return true
+      }
+      // A very long line (minified code, a lockfile) is cut short rather than taking the rest of the patch with it.
+      if (Buffer.byteLength(line) > LONG_LINE && this.left > Buffer.byteLength(LINE_CUT) + 64) {
+        this.text += `${cutLine(done.text, this.left - Buffer.byteLength(LINE_CUT) - 1)}${LINE_CUT}\n`
+        this.left = 0
+        hidden += done.hidden
+      }
+      return false
+    }
+    let stopped = false
+    for (const line of lines) {
+      if (!take(line, false)) {
+        stopped = true
+        break
+      }
+    }
+    // The line git was cut short in, marked as cut.
+    if (!stopped && ragged !== '') take(ragged, true)
+    if (stopped || ragged !== '') whole = false
+    this.hidden += hidden
+    const end = this.text.length
+    if (end === start) return { shown: 'none', at: null, hidden: 0 }
+    return { shown: whole ? 'whole' : 'part', at: [start, end], hidden }
+  }
+}
+
+/** The commands to merge the task by hand: onto the branch the card named, then the commit reviewed, by its sha. */
+async function commandsOf(job: Job, branch: string, tip: string, stage: number): Promise<MergeCommand[]> {
   const commands: MergeCommand[] = []
-  if (job.ref) commands.push({ label: `Onto the branch this work started from`, command: `git switch ${shellQuote(job.ref)}` })
-  commands.push({ label: 'This task\'s branch', command: `git merge --no-ff ${shellQuote(branch)}` })
-  if (job.stages?.[stage]) commands.push({ label: `Or all of stage ${stage}, with the stages before it`, command: `git merge --no-ff ${shellQuote(stageBranch(job.id, stage))}` })
+  const merge = (name: string, commit: string) => `git merge --no-ff -m ${shellQuote(`Merge ${name}`)} ${commit}`
+  if (job.ref && (await isBranch(job.repo, job.ref))) commands.push({ label: 'Onto the branch this work started from', command: `git switch ${shellQuote(job.ref)}` })
+  const before = stage > 1 ? job.stages?.[stage - 1] : undefined
+  const earlier = stage - 1 === 1 ? 'stage 1' : `stages 1–${stage - 1}`
+  if (before) commands.push({ label: `First, ${earlier}, which this task grew from`, command: merge(stageBranch(job.id, stage - 1), before.tip) })
+  commands.push({ label: `This task's branch, at the commit reviewed${stage > 1 ? ` (also brings in ${earlier})` : ''}`, command: merge(branch, tip) })
+  const whole = job.stages?.[stage]
+  if (whole) commands.push({ label: `Or all of stage ${stage}, with the stages before it`, command: merge(stageBranch(job.id, stage), whole.tip) })
   return commands
 }
 
 /**
- * The diff of task `id`'s branch (`branch`: exactly the task's, as the work view names it) against the commit its stage
- * started from, read in the job's repository. Throws NotFound when the branch or that commit isn't there.
+ * The diff of task `id`'s branch (`branch`: the one the host recorded, or works out, never one a thread names)
+ * against the commit its stage started from, read in the job's repository. Throws NotFound when the branch or that
+ * commit isn't there.
  */
 export async function jobDiff(job: Job, id: number, branch: string): Promise<JobDiff> {
   const entry = job.tasks.find((task) => task.id === id)
@@ -126,14 +247,24 @@ export async function jobDiff(job: Job, id: number, branch: string): Promise<Job
   const range = `${base}..${tip}`
   const listed = await read(job.repo, ['diff', '--numstat', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--end-of-options', range, '--'], LIST_CAP)
   if (listed.code !== 0 || listed.over) throw new Error(listed.over ? `the file list of ${range} is longer than parade shows` : `git diff --numstat failed: ${listed.err.split('\n')[0]}`)
-  const shown = await read(job.repo, ['diff', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--end-of-options', range, '--'], PATCH_CAP)
-  if (shown.code !== 0 && !shown.over) throw new Error(`git diff failed: ${shown.err.split('\n')[0]}`)
-  let cut = shown.over || shown.out.length > PATCH_CAP
-  let patch = redact(cutAt(shown.out, PATCH_CAP).toString('utf8'))
-  // Redaction can make a line longer (`key=x` becomes `key=[REDACTED]`): cut again if it went past.
-  if (Buffer.byteLength(patch) > PATCH_CAP) {
-    patch = cutAt(Buffer.from(patch), PATCH_CAP).toString('utf8')
-    cut = true
+  const all = listOf(listed.out.toString('utf8'))
+  const flaggedFirst = all.some((file) => file.flagged) && all.filter((file) => file.flagged).length <= FLAGGED_FIRST_MAX
+  const groups: Listed[][] = flaggedFirst ? [all.filter((file) => file.flagged), all.filter((file) => !file.flagged)] : [all]
+  const flaggedNames = flaggedFirst ? groups[0]!.map((file) => file.path) : []
+  // Git reads the flagged paths' hunks first, by name and nothing else (`literal`), then the rest without them.
+  const specs: string[][] = flaggedFirst ? [flaggedNames.map((path) => `:(literal)${path}`), flaggedNames.map((path) => `:(exclude,literal)${path}`)] : [[]]
+  const patch = new Patch()
+  const files: DiffFile[] = []
+  for (const [at, group] of groups.entries()) {
+    if (group.length === 0) continue
+    const shown = patch.left > 0 ? await read(job.repo, [...DIFF, '--end-of-options', range, '--', ...specs[at]!], PATCH_CAP) : null
+    if (shown && shown.code !== 0 && !shown.over) throw new Error(`git diff failed: ${shown.err.split('\n')[0]}`)
+    const pieces = shown ? piecesOf(shown.out) : []
+    for (const [index, file] of group.entries()) {
+      const added = patch.add(pieces[index], !!shown?.over && index === pieces.length - 1)
+      files.push({ ...file, path: redact(file.path), ...added })
+    }
   }
-  return { branch, base, tip, files: filesOf(listed.out.toString('utf8')), patch, cut, commands: commandsOf(job, branch, stage) }
+  const hiddenIn = files.filter((file) => file.hidden > 0).map((file) => file.path)
+  return { branch, base, tip, files, patch: patch.text, cut: files.some((file) => file.shown !== 'whole'), hidden: patch.hidden, hiddenIn, commands: await commandsOf(job, branch, tip, stage) }
 }

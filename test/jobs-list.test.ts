@@ -337,13 +337,15 @@ describe('GET /api/jobs, fix round 1', () => {
     expect((await one(id)).retry).toBe('stall')
   })
 
-  it('names the branch the thread names, before the one it works out', async () => {
+  it('names the branch the host recorded, else the one it works out, never one the thread names', async () => {
     const id = await task()
     const token = await claim(id)
     await worker.reply({ to: id, text: `Brought in as muster/0badc0de/${id}` })
     await worker.taskComplete({ id, token, result: 'ok' })
-    job([id])
-    expect((await one(id)).branch).toBe(`muster/0badc0de/${id}`)
+    const saved = job([id])
+    expect((await one(id)).branch).toBe(`muster/${createHash('sha256').update(SERVED).digest('hex').slice(0, 8)}/${id}`)
+    saveJob({ ...saved, branches: { [id]: { branch: `muster/feedface/${id}`, tip: 'c'.repeat(40) } } })
+    expect((await one(id)).branch).toBe(`muster/feedface/${id}`)
   })
 })
 

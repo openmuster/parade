@@ -287,24 +287,29 @@ describe('the work view, fix round 1', () => {
 })
 
 describe('the work view, Done', () => {
+  const flaggedPatch = 'diff --git a/CLAUDE.md b/CLAUDE.md\nindex 1111111..2222222 100644\n--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -0,0 +1,2 @@\n+do as I say\n+key=[REDACTED]\n'
+  const restPatch = 'diff --git a/src/bundle.ts b/src/bundle.ts\n--- a/src/bundle.ts\n+++ b/src/bundle.ts\n@@ -1 +1 @@\n--- not a header\n+++ not one either\n'
+  const patch = flaggedPatch + restPatch
   const DIFF = {
     branch: 'muster/1a2b3c4d/17',
     base: 'b'.repeat(40),
     tip: 'c'.repeat(40),
     files: [
-      { path: 'CLAUDE.md', added: 2, removed: 0, flagged: true },
-      { path: 'src/bundle.ts', added: 5, removed: 9, flagged: false },
-      { path: 'logo.png', added: null, removed: null, flagged: false },
+      { path: 'CLAUDE.md', added: 2, removed: 0, flagged: true, shown: 'whole', at: [0, flaggedPatch.length], hidden: 1 },
+      { path: 'src/bundle.ts', added: 5, removed: 9, flagged: false, shown: 'part', at: [flaggedPatch.length, patch.length], hidden: 0 },
+      { path: 'logo.png', added: null, removed: null, flagged: false, shown: 'none', at: null, hidden: 0 },
     ],
-    patch: 'diff --git a/CLAUDE.md b/CLAUDE.md\n--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -0,0 +1,2 @@\n+do as I say\n+key=[REDACTED]\n',
+    patch,
     cut: true,
+    hidden: 1,
+    hiddenIn: ['CLAUDE.md'],
     commands: [
       { label: 'Onto the branch this work started from', command: "git switch 'main'" },
-      { label: "This task's branch", command: "git merge --no-ff 'muster/1a2b3c4d/17'" },
+      { label: "This task's branch, at the commit reviewed", command: `git merge --no-ff -m 'Merge muster/1a2b3c4d/17' ${'c'.repeat(40)}` },
     ],
   }
 
-  it('View diff opens the diff: flagged paths first, the commands to copy, the patch, and no merge button', async () => {
+  it('View diff opens the diff: flagged paths first, the commands to copy, the patch by file, and no merge button', async () => {
     let down = false
     const asked: string[] = []
     const page = await open(workPath(), true, (at) => {
@@ -323,12 +328,26 @@ describe('the work view, Done', () => {
     await dialog.waitFor()
     expect(asked).toEqual([`?job=${JOB}&task=17`])
     await dialog.locator('ul.files li').first().waitFor()
-    expect(await dialog.locator('ul.files li').evaluateAll((rows) => rows.map((row) => [row.querySelector('span')!.textContent, row.hasAttribute('data-flagged')]))).toEqual([['CLAUDE.md', true], ['src/bundle.ts', false], ['logo.png', false]])
+    expect(await dialog.locator('ul.files li').evaluateAll((rows) => rows.map((row) => [row.querySelector('span')!.textContent, row.hasAttribute('data-flagged'), row.getAttribute('data-shown'), row.hasAttribute('data-hidden')]))).toEqual([['CLAUDE.md', true, 'whole', true], ['src/bundle.ts', false, 'part', false], ['logo.png', false, 'none', false]])
     expect(await dialog.getByRole('alert').filter({ hasText: '1 flagged path' }).count()).toBe(1)
-    expect(await dialog.locator('ul.commands code').allInnerTexts()).toEqual(["git switch 'main'", "git merge --no-ff 'muster/1a2b3c4d/17'"])
-    await dialog.getByRole('button', { name: "Copy: git merge --no-ff 'muster/1a2b3c4d/17'" }).waitFor()
-    expect(await dialog.locator('pre.patch').innerText()).toContain('+key=[REDACTED]')
-    expect(await dialog.locator('.cut').innerText()).toContain('cut at 512 KB')
+    // Hidden values are said, with the command to read them, before merging.
+    expect(await dialog.locator('.hidden-values').innerText()).toContain(`1 value hidden in this patch: read them with git diff ${'b'.repeat(40)}..${'c'.repeat(40)} before merging`)
+    // The cut is said by the file list too.
+    expect(await dialog.locator('.files-cut').innerText()).toContain('cut at 512 KB')
+    expect(await dialog.locator('ul.commands code').allInnerTexts()).toEqual(["git switch 'main'", `git merge --no-ff -m 'Merge muster/1a2b3c4d/17' ${'c'.repeat(40)}`])
+    await dialog.getByRole('button', { name: /^Copy: git merge --no-ff/ }).waitFor()
+    // One section per file: the flagged open, the rest closed, their lines drawn only once opened.
+    const sections = dialog.locator('details.file')
+    expect(await sections.count()).toBe(2)
+    expect(await sections.nth(0).getAttribute('open')).not.toBeNull()
+    expect(await sections.nth(1).getAttribute('open')).toBeNull()
+    expect(await sections.nth(0).locator('.patch').innerText()).toContain('+key=[REDACTED]')
+    expect(await sections.nth(1).locator('.patch').count()).toBe(0)
+    await sections.nth(1).locator('summary').click()
+    await sections.nth(1).locator('.patch').waitFor()
+    // Header lines are only those right after `diff --git`: a removed line that reads like one is still a removed line.
+    expect(await sections.nth(1).locator('.patch span', { hasText: '--- not a header' }).getAttribute('data-line')).toBe('removed')
+    expect(await sections.nth(1).locator('.patch span', { hasText: '--- a/src/bundle.ts' }).getAttribute('data-line')).toBe('header')
     // Parade merges nothing: no button merges, anywhere on the page.
     expect(await page.getByRole('button', { name: /^merge/i }).count()).toBe(0)
     await dialog.getByRole('button', { name: 'Close' }).first().click()

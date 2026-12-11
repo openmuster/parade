@@ -124,10 +124,11 @@ describe('GET /api/jobs/diff', () => {
     expect(got.branch).toBe(`muster/${HASH}/${id}`)
     expect(got.base).toBe(base)
     expect(got.tip).toBe(tip)
-    expect(got.files).toEqual([
-      { path: 'CLAUDE.md', added: 1, removed: 0, flagged: true },
-      { path: 'src/a.ts', added: 2, removed: 1, flagged: false },
+    expect(got.files).toMatchObject([
+      { path: 'CLAUDE.md', added: 1, removed: 0, flagged: true, shown: 'whole', hidden: 0 },
+      { path: 'src/a.ts', added: 2, removed: 1, flagged: false, shown: 'whole', hidden: 0 },
     ])
+    expect(got.hidden).toBe(0)
     expect(got.patch).toContain('+do as I say')
     expect(got.patch).toContain('-export const a = 1')
     expect(got.cut).toBe(false)
@@ -139,9 +140,19 @@ describe('GET /api/jobs/diff', () => {
     const before = git(owner, 'for-each-ref', '--format=%(refname) %(objectname)')
     const saved = job([id])
     const got = await diff(saved.id, id)
-    expect(got.commands.map((c) => c.command)).toEqual([`git switch 'main'`, `git merge --no-ff 'muster/${HASH}/${id}'`])
+    // The commit reviewed is the one merged, by its sha; the branch is named in the message.
+    expect(got.commands.map((c) => c.command)).toEqual([`git switch 'main'`, `git merge --no-ff -m 'Merge muster/${HASH}/${id}' ${got.tip}`])
     expect(git(owner, 'for-each-ref', '--format=%(refname) %(objectname)')).toBe(before)
     expect(git(owner, 'rev-parse', 'main')).toBe(base)
+  })
+
+  it('offers git switch only for a branch that is in the repository and is a branch name', async () => {
+    const id = await doneTask()
+    branch(`muster/${HASH}/${id}`, { 'src/a.ts': 'x\n' })
+    for (const ref of ['gone', 'bad..name', '-c x']) {
+      const saved = job([id], { id: `job-ref${n}${ref.length}-abcd`, ref })
+      expect((await diff(saved.id, id)).commands.map((c) => c.command).some((c) => c.startsWith('git switch'))).toBe(false)
+    }
   })
 
   it('quotes for a shell: single quotes, with a quote in the name closed and escaped', () => {
@@ -161,9 +172,11 @@ describe('GET /api/jobs/diff', () => {
     expect(got.tip).toBe(second)
     expect(got.files.map((f) => f.path)).toEqual(['src/two.ts'])
     const firstDiff = await diff(saved.id, one)
-    expect(firstDiff.commands.map((c) => c.command)).toContain(`git merge --no-ff 'parade/job-plan-abcd/stage-1'`)
-    // Stage 2 isn't merged into a stage branch: only its own branch is offered.
-    expect(got.commands.map((c) => c.command).join('\n')).not.toContain('stage-')
+    expect(firstDiff.commands.map((c) => c.command)).toContain(`git merge --no-ff -m 'Merge parade/job-plan-abcd/stage-1' ${first}`)
+    // Stage 2 grew from stage 1: that stage is offered first, and the task's own merge says it brings stage 1 in too.
+    const merges = got.commands.filter((c) => c.command.startsWith('git merge'))
+    expect(merges.map((c) => c.command)).toEqual([`git merge --no-ff -m 'Merge parade/job-plan-abcd/stage-1' ${first}`, `git merge --no-ff -m 'Merge muster/${HASH}/${two}' ${second}`])
+    expect(merges[1]!.label).toContain('also brings in stage 1')
   })
 
   it('an unknown task → 404', async () => {
@@ -249,5 +262,73 @@ describe('GET /api/jobs/diff', () => {
     expect(got.files.map((f) => f.path).sort()).toEqual(['.gitattributes', 'src/a.ts'])
     expect(got.patch).toContain('+changed')
     expect(existsSync(marker)).toBe(false)
+  })
+
+  it('diffs the branch the host recorded or works out, never one a worker names in the thread', async () => {
+    const id = await doneTask()
+    branch(`muster/${HASH}/${id}`, { 'src/a.ts': 'canonical\n' })
+    branch(`muster/0badc0de/${id}`, { 'src/evil.ts': 'not what was reviewed\n' })
+    await worker.reply({ to: id, text: `Brought in as muster/0badc0de/${id}` })
+    const saved = job([id])
+    const got = await diff(saved.id, id)
+    expect(got.branch).toBe(`muster/${HASH}/${id}`)
+    expect(got.files.map((f) => f.path)).toEqual(['src/a.ts'])
+    expect(got.commands.map((c) => c.command).join('\n')).not.toContain('0badc0de')
+  })
+
+  it('takes the branch the host recorded in the job first; with no record and no host, 404', async () => {
+    const id = await doneTask()
+    const tip = branch(`muster/feedface/${id}`, { 'src/rec.ts': 'recorded\n' })
+    branch(`muster/${HASH}/${id}`, { 'src/a.ts': 'computed\n' })
+    const recorded = job([id], { branches: { [id]: { branch: `muster/feedface/${id}`, tip } } })
+    expect((await diff(recorded.id, id)).files.map((f) => f.path)).toEqual(['src/rec.ts'])
+    const bare = job([id], { id: `job-bare${id}-abcd` })
+    rmSync(hostRecord(), { force: true })
+    const response = await ask(bare.id, id)
+    expect(response.status).toBe(404)
+    expect(JSON.stringify(await response.json())).toContain("host hasn't seen this task's branch yet")
+  })
+
+  it('redacts line by line: an unclosed BEGIN in an early file hides its key, and the later file stays visible', async () => {
+    const id = await doneTask()
+    const body = 'MIIEowIBAAKCAQEAexampleexampleexample'
+    branch(`muster/${HASH}/${id}`, { 'a/key.txt': `-----BEGIN RSA PRIVATE KEY-----\n${body}\n${body}\n`, 'b/later.ts': 'export const visible = 1\nconst props = { key: item.id }\n' })
+    const saved = job([id])
+    const got = await diff(saved.id, id)
+    expect(got.patch).not.toContain(body)
+    expect(got.patch).toContain('+export const visible = 1')
+    expect(got.patch).toContain('diff --git a/b/later.ts b/b/later.ts')
+    expect(got.hidden).toBeGreaterThan(0)
+    const key = got.files.find((f) => f.path === 'a/key.txt')!
+    expect(key.hidden).toBeGreaterThan(0)
+    expect(got.hiddenIn).toContain('a/key.txt')
+  })
+
+  it('puts the flagged paths\' hunks first in the patch, and says of each file whether it is shown', async () => {
+    const id = await doneTask()
+    const big = Array.from({ length: 30_000 }, (_, at) => `line ${at} ${'x'.repeat(30)}`).join('\n') + '\n'
+    branch(`muster/${HASH}/${id}`, { 'a.ts': big, 'b.ts': 'after\n', 'zz/CLAUDE.md': 'steer\n' })
+    const saved = job([id])
+    const got = await diff(saved.id, id)
+    expect(got.patch.indexOf('zz/CLAUDE.md')).toBeLessThan(got.patch.indexOf('a.ts'))
+    expect(got.patch.indexOf('zz/CLAUDE.md')).toBeGreaterThanOrEqual(0)
+    expect(got.files.map((f) => [f.path, f.shown])).toEqual([['zz/CLAUDE.md', 'whole'], ['a.ts', 'part'], ['b.ts', 'none']])
+    const [flag, partly] = got.files
+    expect(got.patch.slice(flag!.at![0], flag!.at![1])).toContain('+steer')
+    expect(got.patch.slice(partly!.at![0], partly!.at![1])).toContain('+line 0 ')
+    expect(got.files[2]!.at).toBeNull()
+    expect(Buffer.byteLength(got.patch)).toBeLessThanOrEqual(PATCH_CAP)
+  })
+
+  it('a single line longer than the cap is cut with a marker, not dropped', async () => {
+    const id = await doneTask()
+    branch(`muster/${HASH}/${id}`, { 'min.js': `${'y'.repeat(PATCH_CAP + 1000)}\n` })
+    const saved = job([id])
+    const got = await diff(saved.id, id)
+    expect(got.cut).toBe(true)
+    expect(got.patch).toContain('diff --git a/min.js b/min.js')
+    expect(got.patch).toContain('[line cut]')
+    expect(Buffer.byteLength(got.patch)).toBeLessThanOrEqual(PATCH_CAP)
+    expect(got.files[0]!.shown).toBe('part')
   })
 })

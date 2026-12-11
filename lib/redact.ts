@@ -7,8 +7,9 @@ const R = '[REDACTED]'
 
 /** Whole tokens, by their makers' prefixes. Each `g`, used only with replace(), never with test(). */
 const TOKENS: RegExp[] = [
-  // A PEM block, to its END line, or to the end of the text when it was cut short.
-  /-----BEGIN [A-Z0-9 ]+-----[\s\S]*?(?:-----END [A-Z0-9 ]+-----|$)/g,
+  // A PEM block, to its own END line (the same label). A BEGIN with no END after it (the text was cut short) takes the rest of its own line
+  // and the key lines that follow (base64, a diff's +, - or space before each), and nothing past them.
+  /-----BEGIN ([A-Z0-9 ]+)-----(?:[\s\S]*?-----END \1-----|[^\n]*(?:\n[+\- ]?[A-Za-z0-9+/=]+[ \t]*(?=\n|$))*)/g,
   /\bsk-ant-[A-Za-z0-9_-]{8,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
   /\bgh[pousr]_[A-Za-z0-9]{16,}/g,
@@ -39,12 +40,21 @@ const AUTHORIZATION = /\b(Authorization:[ \t]*(?:Bearer|Basic|Token)[ \t]+)[^\s"
 /** A password in an address: `scheme://user:password@host` keeps the user. */
 const USERINFO = /(:\/\/[^\s:@/]+:)[^\s@/]+@/g
 
-export function redact(text: string): string {
+/** `text` redacted, and how many values were hidden in it. */
+export function redactCounted(text: string): { text: string; hidden: number } {
+  let hidden = 0
+  const gone = (): string => {
+    hidden++
+    return R
+  }
   let out = text
-  for (const shape of TOKENS) out = out.replace(shape, R)
-  out = out.replace(AUTHORIZATION, (whole, head: string) => (whole.slice(head.length) === R ? whole : `${head}${R}`))
-  out = out.replace(USERINFO, `$1${R}@`)
+  for (const shape of TOKENS) out = out.replace(shape, gone)
+  out = out.replace(AUTHORIZATION, (whole, head: string) => (whole.slice(head.length) === R ? whole : `${head}${gone()}`))
+  out = out.replace(USERINFO, (_whole, head: string) => `${head}${gone()}@`)
   // A value already redacted stays as it is, so redact() of its own output changes nothing.
-  const hide = (whole: string, quote: string, name: string, equals: string, value: string) => (value === R ? whole : `${quote}${name}${quote}${equals}${R}`)
-  return out.replace(ASSIGNMENT, hide).replace(CAMEL, hide).replace(CAPS, hide)
+  const hide = (whole: string, quote: string, name: string, equals: string, value: string) => (value === R ? whole : `${quote}${name}${quote}${equals}${gone()}`)
+  out = out.replace(ASSIGNMENT, hide).replace(CAMEL, hide).replace(CAPS, hide)
+  return { text: out, hidden }
 }
+
+export const redact = (text: string): string => redactCounted(text).text

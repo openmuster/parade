@@ -1,7 +1,7 @@
 // redact(): what a line from a worker's thread may show on the page. Secret-shaped strings become [REDACTED]; prose
 // and commit SHAs stay as they are.
 import { describe, expect, it } from 'vitest'
-import { redact } from '../lib/redact.ts'
+import { redact, redactCounted } from '../lib/redact.ts'
 
 const R = '[REDACTED]'
 
@@ -23,8 +23,19 @@ describe('redact', () => {
     expect(redact(`key:\n${pem}\nafter`)).toBe(`key:\n${R}\nafter`)
   })
 
-  it('redacts a PEM block cut short, to the end', () => {
+  it('redacts a PEM block cut short, to the end of its key lines', () => {
     expect(redact('-----BEGIN RSA PRIVATE KEY-----\nMIIEow')).toBe(R)
+  })
+
+  it('a BEGIN with no END takes its own line and the key lines after it, never the text past them', () => {
+    expect(redact('-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nb3BlbnNzaC1rZXk=\nconst visible = 1\n-----END CERTIFICATE-----')).toBe(`${R}\nconst visible = 1\n-----END CERTIFICATE-----`)
+    expect(redact('a -----BEGIN PRIVATE KEY----- b\ndiff --git a/x b/x\n+next')).toBe(`a ${R}\ndiff --git a/x b/x\n+next`)
+  })
+
+  it('counts what it hid', () => {
+    expect(redactCounted('API_KEY=abc and ghp_abcdefghijklmnop1234 and prose')).toEqual({ text: `API_KEY=${R} and ${R} and prose`, hidden: 2 })
+    expect(redactCounted(`API_KEY=${R}`)).toEqual({ text: `API_KEY=${R}`, hidden: 0 })
+    expect(redactCounted('nothing here')).toEqual({ text: 'nothing here', hidden: 0 })
   })
 
   it.each([

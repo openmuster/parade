@@ -455,6 +455,18 @@ export function supervisor(opts: {
     const at = await ownerGit(job.repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', `refs/heads/${branch}^{commit}`])
     // `--verify --quiet` says nothing and exits 1 for a ref that isn't there; anything else is git failing.
     const tip = at.code === 0 ? at.out.trim() : null
+    // The branch and its tip as the host found them, for the diff view: never a branch a thread names.
+    if (tip !== null && job.branches?.[id]?.tip !== tip) {
+      try {
+        await updateJob(job.id, (fresh) => {
+          if (fresh.branches?.[id]?.tip === tip && fresh.branches[id]!.branch === branch) return
+          fresh.branches = { ...fresh.branches, [id]: { branch, tip } }
+        }, env)
+      } catch (error) {
+        log(`#${id}: couldn't record ${branch} at ${tip} for the diff view, and tries again: ${message(error)}`)
+        return false
+      }
+    }
     const key = `${job.id}:${id}:${tip ?? (at.code === 1 && at.out.trim() === '' ? 'none' : 'unknown')}`
     if (looked.has(key) || (tip !== null && job.guarded?.[id]?.tip === tip)) return true
     const running = flagging.get(key)

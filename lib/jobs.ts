@@ -76,6 +76,11 @@ export type Job = {
   outside?: number[]
   /** Per completed task, the guarded files its branch changes from the base at `tip`, once the owner has been told in its thread. */
   guarded?: Record<number, { tip: string; names: string[] }>
+  /**
+   * Per completed task, its branch as the host found it in the owner's repository (the name `mu run` gives it, worked
+   * out from the serve's address) and the tip it was at. The diff view reads this, never a branch a thread names.
+   */
+  branches?: Record<number, { branch: string; tip: string }>
   /** A Plan's stages merged so far, by stage number: the next stage starts from the branch. */
   stages?: Record<number, MergedStage>
   closed: boolean
