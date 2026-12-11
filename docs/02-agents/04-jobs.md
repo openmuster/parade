@@ -210,8 +210,9 @@ n's branches (`muster/<board>/<task>`, as completing each task brought it in) in
   working tree, with git as the guard runs it: none of your global or system config, no hooks, no signing.
 - The only change to your repository is the one new branch `parade/<job>/stage-<n>`, fetched in from the clone with
   hooks off and never forced. No branch of yours is merged into or moved.
-- The job records the branch and its commit (`stages`), and stage n+1's tasks run with
-  `--base parade/<job>/stage-<n>`.
+- The job records the branch and its commit (`stages`), and stage n+1's tasks run with `--base` at that
+  commit, never the branch by name. Before each launch the host checks the branch is still at it; a branch
+  moved or deleted since holds the task for you, as below.
 
 The merge stops, and every ready task of stage n+1 is held for you as `needs_input`, when:
 
@@ -238,8 +239,8 @@ mu run <id> --as <worker> --agent claude --task-worktree --cwd <repo> --base <co
   --env npm_config_store_dir=.pnpm-store [--trust-check]
 ```
 
-- `--base` is the commit the card's base named at Start, or for a Plan's stage n > 1 the stage before's merged
-  branch, `parade/<job>/stage-<n-1>`.
+- `--base` is the commit the card's base named at Start, or for a Plan's stage n > 1 the commit the stage
+  before was merged at, as the job records it for `parade/<job>/stage-<n-1>`.
 - Full access swaps `--sandbox …` for `--bypass-permissions`, only when the stored job says `full`.
 - Never `--ready`, `--loop`, `--trust-external`, `--full` or `--fresh`.
 - The board reaches the run through the env of `mu run` itself (`MUSTER_URL`, the serve's URL, and

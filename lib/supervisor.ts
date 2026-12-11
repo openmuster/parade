@@ -33,7 +33,7 @@
 //
 // A Plan runs stage by stage (lib/stages.ts). muster readies stage n+1 once stage n has completed; before the first
 // task of stage n+1 is launched, the host merges stage n's branches into `parade/<job>/stage-<n>`, records it in the
-// job, and the task starts from that branch. A merge that stops (a conflict, guarded files, a branch missing, a stage
+// job, and the task starts from the commit merged (never the branch by name), while the branch is still at it. A merge that stops (a conflict, guarded files, a branch missing, a stage
 // branch of the owner's) holds every ready task of stage n+1 for the owner as `needs_input`, escalated so lead never
 // takes it, with the reason in the hold: no agent resolves it, and nothing of stage n+1 runs. The owner's answer
 // launches the task again, which merges again; once it merges, the rest of the stage held with it is let go.
@@ -537,8 +537,16 @@ export function supervisor(opts: {
   async function mergeOnce(id: string, stage: number): Promise<boolean> {
     const job = loadJob(id, env)
     if (!job || job.closed) return false
-    if (job.stages?.[stage]) return true
     const branch = stageBranch(job.id, stage)
+    const recorded = job.stages?.[stage]
+    if (recorded) {
+      // The next stage starts from the branch by name: it must still be the commit that was merged and looked at.
+      const at = await ownerGit(job.repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', `refs/heads/${recorded.branch}^{commit}`])
+      if (at.code === 0 && at.out.trim() === recorded.tip) return true
+      log(`${job.id}: ${recorded.branch} is ${at.code === 0 ? `at ${at.out.trim()}` : 'gone'}, not at ${recorded.tip} as merged`)
+      await holdStage(job, stage, stageReason(stage, () => `${recorded.branch} ${at.code === 0 ? 'moved' : 'is gone'} since parade merged it at ${recorded.tip}, so stage ${stage + 1} doesn't start from it. Put it back at that commit, then answer, or cancel the rest of the work.`))
+      return false
+    }
     // muster readied the next stage when this one completed; a task of it reopened since is not merged from.
     for (const task of job.tasks.filter((t) => (t.stage ?? 1) === stage)) {
       const state = (await team.task(task.id))?.state

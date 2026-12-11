@@ -26,13 +26,18 @@ describe('runArgs', () => {
     ])
   })
 
-  it('starts a Plan\'s later stage from the stage before\'s integration branch, and its first stage from the base', () => {
-    const j = job({ tasks: [{ id: 7, worker: 'claude', check: null, stage: 1 }, { id: 8, worker: 'claude', check: null, stage: 2 }, { id: 9, worker: 'claude', check: null, stage: 3 }] })
+  it('starts a Plan\'s later stage from the commit the stage before was merged at, and its first stage from the base', () => {
+    const j = job({
+      tasks: [{ id: 7, worker: 'claude', check: null, stage: 1 }, { id: 8, worker: 'claude', check: null, stage: 2 }, { id: 9, worker: 'claude', check: null, stage: 3 }],
+      stages: { 1: { branch: 'parade/job-a-1111/stage-1', tip: '1'.repeat(40) }, 2: { branch: 'parade/job-a-1111/stage-2', tip: '2'.repeat(40) } },
+    })
     const baseOf = (at: number) => {
       const argv = runArgs(j, j.tasks[at]!, opts)
       return argv[argv.indexOf('--base') + 1]
     }
-    expect([baseOf(0), baseOf(1), baseOf(2)]).toEqual(['main', 'parade/job-a-1111/stage-1', 'parade/job-a-1111/stage-2'])
+    expect([baseOf(0), baseOf(1), baseOf(2)]).toEqual(['main', '1'.repeat(40), '2'.repeat(40)])
+    // A later stage whose stage before isn't recorded as merged has nothing to start from: it is never launched.
+    expect(() => runArgs(job({ tasks: [{ id: 8, worker: 'claude', check: null, stage: 2 }] }), { id: 8, worker: 'claude', check: null, stage: 2 }, opts)).toThrow('stage 1 isn')
   })
 
   it('never ready, loop, trust-external, full or fresh, nor the board or a token', () => {

@@ -272,7 +272,7 @@ describe('the host, stage by stage', () => {
     return sup
   }
 
-  it('launches stage 2 with --base parade/<job>/stage-1, once stage 1 is merged into it', async () => {
+  it('launches stage 2 with --base at stage 1 merged into parade/<job>/stage-1', async () => {
     const { job, ids } = await plan(2, 1, (at) => ({ [`src/${at}.txt`]: `${at}\n` }))
     const [three] = ids[1]!
     expect((await team.task(three!))?.state).toBe('ready')
@@ -280,8 +280,9 @@ describe('the host, stage by stage', () => {
     await start()
     await until('stage 2 launched', () => launched(three!) !== undefined)
 
-    expect(baseOf(launched(three!)!)).toBe('parade/job-tstage-abcd/stage-1')
     const tip = git(owner, 'rev-parse', 'refs/heads/parade/job-tstage-abcd/stage-1')
+    // The commit the merge recorded, not the branch name, which could move before the run reads it.
+    expect(baseOf(launched(three!)!)).toBe(tip)
     expect(loadJob(job.id, env)?.stages).toEqual({ 1: { branch: 'parade/job-tstage-abcd/stage-1', tip } })
     expect(git(owner, 'ls-tree', '-r', '--name-only', tip).split('\n')).toEqual(expect.arrayContaining(['src/0.txt', 'src/1.txt']))
     // Stage 1's tasks are done: nothing of them runs again.
@@ -339,7 +340,22 @@ describe('the host, stage by stage', () => {
     await team.taskAnswer({ ids: [ids[1]![0]!], text: 'merged it' })
     await until('both of stage 2 launched', () => ids[1]!.every((id) => launched(id) !== undefined))
 
-    for (const id of ids[1]!) expect(baseOf(launched(id)!)).toBe('parade/job-tstage-abcd/stage-1')
+    const resolved = git(owner, 'rev-parse', 'refs/heads/parade/job-tstage-abcd/stage-1')
+    for (const id of ids[1]!) expect(baseOf(launched(id)!)).toBe(resolved)
+  }, 60_000)
+
+  it('holds the next stage, and launches nothing, when its stage branch moved since the merge', async () => {
+    const { job, ids } = await plan(2, 1, (at) => ({ [`src/${at}.txt`]: `${at}\n` }))
+    const merged = await mergeStage(owner, job, 1, { root: scratch, branchOf: (id) => `muster/${createHash('sha256').update(served.url.replace(/\/$/, '')).digest('hex').slice(0, 8)}/${id}` }) as { branch: string; tip: string }
+    saveJob({ ...job, stages: { 1: merged } }, env)
+    // Something moves the branch after the merge, before stage 2 starts.
+    git(owner, 'branch', '-f', merged.branch, base)
+
+    await start()
+    await until('stage 2 held', async () => (await team.task(ids[1]![0]!))?.state === 'blocked')
+
+    expect((await team.task(ids[1]![0]!))?.hold).toMatchObject({ kind: 'needs_input', reason: expect.stringContaining('moved since parade merged it') })
+    expect(argvs).toEqual([])
   }, 60_000)
 
   it('holds the next stage when stage 1 changes guarded files, and names them', async () => {
