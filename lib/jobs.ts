@@ -63,20 +63,7 @@ export type Job = {
 
 type Env = Record<string, string | undefined>
 
-/** Where a host that runs approved work says so: its pid, its serve's URL, and its board as jobs name it (boardOf). */
-export { hostRecord } from './host-record.ts'
-
-/** Whether a host runs approved work now: its record names a process that is alive. The page offers New work by it; Start asks more (lib/job-start.ts). */
-export function hostRunsWork(env?: Env): boolean {
-  try {
-    const { pid } = JSON.parse(readFileSync(hostRecord(env), 'utf8')) as { pid?: unknown }
-    if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return false
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
+export { hostRecord, hostRunsWork } from './host-record.ts'
 
 /** What the New work composer starts from. `repo`: null until work has run in the channel. */
 export type WorkDefaults = { repo: string | null; base: string; access: 'sandboxed'; hosts: string[]; budget: number; timeout: string; worker: string }
