@@ -2594,7 +2594,7 @@ it('applies a theme to the board and restores it on reload', async () => {
     await page.getByText('Muster Black', { exact: true }).click()
     await page.getByRole('link', { name: 'Back to Parade' }).click()
     expect(new URL(page.url()).searchParams.get('c')).toBe('dev')
-    expect(await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)')
+    await expect.poll(() => page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)')
     expect(await page.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   } finally {
     await page.close()
