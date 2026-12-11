@@ -260,14 +260,16 @@ revokes its own token at once. A token nobody revokes lapses after 30 days; `mu 
 them. It looks at the committed tree only (`git ls-tree` at the base commit, with none of your git config),
 at any depth, ignoring case:
 
-- `.env`, `.env.local`, `.env.production` and every other `.env*`, except `.env.example`;
+- `.env`, `.env.local`, `.env.production` and every other `.env*`, except the templates `.env.example`,
+  `.env.sample`, `.env.template` and `.env.dist`;
 - `*.pem`, `id_rsa*` and `*.key`;
 - `.npmrc` with `_authToken` in it.
 
 A worker's clone has every committed file, and the sandbox doesn't stop text leaving through the board. Take
-the file out of the repository (an `.env.example` is fine), or start from a base without it. A file you never
-committed, such as an untracked `.env` in your folder, isn't in a task's clone. A harmless file the scan names
-(a `*.key` that is no key) is refused too: rename it, or move it out.
+the file out of the repository (an `.env.example`, `.env.sample`, `.env.template` or `.env.dist` is fine), or
+start from a base without it. A file you never committed, such as an untracked `.env` in your folder, isn't in
+a task's clone. A harmless file the scan names (a `*.key` that is no key) is refused too: rename it, or move it
+out.
 
 ## What the sandbox doesn't stop
 
