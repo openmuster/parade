@@ -39,14 +39,17 @@ export async function channelRefusal(team: Board, channel: string, env: Env = pr
   return null
 }
 
+/** The `.env*` names that are templates, with no secrets in them: a name exactly one of these, nothing after it. */
+const ENV_TEMPLATES: ReadonlySet<string> = new Set(['.env.example', '.env.sample', '.env.template', '.env.dist'])
+
 /**
- * Whether a file's name, wherever it is in the tree, is one that holds secrets: `.env*` but `.env.example`, `*.pem`,
- * `id_rsa*` and `*.key`, folded as a disk that ignores case would. `.npmrc` counts only with `_authToken` in it, which
- * secretsAtBase reads.
+ * Whether a file's name, wherever it is in the tree, is one that holds secrets: `.env*` but the templates
+ * `.env.example`, `.env.sample`, `.env.template` and `.env.dist`, `*.pem`, `id_rsa*` and `*.key`, folded as a disk
+ * that ignores case would. `.npmrc` counts only with `_authToken` in it, which secretsAtBase reads.
  */
 export function secretName(path: string): boolean {
   const name = fold(path.split('/').at(-1) ?? '')
-  return (name.startsWith('.env') && name !== '.env.example') || name.endsWith('.pem') || name.startsWith('id_rsa') || name.endsWith('.key')
+  return (name.startsWith('.env') && !ENV_TEMPLATES.has(name)) || name.endsWith('.pem') || name.startsWith('id_rsa') || name.endsWith('.key')
 }
 
 /** How many names a refusal lists. */
@@ -74,7 +77,7 @@ export function secretsAtBase(repo: string, sha: string): string | null {
   if (found.length === 0) return null
   const shown = found.slice(0, SHOWN).map((path) => JSON.stringify(path)).join(', ')
   const more = found.length > SHOWN ? ` and ${found.length - SHOWN} more` : ''
-  return `the repo has files that hold secrets at ${sha.slice(0, 12)}: ${shown}${more}. A worker's clone would have them. Remove them from the repository (an .env.example is fine), or start from a base without them: see docs/02-agents/04-jobs.md, "Secrets in the repository".`
+  return `the repo has files that hold secrets at ${sha.slice(0, 12)}: ${shown}${more}. A worker's clone would have them. Remove them from the repository (an .env.example, .env.sample, .env.template or .env.dist is fine), or start from a base without them: see docs/02-agents/04-jobs.md, "Secrets in the repository".`
 }
 
 /**

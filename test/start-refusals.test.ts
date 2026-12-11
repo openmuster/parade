@@ -24,6 +24,16 @@ describe('secret names (I8)', () => {
     for (const path of ['.env.example', 'app/.env.example', 'README.md', 'environment.ts', 'keyboard.ts', 'docs/pem.md', '.npmrc'])
       expect(secretName(path)).toBe(false)
   })
+
+  it('let the env templates .env.sample, .env.template and .env.dist through, at any depth and in any case', () => {
+    for (const path of ['.env.sample', '.env.template', '.env.dist', 'app/.env.sample', 'config/.env.template', 'a/b/.env.dist', '.ENV.SAMPLE', '.Env.Template', 'x/.env.DIST'])
+      expect(secretName(path)).toBe(false)
+  })
+
+  it('still refuse other .env* names, near-templates included', () => {
+    for (const path of ['.env.development', '.env.test', '.env.sample.local', '.env.template.bak', '.env.dist.prod', '.env.samples', '.env.distx', '.env-sample', '.envsample', '.env.example.local', 'app/.env.local'])
+      expect(secretName(path)).toBe(true)
+  })
 })
 
 describe('secretsAtBase (I8)', () => {
@@ -45,6 +55,18 @@ describe('secretsAtBase (I8)', () => {
 
   it('finds nothing in a clean tree, an .env.example, or an .npmrc with no token', () => {
     expect(secretsAtBase(repo(), commit({ 'README.md': 'hi', '.env.example': 'TOKEN=', '.npmrc': 'save-exact=true\n' }))).toBeNull()
+  })
+
+  it('finds nothing in env templates: .env.sample, .env.template, .env.dist', () => {
+    expect(secretsAtBase(repo(), commit({ '.env.sample': 'TOKEN=', 'app/.env.template': 'TOKEN=', 'web/.env.dist': 'TOKEN=' }))).toBeNull()
+  })
+
+  it('still names an .env.local beside the templates, and says the templates are fine', () => {
+    const said = secretsAtBase(repo(), commit({ '.env.sample': 'TOKEN=', '.env.dist': 'TOKEN=', '.env.local': 'TOKEN=abc' }))
+    expect(said).toContain('".env.local"')
+    expect(said).not.toContain('".env.sample"')
+    expect(said).not.toContain('".env.dist"')
+    expect(said).toContain('.env.sample, .env.template or .env.dist is fine')
   })
 
   it('names what holds secrets, as JSON strings, and points to the docs', () => {
