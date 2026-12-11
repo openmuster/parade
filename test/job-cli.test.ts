@@ -132,7 +132,7 @@ describe('pnpm job start', () => {
     const command = (task?.check as { command: string }).command
     // The guard first, by its absolute path, against the owner's repo at the base SHA; then an install with an absolute pnpm; then the check.
     expect(command.startsWith(`'${process.execPath}' '${GUARD}' '${repo}' '${base}' && '/`)).toBe(true)
-    expect(command.endsWith(" install --frozen-lockfile && test -f hello.txt")).toBe(true)
+    expect(command.endsWith(" install --frozen-lockfile && '/bin/sh' -c 'test -f hello.txt'")).toBe(true)
     // The job keeps that exact command: a run trusts the board's check only while it is still this (I3).
     expect(entry!.verify).toBe(command)
     const { message } = await team.readThread({ id: entry!.id })

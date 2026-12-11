@@ -1,11 +1,14 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { config } from '../parade.config.ts'
 import type { Job } from '../lib/jobs.ts'
 import { allowedHosts, GUARDED, runArgs, verifyCommand } from '../lib/run-args.ts'
 
 /** The whole command set on the board for the check `pnpm check`, as `pnpm job start` stores it. */
-const VERIFY = "'/usr/bin/node' '/g.ts' '/work/repo' 'aaaa' && '/usr/bin/pnpm' install --frozen-lockfile && pnpm check"
+const VERIFY = "'/usr/bin/node' '/g.ts' '/work/repo' 'aaaa' && '/usr/bin/pnpm' install --frozen-lockfile && '/bin/sh' -c 'pnpm check'"
 const job = (over: Partial<Job> = {}): Job => ({
   id: 'job-a-1111', board: '/boards/main.db', channel: 'dev', repo: '/work/repo', base: 'main', access: 'sandboxed', hosts: ['registry.npmjs.org'],
   budget: 5, timeout: '45m', questions: 'lead', tasks: [{ id: 7, worker: 'claude', check: 'pnpm check', verify: VERIFY }], card: 'x',
@@ -101,7 +104,7 @@ describe('verifyCommand', () => {
 
   it('guards, installs from the lockfile, then runs the check, with absolute programs', () => {
     expect(verifyCommand('pnpm check', '/p/lib/check-guard.ts', '/work/repo', sha, bins)).toBe(
-      `'/usr/bin/node' '/p/lib/check-guard.ts' '/work/repo' '${sha}' && '/usr/bin/pnpm' install --frozen-lockfile && pnpm check`)
+      `'/usr/bin/node' '/p/lib/check-guard.ts' '/work/repo' '${sha}' && '/usr/bin/pnpm' install --frozen-lockfile && '/bin/sh' -c 'pnpm check'`)
   })
 
   it('defaults node to the running node', () => {
@@ -114,5 +117,23 @@ describe('verifyCommand', () => {
     const prefix = cmd.slice(0, cmd.indexOf(' && '))
     const out = execFileSync('sh', ['-c', prefix.replace(/^'printf' /, "printf '%s|' ")]).toString()
     expect(out).toBe("/a b/it's/guard.ts|/r p/o'x|x'; echo pwned #|")
+  })
+
+  it('runs nothing of the check after a failed guard, however the check is joined (;, ||, &, a newline, a subshell)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'parade-verify-'))
+    try {
+      for (const check of ['true; touch x', 'true || touch x', 'true & touch x', 'true\ntouch x', 'true); touch x; (true', "true'; touch x; '"]) {
+        // The guard fails (it is `false`), as it does when a worker edited a file it protects.
+        const ran = spawnSync('sh', ['-c', verifyCommand(check, '/g.ts', '/r', sha, { node: '/usr/bin/false', pnpm: '/usr/bin/true' })], { cwd: dir })
+        expect(ran.status).not.toBe(0)
+        expect(existsSync(join(dir, 'x'))).toBe(false)
+      }
+      // A passing guard runs the check as the owner wrote it, all of it, and its exit is the command's.
+      expect(spawnSync('sh', ['-c', verifyCommand('true; touch x', '/g.ts', '/r', sha, { node: '/usr/bin/true', pnpm: '/usr/bin/true' })], { cwd: dir }).status).toBe(0)
+      expect(existsSync(join(dir, 'x'))).toBe(true)
+      expect(spawnSync('sh', ['-c', verifyCommand('true; exit 3', '/g.ts', '/r', sha, { node: '/usr/bin/true', pnpm: '/usr/bin/true' })], { cwd: dir }).status).toBe(3)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
