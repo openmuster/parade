@@ -27,3 +27,13 @@ export function hostRunsWork(env?: Env): boolean {
     return (error as NodeJS.ErrnoException).code === 'EPERM'
   }
 }
+
+/** The address of the host's serve, as its record names it: what a task's branch is named by. Null without a record. */
+export function hostUrl(env?: Env): string | null {
+  try {
+    const url = (JSON.parse(readFileSync(hostRecord(env), 'utf8')) as { url?: unknown }).url
+    return typeof url === 'string' && url !== '' ? url : null
+  } catch {
+    return null
+  }
+}

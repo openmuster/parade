@@ -13,11 +13,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline/promises'
 import type { Board } from '@openmuster/muster'
-import { updateJob } from '../lib/job-write.ts'
+import { clearStall, stopJob } from '../lib/job-control.ts'
 import { baseCommit, createJob, readCardValue, Refused, refuse, sheetLines, startRefusals, type Card } from '../lib/job-start.ts'
 import { boardOf, jobsDir, loadJob, type Job } from '../lib/jobs.ts'
 import { JOB_CAP, TASK_CAP } from '../lib/lead.ts'
-import { alive } from '../lib/supervisor.ts'
 
 const env = process.env
 /** parade's folder, by this script's place: never PARADE_ROOT, which a shell may hold from another checkout. */
@@ -80,20 +79,13 @@ function jobArg(args: string[]): Job {
 
 async function stop(args: string[]): Promise<void> {
   const job = jobArg(args)
-  await updateJob(job.id, (fresh) => {
-    fresh.closed = true
-  }, env)
+  const { stopped, unstopped, runs } = await stopJob(job.id, env)
   process.stdout.write(`${job.id} closed: the host starts nothing more for it.\n`)
-  for (const [task, run] of Object.entries(loadJob(job.id, env)?.runs ?? {})) {
-    if (run.state !== 'running' || run.pid === null || !alive(run.pid, Number(task))) continue
-    try {
-      // Its process group: `mu run` and the agent it started. `mu` gives the claim back on SIGTERM.
-      process.kill(-run.pid, 'SIGTERM')
-      process.stdout.write(`#${task}: run ${run.run} (pid ${run.pid}) stopped\n`)
-    } catch (error) {
-      process.stdout.write(`#${task}: run ${run.pid} couldn't be stopped: ${(error as Error).message}\n`)
-    }
+  for (const task of stopped) {
+    const run = runs.find((entry) => entry.task === task)!
+    process.stdout.write(`#${task}: run ${run.run} (pid ${run.pid}) stopped\n`)
   }
+  for (const { task, why } of unstopped) process.stdout.write(`#${task}: its run couldn't be stopped: ${why}\n`)
 }
 
 async function retry(args: string[]): Promise<void> {
@@ -101,9 +93,7 @@ async function retry(args: string[]): Promise<void> {
   const task = Number(args[1])
   if (!job.tasks.some((entry) => entry.id === task)) refuse(`#${args[1] ?? '?'} is not a task of ${job.id}`)
   if (!job.runs[task]?.stalled) refuse(`#${task} is not stalled`)
-  await updateJob(job.id, (fresh) => {
-    delete fresh.runs[task]?.stalled
-  }, env)
+  await clearStall(job.id, task, env)
   process.stdout.write(`#${task}: its stall is cleared. The host runs it again within two minutes, if it is ready.\n`)
 }
 

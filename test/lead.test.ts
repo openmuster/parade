@@ -6,7 +6,7 @@ import { board, type Board } from '@openmuster/muster'
 import { config } from '../parade.config.ts'
 import { watchers } from '../lib/board.ts'
 import { boardOf, cardHash, loadJob, saveJob, type Job } from '../lib/jobs.ts'
-import { applyLead, decideLead, parseLeadReply, SENSITIVE, type LeadReply } from '../lib/lead.ts'
+import { applyLead, decideLead, formatted, parseEscalation, parseLeadReply, SENSITIVE, type LeadReply } from '../lib/lead.ts'
 import { questions } from '../lib/questions.ts'
 import { APPROVAL, ESCALATE_AFTER } from '../lib/routing.ts'
 import { actorId } from '../lib/roster.ts'
@@ -674,5 +674,21 @@ describe('the roster', () => {
     // No project settings from its folder, whatever lead wrote there (I4).
     expect(lead.command[lead.command.indexOf('--setting-sources') + 1]).toBe('user')
     expect(config.work).toEqual({ maxRuns: 3, hosts: ['registry.npmjs.org'], budget: 5, timeout: '45m', workers: ['worker'] })
+  })
+})
+
+describe('parseEscalation: what the work view reads back of what the host sent up', () => {
+  it('reads lead\'s question, options and pick as formatted() wrote them', () => {
+    const reply = { do: 'escalate' as const, question: 'Raise the cap: or not?', options: [{ label: 'Raise', leadsTo: 'merge today: no wait' }, { label: 'Keep', leadsTo: 'no change' }, { label: 'Trim', leadsTo: 'no estimate' }], pick: 2, blocks: [4, 5] }
+    expect(parseEscalation(formatted(reply, 4), 4)).toEqual({ question: 'Raise the cap: or not?', reason: null, options: reply.options, pick: 2 })
+    expect(parseEscalation(formatted({ ...reply, pick: null }, 4), 4)?.pick).toBeNull()
+  })
+
+  it('reads the host\'s own reason for the task it names, and nothing else', async () => {
+    const text = "Needs your answer on #7: lead didn't answer within 10 minutes. The question is above in this thread."
+    expect(parseEscalation(text, 7)).toEqual({ question: null, reason: "lead didn't answer within 10 minutes", options: [], pick: null })
+    expect(parseEscalation(text, 8)).toBeNull()
+    expect(parseEscalation('Needs your answer, from lead: what?', 7)).toBeNull()
+    expect(parseEscalation('hello', 7)).toBeNull()
   })
 })

@@ -38,7 +38,6 @@
 // takes it, with the reason in the hold: no agent resolves it, and nothing of stage n+1 runs. The owner's answer
 // launches the task again, which merges again; once it merges, the rest of the stage held with it is let go.
 import { type ChildProcess, execFile, execFileSync, spawn as spawnChild } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { closeSync, mkdirSync, openSync, readdirSync } from 'node:fs'
 import { constants } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -46,7 +45,7 @@ import { fileURLToPath } from 'node:url'
 import type { Board, BoardEvent, FeedEvent } from '@openmuster/muster'
 import { GIT, GIT_ENV, isGuardedName } from './guard-match.ts'
 import { updateJob } from './job-write.ts'
-import { boardOf, jobOfTask, jobsDir, loadJob, openJobs, pruneLogs, stageBranch, type Job } from './jobs.ts'
+import { boardOf, jobOfTask, jobsDir, loadJob, openJobs, pruneLogs, stageBranch, taskBranch, type Job } from './jobs.ts'
 import { unnamed } from './lead.ts'
 import { APPROVAL } from './routing.ts'
 import { runArgs } from './run-args.ts'
@@ -434,7 +433,7 @@ export function supervisor(opts: {
   }
 
   /** The task's branch as `mu run --task-worktree` names it: the board by the start of a hash of its address, the one runs are given. */
-  const branchOf = (id: number): string => `muster/${createHash('sha256').update(opts.served.url.replace(/\/$/, '')).digest('hex').slice(0, 8)}/${id}`
+  const branchOf = (id: number): string => taskBranch(opts.served.url, id)
 
   /** Git in the owner's repository as check-guard runs it: nothing of the host's git config or environment, no replace refs. */
   const ownerGit = (repo: string, args: string[]): Promise<{ code: number; out: string; err: string }> =>

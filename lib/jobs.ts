@@ -120,6 +120,9 @@ export const worktreeRootOf = (env: Env): string => env.PARADE_WORKTREES ?? join
 /** The label a job's tasks carry on the board. */
 export const JOB_LABEL = 'parade.job'
 
+/** A task's branch as `mu run --task-worktree` names it: the board by the start of a hash of the address runs are given, its serve's. */
+export const taskBranch = (served: string, id: number): string => `muster/${createHash('sha256').update(served.replace(/\/$/, '')).digest('hex').slice(0, 8)}/${id}`
+
 /** Where the jobs are kept, made if missing. Private to the owner, as a job names a repository and what may reach out. */
 export function jobsDir(env?: Env): string {
   const dir = join(stateDir(env), 'jobs')
@@ -240,6 +243,21 @@ export function unboundJobs(env?: Env): string[] {
 export function openJobsIfAny(board: string, env?: Env): Job[] {
   if (!existsSync(join(stateDir(env), 'jobs'))) return []
   return openJobs(board, env)
+}
+
+/**
+ * `board`'s jobs, closed ones too, the latest approved first, at most `limit`: what the work view lists. Read without
+ * making the jobs folder; a file that can't be read as a job is skipped, as openJobs skips it.
+ */
+export function boardJobs(board: string, env?: Env, limit = 30): Job[] {
+  const dir = join(stateDir(env), 'jobs')
+  if (!existsSync(dir)) return []
+  const found: Job[] = []
+  for (const name of readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+    const job = loadJob(name.slice(0, -'.json'.length), env)
+    if (job && job.board === board) found.push(job)
+  }
+  return found.sort((a, b) => (a.approvedAt < b.approvedAt ? 1 : a.approvedAt > b.approvedAt ? -1 : 0)).slice(0, limit)
 }
 
 /**
