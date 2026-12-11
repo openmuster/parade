@@ -585,6 +585,63 @@ describe('the page', () => {
     await phone.close()
   })
 
+  describe('whether your answer reaches the agent that asked', () => {
+    /** A page whose reads of `/api/agents` are counted, and held back until `release` is called. */
+    const watched = async (path: string) => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+      page.on('pageerror', (error) => problems.push(error.message))
+      const reads = { count: 0 }
+      let release = () => {}
+      const held = new Promise<void>((done) => (release = done))
+      await page.route('**/api/agents', async (route) => {
+        reads.count++
+        await held
+        await route.continue()
+      })
+      await page.goto(`${url}${path}`)
+      await page.locator('.live.on:visible').first().waitFor()
+      return { page, reads, release }
+    }
+    const ask = async (channel: string, profile: string, words: string | null) => {
+      const asked = (await team.taskCreate({ channel, text: `A question from ${profile}` })).task
+      const held = await team.as(profile).taskClaim({ id: asked.id })
+      if (words) await team.as(profile).reply({ to: asked.id, text: words })
+      await team.as(profile).taskBlock({ id: asked.id, token: held.token, kind: 'needs_input', reason: 'Monthly, or weekly?' })
+      return asked.id
+    }
+
+    it('says one of the roster\'s agents is woken by your answer, from the thread, and reads no presence for it', async () => {
+      // Nothing is answered here: in a real parade the answer would start the agent.
+      const wrote = await ask('asks-roster', 'claude', 'monthly, or weekly?')
+      const { page, reads, release } = await watched(`/?c=asks-roster&t=${wrote}`)
+      const line = drawer(page).locator('.receiver')
+      await expect.poll(() => line.textContent()).toBe('Claude will be woken by your answer.')
+      expect(await line.getAttribute('data-receiver')).toBe('woken')
+      // One that never wrote in its thread is woken only by an answer that names it.
+      const silent = await ask('asks-roster', 'claude', null)
+      await page.goto(`${url}/?c=asks-roster&t=${silent}`)
+      await expect.poll(() => line.textContent()).toBe('Your answer wakes Claude only if it names Claude. Otherwise it waits on the board.')
+      expect(reads.count).toBe(0)
+      release()
+      await page.close()
+    })
+
+    it('keeps the line\'s height while a connected agent\'s presence is read, then says it is listening', async () => {
+      const id = await ask('asks-connected', 'writer', 'monthly, or weekly?')
+      const { page, reads, release } = await watched(`/?c=asks-connected&t=${id}`)
+      const note = page.getByRole('note', { name: 'Needs your answer' })
+      await note.waitFor()
+      await expect.poll(() => reads.count).toBe(1)
+      const before = (await note.boundingBox())!.height
+      release()
+      const line = note.locator('.receiver')
+      await expect.poll(() => line.getAttribute('data-receiver')).toBe('resumes')
+      expect(await line.locator('span:not([aria-hidden])').textContent()).toBe('Listening now. It will resume on your answer.')
+      expect((await note.boundingBox())!.height).toBe(before)
+      await page.close()
+    })
+  })
+
   describe('an answer that is no longer asked', () => {
     const state = async (id: number) => (await team.readThread({ id })).task
     const ask = async (id: number, profile: string, reason: string) => {

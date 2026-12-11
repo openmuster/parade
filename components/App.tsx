@@ -41,6 +41,7 @@ import { Files } from '@/components/Files'
 import { ViewLinks } from '@/components/ViewLinks'
 import { AgentsAtHand } from '@/components/AgentsAtHand'
 import { usePickedAgents } from '@/hooks/use-picked-agents'
+import { useAgents } from '@/hooks/use-agents'
 import { pickedLabel, withAgents } from '@/lib/agent-filter'
 import { UnreadBell, UnreadCount } from '@/components/Unread'
 import { Channels } from '@/components/Channels'
@@ -297,6 +298,11 @@ export function App() {
   })
   // Read again when a mark is taken, and when a list opens: a follow is written from the thread, past the read marks the page holds.
   const forMe = useForMe(snapshot?.cursor ?? null, `${unread.reads?.rev ?? 0}:${listing ?? ''}`)
+  // Who is on the board, read once for the page: for the Agents list, and for the question card of an agent parade
+  // doesn't start, whose presence says whether it hears the answer. A roster agent's card needs none of it: it asks the thread.
+  const askedBy = open ? (snapshot?.questions.find((question) => question.id === open.message.id)?.by ?? null) : null
+  const askerConnected = askedBy !== null && members.some((member) => member.id === askedBy && member.kind === 'connected')
+  const agentList = useAgents(snapshot?.cursor ?? 0, listing === 'agents' || askerConnected)
 
   // What is on screen to look at: the open thread, or each thread's first and latest message.
   const messages = useMemo<Message[]>(() => {
@@ -586,7 +592,7 @@ export function App() {
           {listing === 'activity' && <Activity forMe={forMe} members={members} onOpen={openThread} />}
           {listing === 'agents' && (
             <Agents
-              cursor={snapshot.cursor}
+              list={agentList}
               members={members}
               here={channel}
               channels={snapshot.channels.map((entry) => entry.path)}
@@ -684,6 +690,7 @@ export function App() {
           members={members}
           me={snapshot.me}
           asked={asked}
+          agents={agentList}
           canAnswer={!!asked && !answering(state.pending, open.message.id)}
           restore={restore?.thread === open.message.id ? restore : null}
           pending={replying}

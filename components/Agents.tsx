@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { AtSign, ChevronDown, Hash } from 'lucide-react'
 import { isHere, type AgentRow } from '@/lib/agents'
 import { browserStore, draftKey, keepDraft, readDraft } from '@/lib/drafts'
@@ -17,11 +16,8 @@ import { Ago, Face } from './bits'
 import { Connect } from './Connect'
 import { ListState } from './Threads'
 import { AgentTag } from '@/components/parade/chip'
-import { useBoardRead } from '@/hooks/use-board-read'
+import type { AgentList } from '@/hooks/use-agents'
 import { AgentQueue } from '@/components/AgentQueue'
-
-/** How often the list is read again while open, for who is listening. */
-const PRESENCE_EVERY = 15_000
 
 /**
  * Puts a handle at the end of what is typed in a channel's composer, kept as its draft: the composer reads it
@@ -84,7 +80,8 @@ function MakerMenu({ row, onMaker }: { row: AgentRow; onMaker: (actor: string, m
  * where they last wrote, or start a message there naming them.
  */
 export function Agents(props: {
-  cursor: number
+  /** `/api/agents` as the page reads it (hooks/use-agents.ts), with why it couldn't be read. */
+  list: { value: AgentList | null; problem: string | null }
   members: Member[]
   /** The channel on screen: where to name someone who hasn't written anywhere yet, and to connect an agent to. */
   here: string | null
@@ -96,13 +93,7 @@ export function Agents(props: {
   /** Confirms an agent's maker in muster, or clears it with null. */
   onMaker: (actor: string, maker: Maker | null) => void
 }) {
-  // Whether someone listens isn't on the board's log, so nothing moves the cursor for it: read again now and then.
-  const [tick, setTick] = useState(0)
-  useEffect(() => {
-    const every = setInterval(() => setTick((now) => now + 1), PRESENCE_EVERY)
-    return () => clearInterval(every)
-  }, [])
-  const { value, problem } = useBoardRead<{ cursor: number; rows: AgentRow[] }>('/api/agents', props.cursor, tick)
+  const { value, problem } = props.list
   const person = props.members.find((member) => member.kind === 'person')
   const now = Date.now()
   return (
