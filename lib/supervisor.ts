@@ -9,7 +9,9 @@
 //
 // `--trust-check` is decided when a run starts, and only for the exact check the owner approved (run-args.ts
 // `trusted`). Words from outside that land in the thread while such a run is going end that run, mark the task in the
-// job for good, and relaunch it without trust (spec section 12.2).
+// job for good, and relaunch it without trust (spec section 12.2). A task the board can't be read for while its run
+// trusts its check has that run ended and relaunched once without trust, but isn't marked: a full-access one is held
+// for the owner with that reason, and runs again as before once approved.
 //
 // Full access never runs beside words from outside (spec section 3). A full-access task whose thread has any is not
 // launched, nor relaunched: it is marked for good, held for the owner (an approval hold of the owner's, with the
@@ -70,6 +72,8 @@ const STALL_RUNS = 3
 export const SELF_APPROVED = "the worker can't approve its own merge"
 /** Why the host holds a full-access task for the owner in place of running it. */
 export const FULL_OUTSIDE = 'full access never runs with words from outside in its thread'
+/** Why the host holds a full-access task for the owner when the board couldn't be read to look at its trusted check. */
+export const FULL_UNREAD = 'the board could not be read to look at its check while it ran with full access'
 /** How many events one read of a task's log takes. */
 const PAGE = 1000
 /** The most guarded file names a note lists, and the most characters of each: a message holds 10,000, and the flag must get through. */
@@ -177,6 +181,12 @@ export function supervisor(opts: {
   const trusted = new Set<number>()
   /** Running tasks of full-access jobs: outside text in their thread ends the run, and the task is held for the owner. */
   const full = new Set<number>()
+  /**
+   * Tasks whose trusted run was ended because the board couldn't be read for their check: their next launch runs
+   * without `--trust-check`, or holds a full-access one for the owner, once. Not the job's `outside` flag: one failed
+   * read doesn't distrust a task for good.
+   */
+  const unread = new Set<number>()
   /** Running tasks this supervisor asked to stop: their end is no sign of a stall, and they are relaunched. */
   const killed = new Set<number>()
   /** Running tasks seen blocked or completed during their run. */
@@ -279,27 +289,34 @@ export function supervisor(opts: {
   }
 
   const CHECK_MOVED = "its check on the board isn't the command approved at Start"
+  const BOARD_UNREAD = 'the board could not be read to look at its check'
 
   /**
    * Whether a task's check on the board is no longer the command its job approved (`verify`), which a run's
-   * `--trust-check` stands on (I3). A task that can't be read counts as moved. muster 0.3.1-alpha.20 sets a check only
-   * when a task is made, so this is a backstop for a board that lets one change.
+   * `--trust-check` stands on (I3): `moved` when it isn't, `unread` when the board couldn't be read, null when it is.
+   * muster 0.3.1-alpha.20 sets a check only when a task is made, so this is a backstop for a board that lets one change.
    */
-  const checkMoved = async (id: number): Promise<boolean> => {
+  const checkMoved = async (id: number): Promise<'moved' | 'unread' | null> => {
     const entry = jobOf(id)?.tasks.find((t) => t.id === id)
-    if (!entry) return true
+    if (!entry) return 'moved'
     try {
       const read = await team.task(id)
       const onBoard = read?.check && 'command' in read.check ? read.check.command : null
-      return typeof entry.verify !== 'string' || onBoard !== entry.verify
+      return typeof entry.verify !== 'string' || onBoard !== entry.verify ? 'moved' : null
     } catch {
-      return true
+      return 'unread'
     }
   }
 
-  /** Ends a trusted run whose task's check moved: relaunched without trust, its check then waits for the owner. */
+  /**
+   * Ends a trusted run whose task's check moved: relaunched without trust, its check then waits for the owner. One
+   * whose task couldn't be read is ended too, and its next run goes without trust, but it isn't marked for good.
+   */
   const recheck = async (id: number, job: string): Promise<void> => {
-    if (trusted.has(id) && (await checkMoved(id))) await distrust(id, job, CHECK_MOVED)
+    if (!trusted.has(id)) return
+    const seen = await checkMoved(id)
+    if (seen === 'moved') await distrust(id, job, CHECK_MOVED)
+    else if (seen === 'unread') await distrust(id, job, BOARD_UNREAD, false)
   }
 
   /** Words posted or edited in the thread of a task whose run has trust or full access: if they are from outside, that run ends. */
@@ -319,14 +336,19 @@ export function supervisor(opts: {
   /**
    * Marks the task for good, so no run of it gets trust or full access again, and ends its run. A trusted run of a
    * sandboxed job is relaunched without trust; a full-access one isn't relaunched: launch() holds it for the owner.
+   * With `mark` false the task isn't marked: only its next launch goes without trust, or is held if it has full access.
    */
-  async function distrust(id: number, job: string, why = 'words from outside in its thread'): Promise<void> {
+  async function distrust(id: number, job: string, why = 'words from outside in its thread', mark = true): Promise<void> {
     const wasTrusted = trusted.delete(id)
     const wasFull = full.delete(id)
     if (!wasTrusted && !wasFull) return
     log(wasFull
       ? `#${id}: ${why} while it runs with full access: stopping the run; it is held for the owner, not started again`
       : `#${id}: ${why} while its run trusts its check: stopping the run, to relaunch it without trust`)
+    if (!mark) {
+      unread.add(id)
+      return kill(id)
+    }
     try {
       await updateJob(job, (fresh) => {
         fresh.outside = [...new Set([...(fresh.outside ?? []), id])]
@@ -482,6 +504,19 @@ export function supervisor(opts: {
     await team.reply({ to: id, text: unnamed(`Not started: ${FULL_OUTSIDE}, and this one has some. It is held for the owner: cancel it, or start the work again sandboxed. Approving it only brings it back here.`) })
   }
 
+  /**
+   * A full-access task whose trusted run was ended because the board couldn't be read: held for the owner with that
+   * reason, and not marked for good, so approving it runs it again as before.
+   */
+  async function holdUnread(id: number, job: string): Promise<void> {
+    log(`#${id}: ${FULL_UNREAD}: not started again, and held for the owner`)
+    await updateJob(job, (fresh) => {
+      if (!fresh.escalated.includes(id)) fresh.escalated.push(id)
+    }, env)
+    await team.taskBlock({ id, kind: APPROVAL, reason: `${FULL_UNREAD}: approve it to run again, or cancel it` })
+    await team.reply({ to: id, text: unnamed(`Stopped: ${FULL_UNREAD}, so its run was ended. It is held for the owner: approve it to run again, or cancel it.`) })
+  }
+
   async function launch(id: number): Promise<void> {
     const box: { run?: { pid: number; exited: Promise<number> }; number: number; job: string; refuse?: true } = { number: 0, job: '' }
     try {
@@ -506,7 +541,15 @@ export function supervisor(opts: {
       const outside = (job.outside ?? []).includes(id) || (await outsideText(id))
       if (stopped) return drop(id)
       if (job.access === 'full' && outside) {
+        unread.delete(id)
         await holdFull(id, job.id)
+        return drop(id)
+      }
+      // Its last run was ended because the board couldn't be read: this launch alone goes without trust, or is held.
+      const unreadOnce = unread.has(id)
+      if (job.access === 'full' && unreadOnce) {
+        unread.delete(id)
+        await holdUnread(id, job.id)
         return drop(id)
       }
       // The run number is taken and the run started inside the job's write, so the record and the run agree.
@@ -525,8 +568,10 @@ export function supervisor(opts: {
           box.refuse = true
           return
         }
-        const argv = runArgs(fresh, entry, { outside: isOutside, onBoard, guard: opts.guard, worktreeRoot: opts.worktreeRoot })
-        if (entry.check && !isOutside && !argv.includes('--trust-check')) log(`#${id}: its check on the board isn't the command approved at Start: it runs without --trust-check, and its check waits for the owner`)
+        const argv = runArgs(fresh, entry, { outside: isOutside || unreadOnce, onBoard, guard: opts.guard, worktreeRoot: opts.worktreeRoot })
+        unread.delete(id)
+        if (unreadOnce && entry.check) log(`#${id}: its last run was ended because ${BOARD_UNREAD}: this run goes without --trust-check`)
+        else if (entry.check && !isOutside && !argv.includes('--trust-check')) log(`#${id}: its check on the board isn't the command approved at Start: it runs without --trust-check, and its check waits for the owner`)
         box.run = spawn(argv, runEnv(), { log: join(logsDir(), `${fresh.id}-${id}-${box.number}.log`) })
         const token = tokenId(opts.served.token)
         fresh.runs[id] = { pid: box.run.pid > 0 ? box.run.pid : null, run: box.number, state: 'running', ...(token ? { token } : {}) }

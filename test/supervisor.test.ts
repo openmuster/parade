@@ -11,7 +11,7 @@ import { applyLead } from '../lib/lead.ts'
 import { APPROVAL } from '../lib/routing.ts'
 import { boardOf, jobsDir, loadJob, saveJob, type Job } from '../lib/jobs.ts'
 import { startServe, type Served } from '../lib/serve.ts'
-import { FULL_OUTSIDE, muSpawn, supervisor, type Spawn, type Supervisor } from '../lib/supervisor.ts'
+import { FULL_OUTSIDE, FULL_UNREAD, muSpawn, supervisor, type Spawn, type Supervisor } from '../lib/supervisor.ts'
 
 const MU = join(import.meta.dirname, '..', 'node_modules', '.bin', 'mu')
 const AGENT = join(import.meta.dirname, 'fixtures', 'agents', 'ask-then-complete.sh')
@@ -591,6 +591,81 @@ describe('supervisor', () => {
     await until('the relaunch', () => count(launches, id) === 2, 15_000)
     expect(argvs[1]).not.toContain('--trust-check')
     expect(logs.join('\n')).toContain(`#${id}: its check on the board isn't the command approved at Start while its run trusts its check`)
+  }, SLOW)
+
+  /** The board, with one read of `id` failing once `fail` is set: a transient error, as a busy or restarting board gives. */
+  const flaky = (id: number) => {
+    const state = { fail: false }
+    const proxy = new Proxy(team, {
+      get(target, key) {
+        if (key === 'task') {
+          return async (task: number) => {
+            if (state.fail && task === id) {
+              state.fail = false
+              throw new Error('board unavailable')
+            }
+            return target.task(task)
+          }
+        }
+        const value = Reflect.get(target, key, target) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    return { proxy, state }
+  }
+
+  it('ends a trusted run whose task cannot be read once, relaunches it without trust, and does not mark it for good', async () => {
+    const id = await checked('trusted until one read fails', 'node -e 0')
+    await preAnswer(id)
+    const j = job([id], { access: 'sandboxed', tasks: [withCheck(id, 'node -e 0')] })
+    const { proxy, state } = flaky(id)
+    mode = 'hold'
+    linger = '30'
+    const s = make({ team: proxy })
+    follow(s)
+    await s.start()
+    await until('the first run', () => s.live().length === 1)
+    const [first] = s.live()
+    await until('its agent', () => existsSync(startedFile))
+    expect(argvs[0]).toContain('--trust-check')
+    linger = '0'
+
+    state.fail = true
+    s.onEvent({ type: 'task.extended', thread: id, data: { id }, by: { principal: 'x', profile: null }, seq: Number.MAX_SAFE_INTEGER, at: new Date().toISOString() } as never)
+    await until('the run ended', () => gone(first!), 15_000)
+    await until('the relaunch', () => count(launches, id) === 2, 15_000)
+    expect(argvs[1]).not.toContain('--trust-check')
+    expect(logs.join('\n')).toContain(`#${id}: the board could not be read to look at its check while its run trusts its check`)
+    expect(loadJob(j.id, env)?.outside ?? []).not.toContain(id)
+  }, SLOW)
+
+  it('holds a full-access task whose trusted run ended on a board it could not read, saying so, and not as outside', async () => {
+    const id = await checked('full access until one read fails', 'node -e 0')
+    await preAnswer(id)
+    const j = job([id], { access: 'full', tasks: [withCheck(id, 'node -e 0')] })
+    const { proxy, state } = flaky(id)
+    mode = 'hold'
+    linger = '30'
+    const s = make({ team: proxy })
+    follow(s)
+    await s.start()
+    await until('the first run', () => s.live().length === 1)
+    const [first] = s.live()
+    await until('its agent', () => existsSync(startedFile))
+    expect(argvs[0]).toContain('--trust-check')
+    linger = '0'
+
+    state.fail = true
+    s.onEvent({ type: 'task.extended', thread: id, data: { id }, by: { principal: 'x', profile: null }, seq: Number.MAX_SAFE_INTEGER, at: new Date().toISOString() } as never)
+    await until('the run ended', () => gone(first!), 15_000)
+    await until('the hold', async () => (await team.readThread({ id })).task?.hold?.reason?.includes(FULL_UNREAD) === true)
+    const read = await team.readThread({ id })
+    expect(read.task?.hold?.kind).toBe(APPROVAL)
+    expect(read.task?.hold?.reason).not.toContain(FULL_OUTSIDE)
+    expect(read.replies.at(-1)?.text).toContain('the board could not be read')
+    expect(read.replies.at(-1)?.text).not.toContain('outside')
+    expect(count(launches, id)).toBe(1)
+    expect(loadJob(j.id, env)?.outside ?? []).not.toContain(id)
   }, SLOW)
 
   it('does not launch a full-access task whose thread has words from outside: it is held for the owner (C3)', async () => {
