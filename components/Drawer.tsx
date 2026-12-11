@@ -116,7 +116,7 @@ export function ThreadDrawer(props: {
   return (
     // Focusable itself (not in the tab order), so a click on a message's text keeps the focus in it, and Escape closes it.
     <aside ref={self} tabIndex={-1} className={cn('panel drawer flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel outline-none', 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:[grid-area:2/1/3/2]')} aria-label={`Thread in #${channel}`} data-thread-open={id}>
-      <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
+      <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
         <Button variant="ghost" size="icon-sm" className={cn(iconButton, 'md:hidden')} aria-label={`Back to #${channel}`} onClick={props.onClose}><ChevronLeft /></Button>
         <h2 tabIndex={-1} className="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-sm outline-none">
           <span className="font-semibold">Thread</span>
@@ -177,7 +177,7 @@ function WorkingNow({ thread, members, scroller, stuck }: { thread: number; memb
 export function ThreadDrawerOpening({ channel, onClose }: { channel: string; onClose: () => void }) {
   return (
     <aside className={cn('panel drawer flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel', 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:[grid-area:2/1/3/2]')} aria-label={`Opening a thread in #${channel}`} aria-busy="true">
-      <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
+      <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
         <Button variant="ghost" size="icon-sm" className={cn(iconButton, 'md:hidden')} aria-label={`Back to #${channel}`} onClick={onClose}><ChevronLeft /></Button>
         <h2 className="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-sm">
           <span className="font-semibold">Thread</span>

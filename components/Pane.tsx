@@ -304,7 +304,7 @@ export function Live({ live, notice, className }: { live: boolean; notice: Notic
 export function PaneBar(props: { tab: 'preview' | 'canvas'; live: boolean; notice: Notice; shown: Shown; onReload: () => void; children?: React.ReactNode }) {
   const href = props.shown.kind === 'url' ? props.shown.url : props.shown.kind === 'picture' ? fileUrl(props.shown.message, props.shown.file.id) : null
   return (
-    <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
+    <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
       <TabsList className="max-md:hidden" aria-label="Beside the thread">
         <TabsTrigger value="preview" className="pointer-coarse:h-(--tap)">Preview</TabsTrigger>
         <TabsTrigger value="canvas" className="pointer-coarse:h-(--tap)">Canvas</TabsTrigger>

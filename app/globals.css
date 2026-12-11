@@ -77,6 +77,8 @@
   --ks-control-lg: calc(var(--spacing) * 10);
 
   --rail: 232px;
+  /* A pane's header, the row its title and actions sit in: every pane's the same height, so their lines meet. */
+  --header: calc(var(--spacing) * 14);
   --tap: 44px;
   --avatar: 30px;
   --ease: var(--ease-ks-out);

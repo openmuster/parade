@@ -269,6 +269,20 @@ describe('the page', () => {
     await page.close()
   })
 
+  it('draws the channel\'s header and the thread\'s at one height, so their lines meet', async () => {
+    const root = await team.post({ channel: 'dev', text: 'a thread beside its channel' })
+    const page = await open(`/?c=dev&t=${root.id}`)
+    await drawer(page).waitFor()
+    const bottom = (selector: string) => page.locator(selector).evaluate((el) => {
+      const box = el.firstElementChild!.getBoundingClientRect()
+      return { height: Math.round(box.height), bottom: Math.round(box.bottom) }
+    })
+    const stream = await bottom('section.stream')
+    expect(stream.height).toBe(56)
+    expect(await bottom('aside.drawer')).toEqual(stream)
+    await page.close()
+  })
+
   it('attaches a picture, shows it in the thread, beside it, and on the canvas', async () => {
     const root = await team.post({ channel: 'dev', text: 'a thread for pictures' })
     const page = await open(`/?t=${root.id}`)
