@@ -49,7 +49,11 @@ beforeEach(async () => {
   vi.stubEnv('MUSTER_URL', undefined)
   vi.stubEnv('MUSTER_TOKEN', undefined)
   // Everything the CLI touches is in the temp folder: the board, muster's config and parade's state.
-  env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', MUSTER_CONFIG: join(root, 'config'), MUSTER_DIR: join(root, 'board'), PARADE_STATE: join(root, 'state') }
+  // A mu outside the folders a worker may write, as Start asks (lib/start-refusals.ts): CI installs none globally.
+  const bin = join(root, 'bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'mu'), `#!/bin/sh\nexec '${process.execPath}' '${join(ROOT, 'node_modules', '@openmuster', 'muster', 'dist', 'cli.js')}' "$@"\n`, { mode: 0o755 })
+  env = { PATH: `${bin}:${process.env.PATH ?? ''}`, HOME: process.env.HOME ?? '', MUSTER_CONFIG: join(root, 'config'), MUSTER_DIR: join(root, 'board'), PARADE_STATE: join(root, 'state') }
   const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
   git('init', '-q', '-b', 'main')
   git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base')
