@@ -31,6 +31,7 @@ import { Mark } from '@/components/Mark'
 import { Composer } from '@/components/Composer'
 import { MessageView } from '@/components/Message'
 import { NewChannel } from '@/components/NewChannel'
+import { NewWork } from '@/components/NewWork'
 import { LoadOlder } from '@/components/LoadOlder'
 import { Canvas, itemsOf, Live, PaneBar, Preview } from '@/components/Pane'
 import { Resizer } from '@/components/Resizer'
@@ -241,6 +242,9 @@ export function App() {
   // What is drawn follows the snapshot on screen, not the address: until the next view's read lands, the
   // last one stays as it was, rather than drawing a board's read as a thread list or the other way round.
   const board = snapshot?.tasks != null
+  // New work, while parade's host runs work (the snapshot then carries the channel's defaults): from the Board, N and the palette.
+  const [newWork, setNewWork] = useState(false)
+  const runsWork = !!snapshot?.channel && !!snapshot.newWork
 
   const go = (next: View) => {
     history.pushState(null, '', toUrl(next))
@@ -295,6 +299,7 @@ export function App() {
     closePane: () => { setTab('chat'); setSide('thread') },
     news: unread.news,
     markRead: () => !listing && !filing && channel && unread.markChannel(channel, snapshot?.threads.map((thread) => thread.message.id) ?? []),
+    newWork: runsWork ? () => setNewWork(true) : null,
   })
   // Read again when a mark is taken, and when a list opens: a follow is written from the thread, past the read marks the page holds.
   const forMe = useForMe(snapshot?.cursor ?? null, `${unread.reads?.rev ?? 0}:${listing ?? ''}`)
@@ -639,6 +644,7 @@ export function App() {
             onMove={(move) => void moveTask(move.id, move.to)}
             onOpen={(id) => openThread(where, id)}
             onCreate={async (text, backlog) => (await act({ do: 'task-create', channel: where, text: toBoard(text, members), backlog })) !== null}
+            onNewWork={runsWork ? () => setNewWork(true) : undefined}
           />
         ) : (
           <>
@@ -740,7 +746,8 @@ export function App() {
         members={members}
         me={me}
         channel={channel}
-        onList={(list) => (list === 'date' ? setChoosing(new Date().toISOString()) : go(list === 'files' ? { channel, thread: null, board: false, files: true } : { channel, thread: null, board: false, list }))}
+        newWork={runsWork}
+        onList={(list) => (list === 'new-work' ? setNewWork(true) : list === 'date' ? setChoosing(new Date().toISOString()) : go(list === 'files' ? { channel, thread: null, board: false, files: true } : { channel, thread: null, board: false, list }))}
         onGo={(to) => {
           if (!to.thread) return go({ channel: to.channel, thread: null, board: false })
           opening()
@@ -748,6 +755,22 @@ export function App() {
         }}
       />
       <KeySheet open={keys.sheet} onOpenChange={keys.setSheet} />
+      {runsWork && (
+        <NewWork
+          open={newWork}
+          channel={snapshot.channel!}
+          defaults={snapshot.newWork!}
+          onClose={() => {
+            setNewWork(false)
+            keys.closed(false)
+          }}
+          onStarted={(work) => {
+            setNewWork(false)
+            toast('Work started', { description: `${work.tasks.length === 1 ? 'Its task is' : `Its ${work.tasks.length} tasks are`} in #${work.channel}.` })
+            go({ channel: work.channel, thread: null, board: true })
+          }}
+        />
+      )}
       {channel && <JumpToDate channel={channel} from={choosing} onOpenChange={(open) => { if (!open) setChoosing(null) }} onJump={jumpTo} />}
       {/* What is on screen stays as it was read; this says it may be behind, until a read lands again. */}
       {state.blocked && (

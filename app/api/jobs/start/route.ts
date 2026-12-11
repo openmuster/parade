@@ -1,11 +1,13 @@
-// POST /api/jobs/start { nonce, card, fullAccepted }: starts approved work, as `pnpm job start` does on yes. Always
+// POST /api/jobs/start { nonce, card, fullAccepted } → { id, tasks, channel }: starts approved work, as `pnpm job
+// start` does on yes, in a channel of its own made under the card's (newWorkChannel). Always
 // asks for the key, on this machine too. The nonce is the sheet's, single use: the card posted must hash to the card
 // it was issued for, and what is made (access, hosts, budget, timeout, tasks, the base commit) is read from the card
 // bound to the nonce, never from the request.
 import { team } from '@/lib/board'
 import { refused } from '@/lib/guard'
 import { jobBody, jobError, jobFailed, pageRoot } from '@/lib/job-respond'
-import { claimNonce, createJob, pageCard, refuse, startRefusals } from '@/lib/job-start'
+import { channelRefusal } from '@/lib/start-refusals'
+import { claimNonce, createJob, newWorkChannel, pageCard, refuse, startRefusals, workTitle } from '@/lib/job-start'
 import { ok } from '@/lib/respond'
 
 export const dynamic = 'force-dynamic'
@@ -28,7 +30,12 @@ export async function POST(request: Request): Promise<Response> {
     if (card.access === 'full' && body.fullAccepted !== true) return jobError(400, 'full', FULL)
     const why = await startRefusals(team, card, sha, process.env, pageRoot())
     if (why) refuse(why)
-    return ok(await createJob(team, card, sha, process.env, pageRoot()))
+    // A channel of its own, under the one the sheet was opened in, with muster's budget for the whole work: the card's
+    // budget is each run's, so the channel's is that times the tasks.
+    const channel = await newWorkChannel(team, card.channel, workTitle(card), card.budget * card.tasks.length)
+    const reached = await channelRefusal(team, channel)
+    if (reached) refuse(reached)
+    return ok({ ...(await createJob(team, { ...card, channel }, sha, process.env, pageRoot())), channel })
   } catch (error) {
     return jobFailed(error)
   }

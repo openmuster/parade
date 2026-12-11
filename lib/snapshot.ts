@@ -1,4 +1,5 @@
 import type { Board, Message, Task, TaskListing, ThreadSummary } from '@openmuster/muster'
+import { hostRunsWork, workDefaults, type WorkDefaults } from './jobs.ts'
 import { asking, type Asking } from './questions.ts'
 import { members, type Member } from './roster.ts'
 import { pagesOf, THREAD_PAGE } from './store.ts'
@@ -36,6 +37,8 @@ export type Snapshot = {
   tasks: { list: TaskListing[]; more: boolean } | null
   /** Of the tasks on screen (the open one, the board's, the channel's threads'), those asking you something: lib/questions.ts. */
   questions: Asking[]
+  /** While a host runs approved work, the channel's defaults for New work; null when it doesn't, and the Board's New task stays. */
+  newWork: WorkDefaults | null
 }
 
 /**
@@ -67,7 +70,7 @@ export async function snapshot(team: Board, view: View = {}, env: Record<string,
   } else if (view.board) tasks = { list: [], more: false }
   const port = Number(env.PARADE_WORK_PORT)
   const questions = await asking(team, [open?.task, ...(tasks?.list ?? []), ...threads.map((thread) => thread.task)], env)
-  return { cursor, me: all[0]!, members: all, channels: channels.map(({ path, threads: count }) => ({ path, threads: count })), channel, threads, pages, older, before, open, work: Number.isInteger(port) && port > 0 && env.PARADE_WORK_CAP ? { port, cap: env.PARADE_WORK_CAP } : null, tasks, questions }
+  return { cursor, me: all[0]!, members: all, channels: channels.map(({ path, threads: count }) => ({ path, threads: count })), channel, threads, pages, older, before, open, work: Number.isInteger(port) && port > 0 && env.PARADE_WORK_CAP ? { port, cap: env.PARADE_WORK_CAP } : null, tasks, questions, newWork: channel && hostRunsWork(env) ? workDefaults(channel, env) : null }
 }
 
 /**

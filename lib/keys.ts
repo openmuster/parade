@@ -26,6 +26,7 @@ export type Command =
   | 'unread-back'
   | 'unread-next'
   | 'mark-read'
+  | 'new-work'
 
 /** Whether the command key is held, and only it: Ctrl on a Mac is the text box's own (Ctrl+K cuts a line). */
 const command = (press: Press, mac: boolean): boolean => (mac ? press.meta && !press.ctrl : press.ctrl && !press.meta) && !press.alt
@@ -57,6 +58,7 @@ export function commandFor(press: Press, where: Where): Command | null {
   }
   if (press.key === 'F6' && bare(press)) return press.shift ? 'area-back' : 'area-next'
   if (press.key === 'Escape' && bare(press) && !press.shift) return 'mark-read'
+  if (press.key.toLowerCase() === 'n' && bare(press)) return 'new-work'
   return null
 }
 
@@ -112,6 +114,10 @@ export const SHORTCUTS: { title: string; rows: Shortcut[] }[] = [
       { what: 'Close the thread you are in, from its composer too', strokes: [{ key: 'Escape', label: 'Esc' }], commands: ['close-thread'], where: { inThread: true } },
       { what: 'Mark this channel read, outside a thread', strokes: [{ key: 'Escape', label: 'Esc' }], commands: ['mark-read'] },
     ],
+  },
+  {
+    title: 'Work',
+    rows: [{ what: 'New work, while parade runs work', strokes: [{ key: 'n', label: 'N' }], commands: ['new-work'] }],
   },
   {
     title: 'This sheet',

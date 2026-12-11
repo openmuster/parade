@@ -43,6 +43,8 @@ export type KeyActions = {
   news: (path: string) => boolean
   /** Takes the channel on screen as read. */
   markRead: () => void
+  /** Opens New work, when parade runs work: else N does nothing. */
+  newWork: (() => void) | null
 }
 
 /**
@@ -78,7 +80,7 @@ export function useKeys(actions: KeyActions) {
   now.current = actions
   const run = useRef<(command: Command) => void>(() => {})
   run.current = (command) => {
-    const { channels, channel, thread, openChannel, closeThread, closePane, news, markRead } = now.current
+    const { channels, channel, thread, openChannel, closeThread, closePane, news, markRead, newWork } = now.current
     switch (command) {
       case 'palette':
         return opening(showPalette)
@@ -98,6 +100,8 @@ export function useKeys(actions: KeyActions) {
       }
       case 'mark-read':
         return markRead()
+      case 'new-work':
+        return newWork ? opening(() => newWork()) : undefined
       case 'close':
         return thread ? closeThread() : closePane()
       case 'close-thread':
@@ -128,5 +132,12 @@ export function useKeys(actions: KeyActions) {
     addEventListener('keydown', listen)
     return () => removeEventListener('keydown', listen)
   }, [])
-  return { palette, setPalette: closing(showPalette), sheet, setSheet: closing(showSheet) }
+  return {
+    palette,
+    setPalette: closing(showPalette),
+    sheet,
+    setSheet: closing(showSheet),
+    /** Gives the focus back to what had it when a key opened a dialog the page holds (New work): call it as that closes. */
+    closed: closing(() => undefined),
+  }
 }

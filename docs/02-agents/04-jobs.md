@@ -92,7 +92,7 @@ same refusals in the same words, the same sheet, line for line, and the same job
 - `POST /api/jobs/sheet {card}` answers `{lines, full, nonce, hash}`: the sheet's lines, whether it is full
   access, and a one-time nonce bound to `hash`, a hash of the card as shown (checked, defaults filled in) and
   of the commit its base named then. A card it refuses gets no nonce.
-- `POST /api/jobs/start {nonce, card, fullAccepted}` answers `{id, tasks}`. The card posted must hash to the
+- `POST /api/jobs/start {nonce, card, fullAccepted}` answers `{id, tasks, channel}`. The card posted must hash to the
   one the nonce was issued for: a card changed since the sheet, or a base that moved, is refused (409). What is
   made is read from the card kept with the nonce, never from the request: a body with anything but those three
   fields is refused. Full access needs `fullAccepted: true`, every time. While the host isn't running work, it
@@ -104,6 +104,21 @@ past that a sheet is refused (429) until one is used or runs out. A body over 1 
 of the way before it is read, so of two Starts with one nonce only one makes anything, and a try with the
 wrong card spends it. The page has no card file to read a relative repo from, so its card names the repo by
 its full path.
+
+Work started from the page gets a channel of its own, under the one the sheet was opened in:
+`<channel>/<slug>`, the slug made from the card's title (or its first task's first line), at most 40
+characters, with `-2`, `-3` and on when the name is taken. Its tasks go there, and muster's budget for that
+channel is set to the card's budget times its tasks, before any task is made. The CLI's `pnpm job start` still
+makes its tasks in the card's own channel.
+
+On the page, **New work** takes the place of New task on the Board while the host runs work (its record in
+`PARADE_STATE/host.json` names a live process); otherwise New task stays as it was. `N` and the palette open it
+too. Describe the work and the chip guesses its type (Tab steps it; `/task`, `/goal` or `/plan` locks it). The
+line under it holds the defaults, each a picker: the repo and base, access, hosts, budget and time limit of the
+channel's last work, else `config.work`'s, with no repo until you pick one. Access is always Sandboxed to begin
+with. ⌘Enter (Ctrl+Enter off a Mac) takes a Task or a Goal to the Start sheet: the lines above, as the server
+sent them, then Start. Full access turns the sheet red and Start waits for its own box. A refused Start shows the
+server's words as they are and fetches a fresh sheet, as the try spent its nonce.
 
 ## The card
 
@@ -321,7 +336,7 @@ pnpm host
 
 ## Not yet
 
-The page's New work composer, lead's proposal card, the Start sheet on the page, and the work view with live
-state are not done yet: the endpoints the Start sheet calls are (see [starting one from the page](#starting-one-from-the-page)).
-Until the page has them, `pnpm job` is the way in. Plans with stages, budget and
+On the page, New work starts a one-task Task or Goal through the Start sheet (see [starting one from the
+page](#starting-one-from-the-page)). Asking lead to plan (Enter in New work), lead's proposal card, and the work
+view with live state are not done yet; until then a Plan starts with `pnpm job`. Plans with stages, budget and
 deadline pauses, and cleaning up clones (`mu worktrees prune`) are not done either.

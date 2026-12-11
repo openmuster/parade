@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameS
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { Board } from '@openmuster/muster'
+import { config } from '../parade.config.ts'
 import { stateDir } from './activity.ts'
 
 /**
@@ -27,8 +28,10 @@ export type Job = {
   channel: string
   /** Absolute path. */
   repo: string
-  /** A git ref. */
+  /** The commit the card's base named at Start. */
   base: string
+  /** The base as the card named it (a branch), kept for the next work's defaults. Not part of what was approved: no cardHash. */
+  ref?: string
   access: 'sandboxed' | 'full'
   /** The --allow-host values. */
   hosts: string[]
@@ -62,6 +65,47 @@ type Env = Record<string, string | undefined>
 
 /** Where a host that runs approved work says so: its pid, its serve's URL, and its board as jobs name it (boardOf). */
 export { hostRecord } from './host-record.ts'
+
+/** Whether a host runs approved work now: its record names a process that is alive. The page offers New work by it; Start asks more (lib/job-start.ts). */
+export function hostRunsWork(env?: Env): boolean {
+  try {
+    const { pid } = JSON.parse(readFileSync(hostRecord(env), 'utf8')) as { pid?: unknown }
+    if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return false
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** What the New work composer starts from. `repo`: null until work has run in the channel. */
+export type WorkDefaults = { repo: string | null; base: string; access: 'sandboxed'; hosts: string[]; budget: number; timeout: string; worker: string }
+
+/** The most job files read for a channel's defaults, the latest first. */
+const DEFAULTS_READ = 50
+
+/**
+ * A channel's defaults for new work: the latest work's in it, or in a work channel under it, else parade's
+ * (`config.work`). Access is always sandboxed: full access is asked for each time, never carried over.
+ */
+export function workDefaults(channel: string, env?: Env): WorkDefaults {
+  const own: WorkDefaults = { repo: null, base: 'main', access: 'sandboxed', hosts: [...config.work.hosts], budget: config.work.budget, timeout: config.work.timeout, worker: config.work.workers[0]! }
+  const dir = join(stateDir(env), 'jobs')
+  if (!existsSync(dir)) return own
+  let latest: Job | null = null
+  try {
+    const names = readdirSync(dir).filter((name) => name.endsWith('.json')).sort().reverse().slice(0, DEFAULTS_READ)
+    for (const name of names) {
+      const job = loadJob(name.slice(0, -'.json'.length), env)
+      if (!job || (job.channel !== channel && !job.channel.startsWith(`${channel}/`))) continue
+      if (!latest || job.approvedAt > latest.approvedAt) latest = job
+    }
+  } catch {
+    return own
+  }
+  if (!latest) return own
+  return { ...own, repo: latest.repo, base: latest.ref ?? own.base, hosts: latest.hosts, budget: latest.budget, timeout: latest.timeout }
+}
 
 /** Where each task's clone goes: PARADE_WORKTREES, or ~/scratch/parade/worktrees. */
 export const worktreeRootOf = (env: Env): string => env.PARADE_WORKTREES ?? join(homedir(), 'scratch', 'parade', 'worktrees')

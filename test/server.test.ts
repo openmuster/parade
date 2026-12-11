@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -9,6 +9,7 @@ import { channelPath } from '../lib/channel.ts'
 import { feed } from '../lib/feed.ts'
 import { fileHeaders, pictureType } from '../lib/files.ts'
 import { refused } from '../lib/guard.ts'
+import { hostRecord, workDefaults } from '../lib/jobs.ts'
 import { snapshot, THREAD_PAGE } from '../lib/snapshot.ts'
 import { MAX_PAGES, sendKey, sendRequest, type Pending } from '../lib/store.ts'
 
@@ -38,6 +39,17 @@ describe('snapshot', () => {
     expect(view.members[1]?.id).toBe(`${view.me.id}+claude`)
     expect(view.cursor).toBe(await team.head())
     expect(view.work).toBeNull()
+  })
+  it('offers new work, with the channel\'s defaults, only while a host runs work', async () => {
+    const state = mkdtempSync(join(tmpdir(), 'parade-snapshot-state-'))
+    try {
+      const env = { PARADE_STATE: state }
+      expect((await snapshot(team, { channel: 'dev' }, env)).newWork).toBeNull()
+      writeFileSync(hostRecord(env), JSON.stringify({ pid: process.pid, url: 'http://127.0.0.1:1', board: 'b' }))
+      expect((await snapshot(team, { channel: 'dev' }, env)).newWork).toEqual(workDefaults('dev', env))
+    } finally {
+      rmSync(state, { recursive: true, force: true })
+    }
   })
   it('lists an agent parade doesn\'t start among the members once it has written, after the roster and apart from it', async () => {
     const me = (await team.whoami()).principal

@@ -99,10 +99,18 @@ const getSheet = async (value: Record<string, unknown>): Promise<Sheet> => {
 }
 
 const jobFiles = (): string[] => readdirSync(jobsDir()).filter((name) => name.endsWith('.json'))
-const tasksHere = async (): Promise<number> => (await team.taskList({ channel })).tasks.length
+/** The work channels made under the test's channel: one per Start. */
+const workChannels = async (): Promise<string[]> => (await team.channels()).channels.map((entry) => entry.path).filter((path) => path.startsWith(`${channel}/`)).sort()
+/** The tasks in the test's channel and the work channels under it. */
+const tasksHere = async (): Promise<number> => {
+  let count = 0
+  for (const path of [channel, ...(await workChannels())]) count += (await team.taskList({ channel: path })).tasks.length
+  return count
+}
 const nothingMade = async (): Promise<void> => {
   expect(jobFiles()).toEqual([])
   expect(await tasksHere()).toBe(0)
+  expect(await workChannels()).toEqual([])
 }
 
 describe('the key and the page', () => {
@@ -145,22 +153,51 @@ describe('a good start', () => {
     expect(shown.lines[0]).toBe('Start "Say hello" · Task · 1 task')
 
     const response = await start(post('/api/jobs/start', { nonce: shown.nonce, card: card(), fullAccepted: false }))
-    const body = (await response.json()) as { ok: { id: string; tasks: number[] } }
+    const body = (await response.json()) as { ok: { id: string; tasks: number[]; channel: string } }
     expect(response.status).toBe(200)
     const { id, tasks } = body.ok
     expect(tasks).toHaveLength(1)
+    // A channel of its own under the one the sheet was opened in, with muster's budget: the card's per task.
+    expect(body.ok.channel).toBe(`${channel}/say-hello`)
+    expect(await workChannels()).toEqual([`${channel}/say-hello`])
+    expect((await team.budgets()).budgets.find((entry) => entry.channel === `${channel}/say-hello`)).toMatchObject({ usd: 2, spent: 0 })
 
     const saved = loadJob(id)
-    expect(saved).toMatchObject({ board: here, channel, repo, base, access: 'sandboxed', hosts: [], budget: 2, timeout: '10m', questions: 'lead', closed: false })
+    expect(saved).toMatchObject({ board: here, channel: `${channel}/say-hello`, repo, base, access: 'sandboxed', hosts: [], budget: 2, timeout: '10m', questions: 'lead', closed: false })
     expect(saved!.tasks.map((task) => task.id)).toEqual(tasks)
-    const { id: _id, card: hash, approvedAt: _at, answers: _a, runs: _r, escalated: _e, closed: _c, ...approved } = saved!
+    const { id: _id, ref, card: hash, approvedAt: _at, answers: _a, runs: _r, escalated: _e, closed: _c, ...approved } = saved!
     expect(hash).toBe(cardHash(approved))
+    expect(ref).toBe('main')
 
     const task = await team.task(tasks[0]!)
     expect(task?.state).toBe('ready')
     const { message } = await team.readThread({ id: tasks[0]! })
     expect(message.labels['parade.job']).toBe(id)
     expect(message.text).toBe('Write hello.txt with the word hello in it.')
+  }, 60_000)
+})
+
+describe('the work channel', () => {
+  it('takes -2, -3 when the name is taken, and a budget of the card\'s budget times its tasks', async () => {
+    const two = card((value) => (value.tasks = [...(value.tasks as unknown[]), { text: 'Then say goodbye.', worker: 'worker', check: null }]))
+    const made: string[] = []
+    for (const value of [card(), card(), two]) {
+      const { nonce } = await getSheet(value)
+      const response = await start(post('/api/jobs/start', { nonce, card: value, fullAccepted: false }))
+      expect(response.status).toBe(200)
+      made.push(((await response.json()) as { ok: { channel: string } }).ok.channel)
+    }
+    expect(made).toEqual([`${channel}/say-hello`, `${channel}/say-hello-2`, `${channel}/say-hello-3`])
+    const budgets = (await team.budgets()).budgets
+    expect(budgets.find((entry) => entry.channel === `${channel}/say-hello-3`)?.usd).toBe(4)
+    expect(await tasksHere()).toBe(4)
+  }, 120_000)
+
+  it('is named from the first line of the task when the card has no title', async () => {
+    const untitled = card((value) => delete value.title)
+    const { nonce } = await getSheet(untitled)
+    const response = await start(post('/api/jobs/start', { nonce, card: untitled, fullAccepted: false }))
+    expect(((await response.json()) as { ok: { channel: string } }).ok.channel).toBe(`${channel}/write-hello-txt-with-the-word-hello-in`)
   }, 60_000)
 })
 
@@ -172,6 +209,7 @@ describe('what a Start refuses', () => {
     expect(again.status).toBe(409)
     expect(jobFiles()).toHaveLength(1)
     expect(await tasksHere()).toBe(1)
+    expect(await workChannels()).toHaveLength(1)
   }, 60_000)
 
   it('two Starts at once with one nonce: one job', async () => {
@@ -180,6 +218,7 @@ describe('what a Start refuses', () => {
     expect(both.map((response) => response.status).sort()).toEqual([200, 409])
     expect(jobFiles()).toHaveLength(1)
     expect(await tasksHere()).toBe(1)
+    expect(await workChannels()).toHaveLength(1)
   }, 60_000)
 
   it('a card changed since the sheet, and the nonce is spent by the try', async () => {

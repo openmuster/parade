@@ -123,7 +123,9 @@ describe('pnpm job start', () => {
     expect(saved!.tasks).toHaveLength(1)
     const [entry] = saved!.tasks
     expect(entry).toMatchObject({ worker: 'worker', check: 'test -f hello.txt' })
-    const { id, card: hash, approvedAt, answers, runs, escalated, closed, ...approved } = saved!
+    // The ref is kept beside it for the next work's defaults, and is no part of what was approved.
+    const { id, ref, card: hash, approvedAt, answers, runs, escalated, closed, ...approved } = saved!
+    expect(ref).toBe('main')
     expect(hash).toBe(cardHash(approved))
     expect(Date.parse(approvedAt)).toBeGreaterThan(Date.now() - 60_000)
     void [id, answers, runs, escalated, closed]

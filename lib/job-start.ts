@@ -15,6 +15,7 @@ import { boardOf, canonical, cardHash, hostRecord, JOB_LABEL, newJobId, saveJob,
 import { allowedHosts, verifyCommand } from './run-args.ts'
 import { channelRefusal, muRefusal, secretsAtBase } from './start-refusals.ts'
 import { validWorker } from './trust.ts'
+import { workSlug } from './work-type.ts'
 
 type Env = Record<string, string | undefined>
 
@@ -233,7 +234,7 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
       made.push({ id: created.task.id, worker: task.worker, check: task.check, verify })
     }
     const approved = { board: here, channel: card.channel, repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
-    saveJob({ id, ...approved, card: cardHash(approved), approvedAt: new Date().toISOString(), answers: {}, runs: {}, escalated: [], closed: false }, env)
+    saveJob({ id, ...approved, ref: card.base, card: cardHash(approved), approvedAt: new Date().toISOString(), answers: {}, runs: {}, escalated: [], closed: false }, env)
   } catch (error) {
     for (const task of made) await board.taskCancel({ id: task.id }).catch(() => undefined)
     throw error
@@ -242,6 +243,28 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
   for (const task of made) await board.taskUnblock({ id: task.id })
   return { id, tasks: made.map((task) => task.id) }
 }
+
+/** The most channels newWorkChannel tries before it gives up: `-2` to this. */
+const SLUG_TRIES = 100
+
+/**
+ * Makes the channel one work runs in (spec section 12.6): `<current>/<slug>`, the slug from `title` (workSlug), with
+ * `-2`, `-3` and on after it when the name is taken, as muster's createChannel says (`created: false`). Sets muster's
+ * budget on it to `usd`, before any task is in it. Its path.
+ */
+export async function newWorkChannel(board: Board, current: string, title: string, usd: number): Promise<string> {
+  const slug = workSlug(title)
+  for (let n = 1; n <= SLUG_TRIES; n++) {
+    const path = `${current}/${n === 1 ? slug : `${slug}-${n}`}`
+    if (!(await board.createChannel({ path })).created) continue
+    await board.budgetSet({ channel: path, usd })
+    return path
+  }
+  return refuse(`${current} has ${SLUG_TRIES} channels named ${slug} already: give the work another title`)
+}
+
+/** The title a work's channel is named by: the card's, else its first task's first line, as the sheet's. */
+export const workTitle = (card: Card): string => card.title ?? card.tasks[0]!.text.split('\n')[0]!
 
 /** How long a nonce lasts: the time to read a sheet and press Start. */
 export const NONCE_MS = 10 * 60_000

@@ -58,6 +58,16 @@ describe('a key press', () => {
     expect(commandFor(press('ArrowDown', { alt: true, shift: true }), pc)).toBe('unread-next')
     expect(commandFor(press('ArrowDown', { alt: true, shift: true }), typing(mac))).toBeNull()
   })
+  it('opens New work with N outside a text box, and never with a modifier held', () => {
+    expect(commandFor(press('n'), mac)).toBe('new-work')
+    expect(commandFor(press('N', { shift: true }), pc)).toBe('new-work')
+    expect(commandFor(press('n'), typing(mac))).toBeNull()
+    expect(commandFor(press('n'), { ...mac, covered: true })).toBeNull()
+    expect(commandFor(press('n', { meta: true }), mac)).toBeNull()
+    expect(commandFor(press('n', { ctrl: true }), pc)).toBeNull()
+    expect(commandFor(press('n', { alt: true }), mac)).toBeNull()
+    expect(SHORTCUTS.flatMap((group) => group.rows).some((row) => row.commands.includes('new-work'))).toBe(true)
+  })
   it('does nothing else while typing, and nothing at all over a dialog or a menu', () => {
     for (const key of [press('ArrowUp', { alt: true }), press('.', { meta: true }), press('[', { meta: true }), press('F6')]) {
       expect(commandFor(key, { ...typing(mac), inThread: true })).toBeNull()
