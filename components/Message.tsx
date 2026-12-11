@@ -317,7 +317,7 @@ export function MessageView(props: {
   // Drawn in place, never risen in: a list opened by a keystroke, or a send just confirmed, is there at once.
   const shape = 'msg gap-2.5 rounded-lg px-2.5 py-2'
   // A message jumped to is marked for a moment, for every reader: it is where they landed. It comes at once and fades out.
-  const litMark = 'data-lit:bg-raise data-lit:ring-1 data-lit:ring-inset data-lit:ring-line-strong data-lit:duration-0'
+  const litMark = 'data-lit:bg-raise data-lit:duration-0'
   // ⌥-click (Alt elsewhere) marks it unread from here, as in Slack; not on a link, a button or a box, which are their own.
   const altUnread = (event: React.MouseEvent): boolean => {
     if (!event.altKey || !props.unread || message.deleted || (event.target as Element).closest('a, button, input, textarea, [role=button]:not(.row)')) return false
