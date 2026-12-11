@@ -12,6 +12,7 @@ import { config } from '../parade.config.ts'
 import { stateDir } from './activity.ts'
 import { GIT, GIT_ENV } from './guard-match.ts'
 import { boardOf, canonical, cardHash, hostRecord, JOB_LABEL, newJobId, saveJob, worktreeRootOf, type Job } from './jobs.ts'
+import { CONTROL, CONTROL_BUT_NEWLINE, DURATION, HOST } from './card-rules.ts'
 import { allowedHosts, verifyCommand } from './run-args.ts'
 import { channelRefusal, muRefusal, secretsAtBase } from './start-refusals.ts'
 import { validWorker } from './trust.ts'
@@ -34,17 +35,7 @@ export const DOWN = "Starting agents needs parade's host running (pnpm dev)"
 export type CardTask = { text: string; worker: string; check: string | null }
 export type Card = Omit<Job, 'id' | 'board' | 'card' | 'approvedAt' | 'answers' | 'runs' | 'escalated' | 'closed' | 'outside' | 'guarded' | 'tasks'> & { title?: string; tasks: CardTask[] }
 
-const KEYS = ['title', 'channel', 'repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'questions', 'tasks']
-const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i
-
-/**
- * Control and format characters (Unicode Cc and Cf: C0, DEL, C1, the bidi embeddings, overrides and isolates,
- * zero-width characters, the BOM) and the line and paragraph separators: what a terminal acts on, or reorders, rather
- * than prints as it is. The Start sheet is what the owner approves, so a card's text may not move the cursor, clear a line or start
- * a new one to hide the sheet's lines or fake them. Only a task's text may have lines (`\n`), printed indented.
- */
-const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u
-const CONTROL_BUT_NEWLINE = /(?!\n)[\p{Cc}\p{Cf}\u2028\u2029]/u
+const KEYS = ['title', 'channel', 'thread', 'repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'questions', 'tasks']
 
 /**
  * A card, checked field by field. A relative repo is read from `folder`. A card without a budget or a timeout takes
@@ -62,6 +53,7 @@ export function readCardValue(input: unknown, folder: string): Card {
   }
   if (value.title !== undefined) text('title')
   text('channel')
+  if (value.thread !== undefined && !(typeof value.thread === 'number' && Number.isSafeInteger(value.thread) && value.thread > 0)) refuse("the card's thread must be a message id")
   text('repo')
   text('base')
   if (value.access !== 'sandboxed' && value.access !== 'full') refuse("the card's access must be sandboxed or full")
@@ -70,7 +62,7 @@ export function readCardValue(input: unknown, folder: string): Card {
   value.budget ??= config.work.budget
   value.timeout ??= config.work.timeout
   if (typeof value.budget !== 'number' || !(value.budget > 0) || !Number.isFinite(value.budget)) refuse("the card's budget must be a number of dollars above 0")
-  if (typeof value.timeout !== 'string' || !/^\d+[smhd]$/.test(value.timeout)) refuse("the card's timeout must be a duration such as 45m")
+  if (typeof value.timeout !== 'string' || !DURATION.test(value.timeout)) refuse("the card's timeout must be a duration such as 45m")
   if (!Array.isArray(value.tasks) || value.tasks.length === 0) refuse('the card must have at least one task')
   for (const [at, task] of (value.tasks as unknown[]).entries()) {
     const entry = task as Record<string, unknown>

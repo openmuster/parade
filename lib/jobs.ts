@@ -26,6 +26,8 @@ export type Job = {
    */
   board: string
   channel: string
+  /** The work thread lead proposed it in (lib/work-thread.ts), when it was started from lead's proposal. */
+  thread?: number
   /** Absolute path. */
   repo: string
   /** The commit the card's base named at Start. */
