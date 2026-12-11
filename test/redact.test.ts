@@ -91,6 +91,9 @@ describe('redact, fix round 1', () => {
     ['{"TOKEN": "x1y2z3", "name": "ok"}', `{"TOKEN": ${R}, "name": "ok"}`],
     ['Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.e30.abc', `Authorization: Bearer ${R}`],
     ['git clone https://ada:s3cretpass@github.com/x/y.git', `git clone https://ada:${R}@github.com/x/y.git`],
+    // Whatever comes before ://, however long: the password is the part between the last : and the @.
+    [`${'x'.repeat(40)}://ada:s3cretpass@host/y`, `${'x'.repeat(40)}://ada:${R}@host/y`],
+    ['see(postgres://ada:pw@db/x)', `see(postgres://ada:${R}@db/x)`],
     ['gho_0123456789abcdefABCDEF0123456789abcd and ghs_0123456789abcdefABCDEF01', `${R} and ${R}`],
     ['session ASIAIOSFODNN7EXAMPLE here', `session ${R} here`],
   ])('redacts %j', (text, want) => {

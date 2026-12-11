@@ -37,7 +37,7 @@ const CAMEL = new RegExp(String.raw`(?<![A-Za-z0-9_-])(["']?)([a-z][a-z0-9]*(?:[
 const AUTHORIZATION = /\b(Authorization:[ \t]*(?:Bearer|Basic|Token)[ \t]+)[^\s"']+/gi
 
 /** A password in an address: `scheme://user:password@host` keeps the user. */
-const USERINFO = /(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]{0,31}:\/\/[^\s:@/]+:)[^\s@/]+@/gi
+const USERINFO = /(:\/\/[^\s:@/]+:)[^\s@/]+@/g
 
 export function redact(text: string): string {
   let out = text
