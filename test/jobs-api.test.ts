@@ -124,10 +124,11 @@ describe('the key and the page', () => {
   })
 
   it('asks for the key on this machine even when the rest of the page does not', async () => {
-    // Without PARADE_KEY_LOCAL a read on this machine takes no key, and a Start still does.
+    // With no live host and no PARADE_KEY_LOCAL a read on this machine takes no key, and a Start still does.
+    const noHost = mkdtempSync(join(tmpdir(), 'parade-nohost-'))
     const local = new Request(`http://${HOST}/api/jobs/start`, { method: 'POST', headers: { host: HOST, origin: `http://${HOST}` } })
-    expect(refused(local, { write: true }, { PARADE_KEY: KEY })).toBeNull()
-    expect(refused(local, { write: true, keyAlways: true }, { PARADE_KEY: KEY })?.status).toBe(401)
+    expect(refused(local, { write: true }, { PARADE_KEY: KEY, PARADE_STATE: noHost })).toBeNull()
+    expect(refused(local, { write: true, keyAlways: true }, { PARADE_KEY: KEY, PARADE_STATE: noHost })?.status).toBe(401)
     const { nonce } = await getSheet(card())
     const keyless = await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }, { cookie: '' }))
     expect(keyless.status).toBe(401)
