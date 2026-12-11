@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
  * The suites that start the real `mu`: a `mu serve` each, and `mu run`s with fixture agents. Run one file at a time,
  * beside the rest, so they don't starve each other of the CPU and time out under load.
  */
-const REAL_MU = ['supervisor', 'engine', 'job-cli', 'lead', 'serve', 'check-guard', 'lead-reply', 'job-start', 'jobs-api', 'propose'].map((name) => `test/${name}.test.ts`)
+const REAL_MU = ['supervisor', 'stages', 'engine', 'job-cli', 'lead', 'serve', 'check-guard', 'lead-reply', 'job-start', 'jobs-api', 'propose'].map((name) => `test/${name}.test.ts`)
 
 export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('.', import.meta.url)) } },

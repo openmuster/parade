@@ -26,6 +26,15 @@ describe('runArgs', () => {
     ])
   })
 
+  it('starts a Plan\'s later stage from the stage before\'s integration branch, and its first stage from the base', () => {
+    const j = job({ tasks: [{ id: 7, worker: 'claude', check: null, stage: 1 }, { id: 8, worker: 'claude', check: null, stage: 2 }, { id: 9, worker: 'claude', check: null, stage: 3 }] })
+    const baseOf = (at: number) => {
+      const argv = runArgs(j, j.tasks[at]!, opts)
+      return argv[argv.indexOf('--base') + 1]
+    }
+    expect([baseOf(0), baseOf(1), baseOf(2)]).toEqual(['main', 'parade/job-a-1111/stage-1', 'parade/job-a-1111/stage-2'])
+  })
+
   it('never ready, loop, trust-external, full or fresh, nor the board or a token', () => {
     for (const access of ['sandboxed', 'full'] as const)
       for (const check of ['pnpm check', null])

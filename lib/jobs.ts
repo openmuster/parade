@@ -15,7 +15,23 @@ import { stateDir } from './activity.ts'
  * approved check from one changed on the board since: only that exact command runs with `--trust-check`. Null with no
  * check; missing in a job saved before it was kept, which then never gets trust.
  */
-export type JobTask = { id: number; worker: string; check: string | null; verify?: string | null }
+export type JobTask = {
+  id: number
+  worker: string
+  check: string | null
+  verify?: string | null
+  /**
+   * The stage of a Plan the task runs in, from 1 (lib/stages.ts). A task of stage n > 1 starts from the stage before's
+   * integration branch, `parade/<job>/stage-<n-1>`, once that branch is merged. Missing: stage 1, from the base.
+   */
+  stage?: number
+}
+
+/** A Plan's stage, merged and brought into the owner's repository: its integration branch and the commit it was at. */
+export type MergedStage = { branch: string; tip: string }
+
+/** The integration branch a Plan's stage is merged into. */
+export const stageBranch = (job: string, stage: number): string => `parade/${job}/stage-${stage}`
 
 export type Job = {
   /** `job-<base36 time>-<4 random>`. */
@@ -60,6 +76,8 @@ export type Job = {
   outside?: number[]
   /** Per completed task, the guarded files its branch changes from the base at `tip`, once the owner has been told in its thread. */
   guarded?: Record<number, { tip: string; names: string[] }>
+  /** A Plan's stages merged so far, by stage number: the next stage starts from the branch. */
+  stages?: Record<number, MergedStage>
   closed: boolean
 }
 
@@ -170,6 +188,12 @@ export function loadJob(id: string, env?: Env): Job | null {
     const { guarded } = job
     const flag = (value: unknown): boolean => value !== null && typeof value === 'object' && typeof (value as { tip?: unknown }).tip === 'string' && Array.isArray((value as { names?: unknown }).names) && (value as { names: unknown[] }).names.every((name) => typeof name === 'string')
     if (guarded !== undefined && !(guarded !== null && typeof guarded === 'object' && !Array.isArray(guarded) && Object.values(guarded).every(flag))) return null
+    // The supervisor bases a task on its stage: anything but a whole stage from 1 is no job.
+    if (!job.tasks.every((task) => task.stage === undefined || (Number.isSafeInteger(task.stage) && task.stage >= 1))) return null
+    // And on the branch of the stage before, as recorded: anything but a branch and a commit per stage is no job.
+    const { stages } = job
+    const merged = (value: unknown): boolean => value !== null && typeof value === 'object' && typeof (value as { branch?: unknown }).branch === 'string' && /^[0-9a-f]{40}$/.test(String((value as { tip?: unknown }).tip))
+    if (stages !== undefined && !(stages !== null && typeof stages === 'object' && !Array.isArray(stages) && Object.values(stages).every(merged))) return null
     return job
   } catch {
     return null

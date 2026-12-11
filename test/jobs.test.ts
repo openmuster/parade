@@ -134,6 +134,20 @@ describe('jobs', () => {
     for (const id of ['job-c-3333', 'job-d-4444', 'job-e-5555', 'job-f-6666', 'job-g-7777', 'job-h-8888']) expect(loadJob(id, env)).toBeNull()
   })
 
+  it('loads a job with a stage per task from 1 and merged stages as branch and commit, and not one whose are anything else', () => {
+    const put = (name: string, body: unknown) => writeFileSync(join(jobsDir(env), `${name}.json`), JSON.stringify(body))
+    const staged = (name: string, stage: unknown) => ({ ...job(name), tasks: [{ ...job(name).tasks[0]!, stage }] })
+    put('job-a-1111', { ...staged('job-a-1111', 2), stages: { 1: { branch: 'parade/job-a-1111/stage-1', tip: 'a'.repeat(40) } } })
+    put('job-b-2222', staged('job-b-2222', 0))
+    put('job-c-3333', staged('job-c-3333', 1.5))
+    put('job-d-4444', staged('job-d-4444', '2'))
+    put('job-e-5555', { ...job('job-e-5555'), stages: { 1: { branch: 'parade/job-e-5555/stage-1', tip: 'main' } } })
+    put('job-f-6666', { ...job('job-f-6666'), stages: [{ branch: 'b', tip: 'a'.repeat(40) }] })
+    put('job-g-7777', { ...job('job-g-7777'), stages: { 1: { tip: 'a'.repeat(40) } } })
+    expect(loadJob('job-a-1111', env)).toMatchObject({ tasks: [{ stage: 2 }], stages: { 1: { branch: 'parade/job-a-1111/stage-1', tip: 'a'.repeat(40) } } })
+    for (const id of ['job-b-2222', 'job-c-3333', 'job-d-4444', 'job-e-5555', 'job-f-6666', 'job-g-7777']) expect(loadJob(id, env)).toBeNull()
+  })
+
   it('refuses an id that could leave the jobs folder', () => {
     for (const id of ['../x', 'job-a-111', 'job-a-1111/../../x', 'JOB-a-1111', '']) {
       expect(loadJob(id, env)).toBeNull()

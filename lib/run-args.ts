@@ -1,7 +1,7 @@
 // The exact arguments of `mu run`, built in one place so the rules about what a worker may be given are
 // read in one place and tested as a whole. Only the stored job decides anything here, never the thread.
 import { config } from '../parade.config.ts'
-import type { Job, JobTask } from './jobs.ts'
+import { stageBranch, type Job, type JobTask } from './jobs.ts'
 
 /**
  * Paths a worker must not change, because they persist after merge and steer later agents or the install:
@@ -31,12 +31,14 @@ export const trusted = (task: JobTask, opts: { outside: boolean; onBoard: string
 /**
  * The argv after `mu`. The board and its token reach the worker through the env of `mu run` itself (set by the
  * supervisor), so nothing about them is here, and `--env` carries only the store folder. `--trust-check` only as
- * `trusted` says.
+ * `trusted` says. A task of a Plan's stage n > 1 starts from the stage before's integration branch, which the
+ * supervisor merges before it launches one (lib/stages.ts); any other from the job's base commit.
  */
 export function runArgs(job: Job, task: JobTask, opts: { outside: boolean; onBoard: string | null | undefined; guard: string; worktreeRoot: string }): string[] {
   const sandboxed = job.access === 'sandboxed'
+  const stage = task.stage ?? 1
   return [
-    'run', String(task.id), '--as', task.worker, '--agent', 'claude', '--task-worktree', '--cwd', job.repo, '--base', job.base,
+    'run', String(task.id), '--as', task.worker, '--agent', 'claude', '--task-worktree', '--cwd', job.repo, '--base', stage > 1 ? stageBranch(job.id, stage - 1) : job.base,
     '--worktree-root', opts.worktreeRoot, '--budget', String(job.budget), '--timeout', job.timeout, '--idle-timeout', '15m',
     ...(sandboxed
       ? ['--sandbox', ...allowedHosts(job.hosts).flatMap((h) => ['--allow-host', h]), '--env', 'npm_config_store_dir=.pnpm-store']
