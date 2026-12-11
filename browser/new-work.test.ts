@@ -34,8 +34,14 @@ const hostRuns = (on: boolean) => {
   else rmSync(file, { force: true })
 }
 
-async function open(path: string): Promise<Page> {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+const KEY = 'browser-key-0123456789abcdef'
+
+/** A page with parade's key in its cookie, as the link parade prints sets it; `keyed: false` for one without. */
+async function open(path: string, keyed = true): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  if (keyed) await context.addCookies([{ name: 'parade_key', value: KEY, url }])
+  const page = await context.newPage()
+  page.on('close', () => void context.close().catch(() => undefined))
   page.on('pageerror', (error) => problems.push(error.message))
   await page.goto(`${url}${path}`)
   await page.locator('.live.on:visible').first().waitFor()
@@ -87,7 +93,7 @@ beforeAll(async () => {
     cwd: ROOT,
     detached: true,
     stdio: 'ignore',
-    env: { ...process.env, MUSTER_DIR: join(dir, 'board'), MUSTER_CONFIG: join(dir, 'config'), NEXT_TELEMETRY_DISABLED: '1', PARADE_STATE: join(dir, 'state') },
+    env: { ...process.env, MUSTER_DIR: join(dir, 'board'), MUSTER_CONFIG: join(dir, 'config'), NEXT_TELEMETRY_DISABLED: '1', PARADE_STATE: join(dir, 'state'), PARADE_KEY: KEY },
   })
   for (let tries = 0; tries < 240; tries++) {
     if (await fetch(`${url}/api/snapshot`).then((response) => response.ok, () => false)) break
@@ -117,16 +123,38 @@ describe('new-work', () => {
     await page.close()
   })
 
+  it('keeps New task for a page without the key, while the host runs work: Start would refuse it', async () => {
+    hostRuns(true)
+    const page = await open('/?c=dev&v=board', false)
+    await page.getByRole('button', { name: 'New task', exact: true }).waitFor()
+    expect(await page.getByRole('button', { name: 'New work' }).count()).toBe(0)
+    // N is left alone: nothing opens, and the key isn't taken from the page.
+    expect(await page.evaluate(() => {
+      const press = new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true })
+      document.body.dispatchEvent(press)
+      return press.defaultPrevented
+    })).toBe(false)
+    expect(await page.getByRole('dialog').count()).toBe(0)
+    await page.close()
+  })
+
   it('guesses the type, then ⌘Enter opens the Start sheet the server sent, and Start posts its nonce', async () => {
     hostRuns(true)
     const page = await open('/?c=dev&v=board')
     const sent = jobRoutes(page)
     await describeWork(page)
-    const chip = composer(page).getByRole('button', { name: /^(Task|Goal|Plan)/ })
+    const chip = composer(page).getByRole('button', { name: /^Type: / })
     await expect.poll(() => chip.textContent()).toBe('Task · guessed')
-    // Tab steps the type, and it is no longer a guess.
+    expect(await chip.getAttribute('aria-label')).toBe('Type: Task, guessed')
+    // The box says what Tab does there, and how to leave it.
+    expect(await composer(page).getByLabel('Describe the work').evaluate((el) => document.getElementById(el.getAttribute('aria-describedby')!)?.textContent)).toBe('Tab changes the type · Shift+Tab to leave')
+    // Tab steps the type, and it is no longer a guess; a screen reader hears the new one.
     await page.keyboard.press('Tab')
     await expect.poll(() => chip.textContent()).toBe('Goal')
+    expect(await chip.getAttribute('aria-label')).toBe('Type: Goal')
+    await expect.poll(() => composer(page).locator('[aria-live=polite]').textContent()).toBe('Type: Goal')
+    // The chip's own description is about the chip.
+    expect(await chip.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby')!)?.textContent)).toBe('Changes the type: Task, Goal, Plan.')
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await expect.poll(() => chip.textContent()).toBe('Task')
@@ -157,7 +185,7 @@ describe('new-work', () => {
     const page = await open('/?c=dev&v=board')
     const sent = jobRoutes(page)
     await describeWork(page, 'Make `pnpm check` pass')
-    await expect.poll(() => composer(page).getByRole('button', { name: /^(Task|Goal|Plan)/ }).textContent()).toBe('Goal · guessed')
+    await expect.poll(() => composer(page).getByRole('button', { name: /^Type: / }).textContent()).toBe('Goal · guessed')
     expect(await composer(page).getByLabel('Check').inputValue()).toBe('pnpm check')
     await page.keyboard.press('ControlOrMeta+Enter')
     await startSheet(page).waitFor()
@@ -170,7 +198,7 @@ describe('new-work', () => {
     const page = await open('/?c=dev&v=board')
     const sent = jobRoutes(page)
     await describeWork(page, 'add the column and update the docs')
-    await expect.poll(() => composer(page).getByRole('button', { name: /^(Task|Goal|Plan)/ }).textContent()).toBe('Plan · guessed')
+    await expect.poll(() => composer(page).getByRole('button', { name: /^Type: / }).textContent()).toBe('Plan · guessed')
     await page.keyboard.press('ControlOrMeta+Enter')
     await composer(page).getByText("A Plan needs lead's proposal").waitFor()
     expect(sent.sheet).toEqual([])
@@ -197,6 +225,7 @@ describe('new-work', () => {
     // ⌘Enter is no way around the box either.
     await page.keyboard.press('ControlOrMeta+Enter')
     expect(sent.start).toEqual([])
+    expect(await startSheet(page).getByRole('checkbox', { name: /full access/i }).getAttribute('aria-required')).toBe('true')
     await startSheet(page).getByRole('checkbox', { name: /full access/i }).click()
     expect(await start.isDisabled()).toBe(false)
     await start.click()
@@ -229,11 +258,35 @@ describe('new-work', () => {
     await page.keyboard.press('Escape')
     await startSheet(page).waitFor({ state: 'hidden' })
     expect(await composer(page).getByLabel('Describe the work').inputValue()).toBe('Fix the login redirect')
-    // The focus stays in the dialog that is open: Tab from the last control comes round to the first.
-    for (let i = 0; i < 20; i++) {
-      await page.keyboard.press('Tab')
-      expect(await page.evaluate(() => !!document.activeElement?.closest('[role=dialog]'))).toBe(true)
+    // The focus stays in the dialog that is open. From its Start button, Tab moves on and stays inside; Shift+Tab walks
+    // back through every control (out of the description too, where Tab steps the type) and comes round to Start again.
+    const startAs = composer(page).getByRole('button', { name: /^Start as / })
+    await startAs.focus()
+    // Read once the focus has settled: Base UI's trap passes it through a guard at its edges and on into the dialog.
+    const mark = () => page.evaluate(async () => {
+      await new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled)))
+      const el = document.activeElement as HTMLElement | null
+      return { inside: !!el?.closest('[role=dialog]'), name: `${el?.tagName}:${el?.getAttribute('aria-label') ?? el?.textContent?.trim() ?? ''}` }
+    })
+    const start = await mark()
+    await page.keyboard.press('Tab')
+    const next = await mark()
+    expect(next.inside).toBe(true)
+    expect(next.name).not.toBe(start.name)
+    await startAs.focus()
+    const seen = new Set<string>()
+    let back = false
+    for (let i = 0; i < 30 && !back; i++) {
+      await page.keyboard.press('Shift+Tab')
+      const now = await mark()
+      expect(now.inside).toBe(true)
+      seen.add(now.name)
+      back = now.name === start.name
     }
+    expect(back).toBe(true)
+    // The description, the type, the pickers and the dialog's close button are all on the way round.
+    expect([...seen].some((name) => name.startsWith('TEXTAREA'))).toBe(true)
+    expect(seen.size).toBeGreaterThan(6)
     await page.keyboard.press('Escape')
     await composer(page).waitFor({ state: 'hidden' })
     await expect.poll(() => page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('New work')
@@ -242,6 +295,19 @@ describe('new-work', () => {
     await page.locator('body').click({ position: { x: 5, y: 790 } })
     await page.keyboard.press('n')
     await composer(page).waitFor()
+    await page.keyboard.press('Escape')
+    await composer(page).waitFor({ state: 'hidden' })
+
+    // Full access is asked for each time: closing the composer puts it back to Sandboxed.
+    await page.getByRole('button', { name: 'New work' }).click()
+    await composer(page).getByRole('button', { name: /^Access/ }).click()
+    await page.getByLabel('Access', { exact: true }).selectOption('full')
+    await page.keyboard.press('Escape')
+    await composer(page).getByRole('button', { name: /^Access: Full access/ }).waitFor()
+    await page.keyboard.press('Escape')
+    await composer(page).waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'New work' }).click()
+    await composer(page).getByRole('button', { name: /^Access: Sandboxed/ }).waitFor()
     await page.keyboard.press('Escape')
     await composer(page).waitFor({ state: 'hidden' })
 

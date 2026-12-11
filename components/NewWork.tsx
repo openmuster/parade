@@ -42,6 +42,10 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
 
   // Another channel is another composer: its own defaults, nothing picked.
   useEffect(() => setEdits({}), [props.channel])
+  // Full access is asked for each time: a composer closed and opened again is Sandboxed.
+  useEffect(() => {
+    if (!props.open) setEdits(({ access: _access, ...rest }) => rest)
+  }, [props.open])
 
   const locked = typed(text).type
   const type = locked ?? chosen ?? guessType(text)
@@ -105,11 +109,13 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
             }}
           />
           <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-1.5 pb-1.5">
-            <Button variant="outline" size="xs" aria-describedby={`${id}-hint`} onClick={() => { setProblem(''); if (!locked) setChosen(nextType(type)) }}>
+            <Button variant="outline" size="xs" aria-label={`Type: ${TYPE_NAMES[type]}${guessed ? ', guessed' : ''}`} aria-describedby={`${id}-chip-hint`} onClick={() => { setProblem(''); if (!locked) setChosen(nextType(type)) }}>
               {TYPE_NAMES[type]}
               {guessed && <span className="text-muted-foreground"> · guessed</span>}
             </Button>
-            <span id={`${id}-hint`} className="px-1 text-xs text-muted-foreground">{locked ? `locked by /${locked}` : 'Tab to change'}</span>
+            <span id={`${id}-hint`} className="px-1 text-xs text-muted-foreground">{locked ? `Locked by /${locked}` : 'Tab changes the type · Shift+Tab to leave'}</span>
+            <span id={`${id}-chip-hint`} className="sr-only">{locked ? `Locked by /${locked} at the start of the text.` : 'Changes the type: Task, Goal, Plan.'}</span>
+            <span aria-live="polite" className="sr-only">{`Type: ${TYPE_NAMES[type]}`}</span>
             <span className="flex-1" />
             <Pick label="Repo" shown={settings.repo ? folderOf(settings.repo) : 'none'} full={settings.repo ?? 'none'}>
               {(close) => <TextPick label="Repo, a full path" value={settings.repo ?? ''} hint="The repository the work clones, by its full path." check={(value) => (value.startsWith('/') ? null : 'A full path, starting with /.')} onPick={(value) => { set({ repo: value }); close() }} mono />}

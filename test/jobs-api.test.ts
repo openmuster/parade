@@ -12,7 +12,7 @@ import { POST as sheet } from '../app/api/jobs/sheet/route.ts'
 import { POST as start } from '../app/api/jobs/start/route.ts'
 import { hostRecord } from '../lib/engine.ts'
 import { refused } from '../lib/guard.ts'
-import { DOWN, issueNonce, NONCES_MAX, readCardValue, sheetLines } from '../lib/job-start.ts'
+import { DOWN, issueNonce, NONCES_MAX, readCardValue, sheetLines, startWork } from '../lib/job-start.ts'
 import { boardOf, cardHash, jobsDir, loadJob } from '../lib/jobs.ts'
 import { startServe, type Served } from '../lib/serve.ts'
 
@@ -199,6 +199,47 @@ describe('the work channel', () => {
     const response = await start(post('/api/jobs/start', { nonce, card: untitled, fullAccepted: false }))
     expect(((await response.json()) as { ok: { channel: string } }).ok.channel).toBe(`${channel}/write-hello-txt-with-the-word-hello-in`)
   }, 60_000)
+})
+
+describe('a Start that fails leaves no work channel behind', () => {
+  it('refuses a work channel a connected agent could reach before it makes it', async () => {
+    const { nonce } = await getSheet(card())
+    const token = await team.backend.tokens.create({ profile: 'helper', can: { [`${channel}/say-hello`]: ['read', 'post', 'react'] }, ttl: 3600 })
+    try {
+      const response = await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }))
+      expect(response.status).toBe(400)
+      expect(((await response.json()) as { error: { message: string } }).error.message).toContain(`the channel ${channel}/say-hello has a connected agent`)
+      await nothingMade()
+    } finally {
+      await team.backend.tokens.revoke({ id: token.record.id })
+    }
+  })
+
+  it("refuses a check with no guard on the sheet, before any nonce or channel", async () => {
+    const empty = mkdtempSync(join(tmpdir(), 'parade-no-guard-'))
+    try {
+      vi.stubEnv('PARADE_ROOT', empty)
+      const checked = card((value) => ((value.tasks as { check: string | null }[])[0]!.check = 'test -f hello.txt'))
+      const response = await sheet(post('/api/jobs/sheet', { card: checked }))
+      expect(response.status).toBe(400)
+      expect(((await response.json()) as { error: { message: string } }).error.message).toContain("parade's check guard isn't at")
+      await nothingMade()
+    } finally {
+      rmSync(empty, { recursive: true, force: true })
+    }
+  })
+
+  it('clears the budget of a channel made before a later step failed, and says the channel is left empty', async () => {
+    const shown = readCardValue(card(), '/')
+    // The board fails as the first task is made: after the channel and its budget.
+    const failing = new Proxy(team, {
+      get: (target, name, receiver) => (name === 'taskCreate' ? async () => { throw new Error('the board went away') } : Reflect.get(target, name, receiver)),
+    })
+    await expect(startWork(failing, shown, base)).rejects.toThrow(`#${channel}/say-hello was made and is left empty`)
+    expect(await workChannels()).toEqual([`${channel}/say-hello`])
+    expect((await team.budgets()).budgets.find((entry) => entry.channel === `${channel}/say-hello`)).toBeUndefined()
+    expect(jobFiles()).toEqual([])
+  })
 })
 
 describe('what a Start refuses', () => {

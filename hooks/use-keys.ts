@@ -101,7 +101,7 @@ export function useKeys(actions: KeyActions) {
       case 'mark-read':
         return markRead()
       case 'new-work':
-        return newWork ? opening(() => newWork()) : undefined
+        return newWork && opening(() => newWork())
       case 'close':
         return thread ? closeThread() : closePane()
       case 'close-thread':
@@ -123,7 +123,7 @@ export function useKeys(actions: KeyActions) {
       if (event.defaultPrevented || composing(event)) return
       const command = commandFor(
         { key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },
-        { mac, typing: isTyping(event.target), covered: covered(event.target), inThread: now.current.thread && !!document.activeElement?.closest('aside.drawer') },
+        { mac, typing: isTyping(event.target), covered: covered(event.target), inThread: now.current.thread && !!document.activeElement?.closest('aside.drawer'), work: now.current.newWork !== null },
       )
       if (!command) return
       event.preventDefault()

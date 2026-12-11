@@ -142,6 +142,7 @@ function pnpmPath(): string | null {
   return isAbsolute(real) && existsSync(real) ? real : null
 }
 const NO_PNPM = "pnpm isn't on your PATH, and a check installs with it"
+const noGuard = (root: string): string => `parade's check guard isn't at ${guardPath(root)}: set PARADE_ROOT to parade's folder`
 
 /** The board the host runs approved work on, when it does now: its record names a live pid, and its serve answers. */
 async function hostBoard(env: Env): Promise<string | null> {
@@ -168,7 +169,10 @@ export async function startRefusals(board: Board, card: Card, sha: string, env: 
     const mu = muRefusal(env.PATH, [card.repo, worktreeRootOf(env)], muVersion(root))
     if (mu) return mu
   }
-  if (card.tasks.some((task) => task.check) && pnpmPath() === null) return NO_PNPM
+  if (card.tasks.some((task) => task.check)) {
+    if (pnpmPath() === null) return NO_PNPM
+    if (!existsSync(guardPath(root))) return noGuard(root)
+  }
   const running = await hostBoard(env)
   if (running === null) return DOWN
   // Task ids are a board's own: a job saved for one board must be run by a host on that board.
@@ -215,7 +219,7 @@ export function sheetLines(card: Card, sha: string): string[] {
 export async function createJob(board: Board, card: Card, sha: string, env: Env = process.env, root: string = FILE_ROOT): Promise<{ id: string; tasks: number[] }> {
   const pnpm = card.tasks.some((task) => task.check) ? (pnpmPath() ?? refuse(NO_PNPM)) : null
   const guard = guardPath(root)
-  if (pnpm && !existsSync(guard)) refuse(`parade's check guard isn't at ${guard}: set PARADE_ROOT to parade's folder`)
+  if (pnpm && !existsSync(guard)) refuse(noGuard(root))
   const here = await boardOf(board)
   const id = newJobId()
   const made: { id: number; worker: string; check: string | null; verify: string | null }[] = []
@@ -249,18 +253,48 @@ const SLUG_TRIES = 100
 
 /**
  * Makes the channel one work runs in (spec section 12.6): `<current>/<slug>`, the slug from `title` (workSlug), with
- * `-2`, `-3` and on after it when the name is taken, as muster's createChannel says (`created: false`). Sets muster's
- * budget on it to `usd`, before any task is in it. Its path.
+ * `-2`, `-3` and on after it when the name is taken, as muster's createChannel says (`created: false`). Each name is
+ * asked channelRefusal before it is made, so a channel a connected agent could reach is refused and never made. Sets
+ * muster's budget on it to `usd`, before any task is in it. Its path.
  */
-export async function newWorkChannel(board: Board, current: string, title: string, usd: number): Promise<string> {
+export async function newWorkChannel(board: Board, current: string, title: string, usd: number, env: Env = process.env): Promise<string> {
   const slug = workSlug(title)
   for (let n = 1; n <= SLUG_TRIES; n++) {
     const path = `${current}/${n === 1 ? slug : `${slug}-${n}`}`
+    if ((await board.channels()).channels.some((entry) => entry.path === path)) continue
+    const why = await channelRefusal(board, path, env)
+    if (why) refuse(why)
     if (!(await board.createChannel({ path })).created) continue
-    await board.budgetSet({ channel: path, usd })
+    try {
+      await board.budgetSet({ channel: path, usd })
+    } catch (error) {
+      throw leftEmpty(error, path)
+    }
     return path
   }
   return refuse(`${current} has ${SLUG_TRIES} channels named ${slug} already: give the work another title`)
+}
+
+/** A step after the work's channel was made failed: said in the owner's words, with the empty channel named. */
+function leftEmpty(error: unknown, channel: string): Refused {
+  if (!(error instanceof Refused)) process.stderr.write(`parade: ${(error as Error)?.stack ?? String(error)}\n`)
+  const said = error instanceof Error ? error.message.replace(/[.\s]*$/, '') : String(error)
+  return new Refused(`${said}. Nothing was started: #${channel} was made and is left empty, with no budget.`)
+}
+
+/**
+ * Starts the card's work in a channel of its own (newWorkChannel), with muster's budget for the whole work: the card's
+ * budget is each run's, so the channel's is that times the tasks. Every refusal is asked before (startRefusals, and
+ * the channel's own); if a later step fails, the channel's budget is cleared and the error says the channel is left.
+ */
+export async function startWork(board: Board, card: Card, sha: string, env: Env = process.env, root: string = FILE_ROOT): Promise<{ id: string; tasks: number[]; channel: string }> {
+  const channel = await newWorkChannel(board, card.channel, workTitle(card), card.budget * card.tasks.length, env)
+  try {
+    return { ...(await createJob(board, { ...card, channel }, sha, env, root)), channel }
+  } catch (error) {
+    await board.budgetSet({ channel, usd: null }).catch(() => undefined)
+    throw leftEmpty(error, channel)
+  }
 }
 
 /** The title a work's channel is named by: the card's, else its first task's first line, as the sheet's. */

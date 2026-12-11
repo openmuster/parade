@@ -121,7 +121,7 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
         </div>
         {full && sheet && (
           <Label className="flex items-start gap-2 text-sm">
-            <Checkbox checked={accepted} onCheckedChange={(checked) => setAccepted(checked === true)} className="mt-0.5" />
+            <Checkbox checked={accepted} onCheckedChange={(checked) => setAccepted(checked === true)} aria-required="true" className="mt-0.5" />
             <span>Run with full access this time: no sandbox, as I can on this Mac.</span>
           </Label>
         )}

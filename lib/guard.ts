@@ -21,6 +21,9 @@ const cookie = (request: Request, name: string): string | null => {
   return null
 }
 
+/** Whether a request carries this parade's key in its cookie: what Start asks for, on this machine too. */
+export const carriesKey = (request: Request, env: Record<string, string | undefined> = process.env): boolean => rightKey(cookie(request, KEY_COOKIE), env)
+
 const no = (status: number, reason: string, message: string): Response => Response.json({ error: { reason, message } }, { status, headers: { 'cache-control': 'no-store' } })
 
 /**

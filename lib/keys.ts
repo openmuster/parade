@@ -8,9 +8,10 @@ export type Press = { key: string; meta: boolean; ctrl: boolean; alt: boolean; s
 /**
  * Where it happened. `typing`: in a text box, where a key is the writer's. `covered`: a dialog or a menu is
  * open, and has the keys. `mac`: ⌘ is the command key; elsewhere Ctrl is, and ⌘ (the Windows key) is nobody's.
- * `inThread`: a thread is open in the drawer and the focus is in it, its composer included.
+ * `inThread`: a thread is open in the drawer and the focus is in it, its composer included. `work`: New work is
+ * offered (a host runs work and the page has the key); without it N is not the page's.
  */
-export type Where = { mac: boolean; typing: boolean; covered: boolean; inThread: boolean }
+export type Where = { mac: boolean; typing: boolean; covered: boolean; inThread: boolean; work?: boolean }
 
 export type Command =
   | 'palette'
@@ -58,7 +59,7 @@ export function commandFor(press: Press, where: Where): Command | null {
   }
   if (press.key === 'F6' && bare(press)) return press.shift ? 'area-back' : 'area-next'
   if (press.key === 'Escape' && bare(press) && !press.shift) return 'mark-read'
-  if (press.key.toLowerCase() === 'n' && bare(press)) return 'new-work'
+  if (press.key.toLowerCase() === 'n' && bare(press) && where.work) return 'new-work'
   return null
 }
 
@@ -117,7 +118,7 @@ export const SHORTCUTS: { title: string; rows: Shortcut[] }[] = [
   },
   {
     title: 'Work',
-    rows: [{ what: 'New work, while parade runs work', strokes: [{ key: 'n', label: 'N' }], commands: ['new-work'] }],
+    rows: [{ what: 'New work, while parade runs work', strokes: [{ key: 'n', label: 'N' }], commands: ['new-work'], where: { work: true } }],
   },
   {
     title: 'This sheet',

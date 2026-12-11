@@ -6,8 +6,11 @@ import { pagesOf, THREAD_PAGE } from './store.ts'
 
 export { THREAD_PAGE }
 
-/** `pages`: how many pages of a channel's threads to read, the latest first. Default one. */
-export type View = { channel?: string | null; thread?: number | null; board?: boolean; pages?: number }
+/**
+ * `pages`: how many pages of a channel's threads to read, the latest first. Default one. `keyed`: the page carries
+ * parade's key, which Start always asks for: only then is New work offered (with the repo paths of its defaults).
+ */
+export type View = { channel?: string | null; thread?: number | null; board?: boolean; pages?: number; keyed?: boolean }
 
 /** The most of a task's brief a card is sent: it shows the start of it. */
 const BRIEF = 400
@@ -37,7 +40,7 @@ export type Snapshot = {
   tasks: { list: TaskListing[]; more: boolean } | null
   /** Of the tasks on screen (the open one, the board's, the channel's threads'), those asking you something: lib/questions.ts. */
   questions: Asking[]
-  /** While a host runs approved work, the channel's defaults for New work; null when it doesn't, and the Board's New task stays. */
+  /** While a host runs approved work and the page has the key, the channel's defaults for New work; else null, and the Board's New task stays. */
   newWork: WorkDefaults | null
 }
 
@@ -70,7 +73,7 @@ export async function snapshot(team: Board, view: View = {}, env: Record<string,
   } else if (view.board) tasks = { list: [], more: false }
   const port = Number(env.PARADE_WORK_PORT)
   const questions = await asking(team, [open?.task, ...(tasks?.list ?? []), ...threads.map((thread) => thread.task)], env)
-  return { cursor, me: all[0]!, members: all, channels: channels.map(({ path, threads: count }) => ({ path, threads: count })), channel, threads, pages, older, before, open, work: Number.isInteger(port) && port > 0 && env.PARADE_WORK_CAP ? { port, cap: env.PARADE_WORK_CAP } : null, tasks, questions, newWork: channel && hostRunsWork(env) ? workDefaults(channel, env) : null }
+  return { cursor, me: all[0]!, members: all, channels: channels.map(({ path, threads: count }) => ({ path, threads: count })), channel, threads, pages, older, before, open, work: Number.isInteger(port) && port > 0 && env.PARADE_WORK_CAP ? { port, cap: env.PARADE_WORK_CAP } : null, tasks, questions, newWork: view.keyed && channel && hostRunsWork(env) ? workDefaults(channel, env) : null }
 }
 
 /**
