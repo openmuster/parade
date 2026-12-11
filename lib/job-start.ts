@@ -15,7 +15,8 @@ import { boardOf, canonical, cardHash, hostRecord, JOB_LABEL, newJobId, saveJob,
 import { CONTROL, CONTROL_BUT_NEWLINE, DURATION, HOST } from './card-rules.ts'
 import { allowedHosts, verifyCommand } from './run-args.ts'
 import { channelRefusal, muRefusal, secretsAtBase } from './start-refusals.ts'
-import { validWorker } from './trust.ts'
+import { LEAD, validWorker } from './trust.ts'
+import { claimWorkStart, releaseWorkStart, saveWorkThread, workThreadOf } from './work-thread.ts'
 import { workSlug } from './work-type.ts'
 
 type Env = Record<string, string | undefined>
@@ -152,7 +153,8 @@ async function hostBoard(env: Env): Promise<string | null> {
 /**
  * Why Start won't make this card's job on `board` from the commit `sha`, or null. In order: secrets in the repository
  * at the base, no `mu` a sandboxed run can use, no pnpm for a check, the host not running work (DOWN), the host on
- * another board, and a channel that is synced or has a connected agent.
+ * another board, a card from a proposal its work thread can't start (proposedRefusal), and a channel that is synced
+ * or has a connected agent.
  */
 export async function startRefusals(board: Board, card: Card, sha: string, env: Env = process.env, root: string = FILE_ROOT): Promise<string | null> {
   const secrets = secretsAtBase(card.repo, sha)
@@ -170,7 +172,7 @@ export async function startRefusals(board: Board, card: Card, sha: string, env: 
   // Task ids are a board's own: a job saved for one board must be run by a host on that board.
   const here = await boardOf(board)
   if (here !== running) return `parade's host runs work on another board (${running}), and this would start on ${here}. Run pnpm job with the host's MUSTER_DIR and MUSTER_BOARD.`
-  return channelRefusal(board, card.channel, env)
+  return proposedRefusal(here, card, env) ?? channelRefusal(board, card.channel, env)
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -229,7 +231,7 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
       })
       made.push({ id: created.task.id, worker: task.worker, check: task.check, verify })
     }
-    const approved = { board: here, channel: card.channel, repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
+    const approved = { board: here, channel: card.channel, ...(card.thread === undefined ? {} : { thread: card.thread }), repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
     saveJob({ id, ...approved, ref: card.base, card: cardHash(approved), approvedAt: new Date().toISOString(), answers: {}, runs: {}, escalated: [], closed: false }, env)
   } catch (error) {
     for (const task of made) await board.taskCancel({ id: task.id }).catch(() => undefined)
@@ -247,9 +249,9 @@ const SLUG_TRIES = 100
  * Makes the channel one work runs in (spec section 12.6): `<current>/<slug>`, the slug from `title` (workSlug), with
  * `-2`, `-3` and on after it when the name is taken, as muster's createChannel says (`created: false`). Each name is
  * asked channelRefusal before it is made, so a channel a connected agent could reach is refused and never made. Sets
- * muster's budget on it to `usd`, before any task is in it. Its path.
+ * muster's budget on it to `usd`, before any task is in it; with null (New work's Enter), none yet. Its path.
  */
-export async function newWorkChannel(board: Board, current: string, title: string, usd: number, env: Env = process.env): Promise<string> {
+export async function newWorkChannel(board: Board, current: string, title: string, usd: number | null, env: Env = process.env): Promise<string> {
   const slug = workSlug(title)
   for (let n = 1; n <= SLUG_TRIES; n++) {
     const path = `${current}/${n === 1 ? slug : `${slug}-${n}`}`
@@ -257,6 +259,7 @@ export async function newWorkChannel(board: Board, current: string, title: strin
     const why = await channelRefusal(board, path, env)
     if (why) refuse(why)
     if (!(await board.createChannel({ path })).created) continue
+    if (usd === null) return path
     try {
       await board.budgetSet({ channel: path, usd })
     } catch (error) {
@@ -280,11 +283,100 @@ function leftEmpty(error: unknown, channel: string): Refused {
  * the channel's own); if a later step fails, the channel's budget is cleared and the error says the channel is left.
  */
 export async function startWork(board: Board, card: Card, sha: string, env: Env = process.env, root: string = FILE_ROOT): Promise<{ id: string; tasks: number[]; channel: string }> {
+  if (card.thread !== undefined) return startProposed(board, card, card.thread, sha, env, root)
   const channel = await newWorkChannel(board, card.channel, workTitle(card), card.budget * card.tasks.length, env)
   try {
     return { ...(await createJob(board, { ...card, channel }, sha, env, root)), channel }
   } catch (error) {
     await board.budgetSet({ channel, usd: null }).catch(() => undefined)
+    throw leftEmpty(error, channel)
+  }
+}
+
+/**
+ * Why a card naming a work thread can't start from it, or null: the thread must be one New work's Enter made on this
+ * board (lib/work-thread.ts), the card's channel must be that thread's, and nothing may have started from it yet.
+ */
+export function proposedRefusal(here: string, card: Card, env: Env = process.env): string | null {
+  if (card.thread === undefined) return null
+  const record = workThreadOf(here, card.thread, env)
+  if (!record) return `#${card.thread} is not a work thread parade made on this board: start from lead's proposal in the work's own thread`
+  if (record.channel !== card.channel) return `the card is for #${card.channel}, and work thread #${card.thread} is in #${record.channel}: the work starts in its work thread's channel`
+  if (record.started) return `the work in #${record.channel} was started already, from work thread #${card.thread}: nothing more starts from it`
+  return null
+}
+
+/**
+ * Starts a card from lead's proposal in the channel its work thread is in, made at Enter: muster's budget is set on it
+ * now, the card's budget times its tasks, and the job is made there. Once per work thread: the thread is marked
+ * started before anything is made, and the mark is taken back if nothing was.
+ */
+async function startProposed(board: Board, card: Card, thread: number, sha: string, env: Env, root: string): Promise<{ id: string; tasks: number[]; channel: string }> {
+  const here = await boardOf(board)
+  const why = proposedRefusal(here, card, env)
+  if (why) refuse(why)
+  if (!claimWorkStart(here, thread, env)) refuse(proposedRefusal(here, card, env) ?? `the work in #${card.channel} was started already`)
+  const channel = card.channel
+  try {
+    await board.budgetSet({ channel, usd: card.budget * card.tasks.length })
+    return { ...(await createJob(board, card, sha, env, root)), channel }
+  } catch (error) {
+    releaseWorkStart(here, thread, env)
+    await board.budgetSet({ channel, usd: null }).catch(() => undefined)
+    if (!(error instanceof Refused)) process.stderr.write(`parade: ${(error as Error)?.stack ?? String(error)}\n`)
+    const said = error instanceof Error ? error.message.replace(/[.\s]*$/, '') : String(error)
+    throw new Refused(`${said}. Nothing was started: #${channel} has no budget, and its work thread can start it again.`)
+  }
+}
+
+/** The most characters of a description New work sends to lead. */
+export const DESCRIPTION_MAX = 20_000
+
+/** What New work's Enter sends: the description, its type, and the defaults line as the composer shows them. */
+export type ProposeInput = { channel: unknown; text: unknown; type: unknown; settings: unknown }
+
+const TYPE_WORDS: Record<string, string> = { task: 'Task', goal: 'Goal', plan: 'Plan' }
+const SETTINGS = ['repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'worker']
+
+/**
+ * New work's Enter (spec sections 1 and 12.6). First every refusal Start would ask that can be asked now, of the
+ * description as a one-task card on the composer's settings (pageCard and startRefusals); only then the work's channel,
+ * `<current>/<slug>`, with no budget until Start, and the description posted there by the owner as the root of its
+ * work thread, naming lead, with the settings under it, since lead reads only the thread. The thread is recorded as a
+ * work thread (lib/work-thread.ts), which lead's wake asks for. If the post fails, the error says the channel is left.
+ */
+export async function proposeWork(board: Board, input: ProposeInput, env: Env = process.env, root: string = FILE_ROOT): Promise<{ channel: string; thread: number }> {
+  if (typeof input.channel !== 'string' || input.channel.trim() === '') refuse('New work needs the channel it was opened in')
+  if (typeof input.text !== 'string' || input.text.trim() === '') refuse('Describe the work first')
+  const text = (input.text as string).trim()
+  if (text.length > DESCRIPTION_MAX) refuse(`A description is at most ${DESCRIPTION_MAX} characters: say the rest to lead in the thread`)
+  if (CONTROL_BUT_NEWLINE.test(text)) refuse('The description has a control character: lead and the Start sheet read it as it is')
+  if (typeof input.type !== 'string' || !Object.hasOwn(TYPE_WORDS, input.type)) refuse('The type is task, goal or plan')
+  const settings = input.settings as Record<string, unknown> | null
+  if (settings === null || typeof settings !== 'object' || Array.isArray(settings)) refuse('New work needs its settings: repo, base, access, hosts, budget, time limit and worker')
+  const extra = Object.keys(settings!).filter((key) => !SETTINGS.includes(key))
+  if (extra.length) refuse(`The settings have fields parade doesn't know: ${extra.join(', ')}`)
+  if (typeof settings!.repo !== 'string') refuse('Pick a repo: its full path')
+  const title = text.split('\n')[0]!.slice(0, 80)
+  const { repo, base, access, hosts, budget, timeout, worker } = settings!
+  // Asked as a Start of the description alone would be: the repo at its base, the worker, the host, the channel.
+  const { card, sha } = pageCard({ title, channel: input.channel, repo, base, access, hosts, budget, timeout, questions: 'lead', tasks: [{ text, worker, check: null }] })
+  const why = await startRefusals(board, card, sha, env, root)
+  if (why) refuse(why)
+  const here = await boardOf(board)
+  const owner = (await board.whoami()).principal
+  const channel = await newWorkChannel(board, card.channel, title, null, env)
+  const said = [
+    text,
+    '',
+    `@[${owner}+${LEAD}] propose this as work.`,
+    `Type: ${TYPE_WORDS[input.type as string]} · Repo: ${card.repo} at ${card.base} · ${card.access === 'full' ? 'Full access' : 'Sandboxed'} · Hosts: ${card.hosts.length ? card.hosts.join(', ') : 'none'} · Budget: $${card.budget} a task · Time limit: ${card.timeout} · Worker: ${card.tasks[0]!.worker}`,
+  ].join('\n')
+  try {
+    const posted = await board.post({ channel, text: said })
+    saveWorkThread({ thread: posted.id, channel, board: here, at: new Date().toISOString() }, env)
+    return { channel, thread: posted.id }
+  } catch (error) {
     throw leftEmpty(error, channel)
   }
 }
