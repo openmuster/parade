@@ -4,6 +4,7 @@ import { isMaker, type Maker } from './maker.ts'
 import { isColumn, type Column } from './columns.ts'
 import { byPerson } from './message.ts'
 import { boardOf, jobOfTask } from './jobs.ts'
+import { workAct } from './job-act.ts'
 import { stillAsked } from './questions.ts'
 import { APPROVAL } from './routing.ts'
 import { moveTask } from './tasks.ts'
@@ -22,6 +23,11 @@ export type Act =
   | { do: 'edit'; id: number; text: string; revision?: number }
   | { do: 'delete'; id: number }
   | { do: 'maker'; actor: string; maker: Maker | null }
+  // Work: each changes running work, so app/api/act takes them only with the key (lib/job-act.ts).
+  | { do: 'jobStop'; job: string }
+  | { do: 'jobRetry'; job: string; task: number }
+  | { do: 'checkAccept'; job: string; task: number }
+  | { do: 'takeOver'; job: string; task: number }
 
 export class Refusal extends Error {
   reason: string
@@ -170,6 +176,11 @@ export async function act(team: Board, body: unknown, env: Record<string, string
       return deleteOwn(team, id(ask.id, 'id'))
     case 'maker':
       return confirmMaker(team, ask.actor, ask.maker)
+    case 'jobStop':
+    case 'jobRetry':
+    case 'checkAccept':
+    case 'takeOver':
+      return workAct(team, ask, env)
     default:
       throw new Refusal('invalid', 'Not something this page does.')
   }

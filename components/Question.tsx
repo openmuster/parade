@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import type { AgentList } from '@/hooks/use-agents'
 import { Ago, Face, whoIsId } from './bits'
 import { Chip } from '@/components/parade/chip'
+import { Button } from '@/components/parade/button'
 
 /** Says a task asks you something, wherever it shows: on a card, under a message, in a list. */
 export function NeedsAnswer({ className }: { className?: string }) {
@@ -20,9 +21,11 @@ export function NeedsAnswer({ className }: { className?: string }) {
 
 /**
  * Over a thread whose task asks you something: who is waiting, and what they asked (the block's reason, when it
- * gave one). What you write below answers it. Under it, whether the answer reaches them (`Receiver`).
+ * gave one). What you write below answers it. Under it, whether the answer reaches them (`Receiver`). `runHere`, while
+ * parade's host runs work for this page: brings the task under parade as a one-task work, through the Start sheet (spec
+ * section 8), offered when the agent that asked isn't listening.
  */
-export function QuestionBanner({ task, by, members, thread, agents }: { task: Task; by: string; members: Member[]; thread: Message[]; agents: { value: AgentList | null; problem: string | null } }) {
+export function QuestionBanner({ task, by, members, thread, agents, runHere }: { task: Task; by: string; members: Member[]; thread: Message[]; agents: { value: AgentList | null; problem: string | null }; runHere?: (() => void) | null }) {
   const who = whoIsId(by, members)
   const member = members.find((entry) => entry.id === by)
   // A long question scrolls in its own box: it never takes the thread's room, nor pushes the composer out of the drawer.
@@ -36,7 +39,7 @@ export function QuestionBanner({ task, by, members, thread, agents }: { task: Ta
           <span className="text-muted-foreground">is waiting for your answer on #{task.id}</span>
         </span>
         {task.hold?.reason && <p className="m-0 text-base break-words text-foreground">{task.hold.reason}</p>}
-        <Receiver name={who.name} member={member} thread={thread} agents={agents} roster={members.flatMap((entry) => (entry.kind === 'agent' && entry.profile ? [entry.profile] : []))} />
+        <Receiver name={who.name} member={member} thread={thread} agents={agents} roster={members.flatMap((entry) => (entry.kind === 'agent' && entry.profile ? [entry.profile] : []))} runHere={runHere ?? null} />
       </div>
       <NeedsAnswer className="max-xl:hidden" />
     </div>
@@ -49,9 +52,10 @@ const ROOM = 'Last seen 59m ago. Your answer will wait on the board.'
 /**
  * Whether the answer reaches the agent that asked, in two short sentences at most (`receiverLine`). The banner
  * names the agent already. A connected agent's line keeps the room of its longest wording, while its presence is
- * read and as it changes, so the banner doesn't grow under the reader.
+ * read and as it changes, so the banner doesn't grow under the reader. Its Run it here, too: its room is kept while the
+ * presence is read or the agent listens, and it shows only once the answer would wait on the board.
  */
-function Receiver({ name, member, thread, agents, roster }: { name: string; member: Member | undefined; thread: Message[]; agents: { value: AgentList | null; problem: string | null }; roster: string[] }) {
+function Receiver({ name, member, thread, agents, roster, runHere }: { name: string; member: Member | undefined; thread: Message[]; agents: { value: AgentList | null; problem: string | null }; roster: string[]; runHere: (() => void) | null }) {
   const said = receiverLine(member, thread, agents, roster)
   if (!said) return null
   // Muted text on the amber tint falls just short of 4.5:1 on a couple of themes: the foreground, a fifth faded, clears it on all.
@@ -65,10 +69,21 @@ function Receiver({ name, member, thread, agents, roster }: { name: string; memb
     : said.known ? <>Not listening. Your answer will wait on the board.</>
     : <>Never seen. Your answer will wait on the board.</>
   const kind = said.kind === 'loading' ? 'loading' : said.resumes ? 'resumes' : 'waits'
-  return (
+  const receiver = (
     <p className={cn(line, 'grid')} data-receiver={kind}>
       <span className="invisible col-start-1 row-start-1" aria-hidden>{ROOM}</span>
       <span className="col-start-1 row-start-1">{words}</span>
     </p>
+  )
+  if (!runHere) return receiver
+  const offered = kind === 'waits'
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {receiver}
+      {/* Kept in its place, unseen and out of reach, until it is offered: the banner keeps its height as presence comes. */}
+      <Button variant="outline" size="xs" className={cn(!offered && 'invisible')} aria-hidden={offered ? undefined : true} tabIndex={offered ? undefined : -1} disabled={!offered} onClick={runHere} title="Start this task here, as work parade runs: the Start sheet shows what will run first">
+        Run it here
+      </Button>
+    </div>
   )
 }

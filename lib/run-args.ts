@@ -31,12 +31,18 @@ export const trusted = (task: JobTask, opts: { outside: boolean; onBoard: string
 /**
  * The argv after `mu`. The board and its token reach the worker through the env of `mu run` itself (set by the
  * supervisor), so nothing about them is here, and `--env` carries only the store folder. `--trust-check` only as
- * `trusted` says.
+ * `trusted` says. A task of a Plan's stage n > 1 starts from the commit the stage before was merged at into its
+ * integration branch, as the job records it (the supervisor merges it, and checks the branch is still there, before
+ * it launches one: lib/stages.ts), never from the branch by name, which could move before the run reads it. Any other
+ * starts from the job's base commit. A later stage with no stage before recorded throws: it has nothing to start from.
  */
 export function runArgs(job: Job, task: JobTask, opts: { outside: boolean; onBoard: string | null | undefined; guard: string; worktreeRoot: string }): string[] {
   const sandboxed = job.access === 'sandboxed'
+  const stage = task.stage ?? 1
+  const before = stage > 1 ? job.stages?.[stage - 1] : undefined
+  if (stage > 1 && !before) throw new Error(`stage ${stage - 1} isn't merged, so #${task.id} of stage ${stage} has nothing to start from`)
   return [
-    'run', String(task.id), '--as', task.worker, '--agent', 'claude', '--task-worktree', '--cwd', job.repo, '--base', job.base,
+    'run', String(task.id), '--as', task.worker, '--agent', 'claude', '--task-worktree', '--cwd', job.repo, '--base', before ? before.tip : job.base,
     '--worktree-root', opts.worktreeRoot, '--budget', String(job.budget), '--timeout', job.timeout, '--idle-timeout', '15m',
     ...(sandboxed
       ? ['--sandbox', ...allowedHosts(job.hosts).flatMap((h) => ['--allow-host', h]), '--env', 'npm_config_store_dir=.pnpm-store']

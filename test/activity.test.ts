@@ -52,6 +52,8 @@ describe('reading what Claude Code prints', () => {
     expect(toolSummary('Grep', { pattern: 'TODO' })).toBe('TODO')
     expect(toolSummary('Bash', { command: 'x'.repeat(400) })).toHaveLength(160)
     expect(toolSummary('Other', null)).toBe('')
+    // Redacted before it is cut short, so a token the cut would split is still found whole.
+    expect(toolSummary('Bash', { command: `${'x '.repeat(70)}echo ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ` })).toMatch(/echo \[REDACTED\]$/)
   })
 })
 
@@ -91,8 +93,9 @@ describe('following a thread\'s activity', () => {
     const reader = follow(dir, 7, { every: 10 }).getReader()
     await next(reader)
     expect(await next(reader)).toBe(`data: ${JSON.stringify({ profile: 'claude', activity: { kind: 'start', resumed: false, at: 5 } })}\n\n`)
-    record({ kind: 'text', text: 'hi' })
-    expect(await next(reader)).toContain('"text":"hi"')
+    // A word is sent once it is whole: a space ends it (and the rest is in the redaction tests below).
+    record({ kind: 'text', text: 'hi ' })
+    expect(await next(reader)).toContain('"text":"hi "')
     recorder(activityFile(dir, 7, 'claude'), () => 9)({ kind: 'start', resumed: true })
     expect(await next(reader)).toContain('"resumed":true,"at":9')
     await reader.cancel()
@@ -104,13 +107,86 @@ describe('following a thread\'s activity', () => {
     const reader = follow(dir, 7, { every: 10, alive: () => running }).getReader()
     await next(reader)
     expect(await next(reader)).toContain('"kind":"start"')
-    record({ kind: 'text', text: 'still here' })
+    record({ kind: 'text', text: 'still here ' })
     expect(await next(reader)).toContain('still here')
     running = false
     expect(await next(reader)).toContain('"kind":"done","ok":false')
-    record({ kind: 'text', text: 'late' })
+    record({ kind: 'text', text: 'late ' })
     expect(await next(reader)).toContain('late')
     await reader.cancel()
+  })
+  /** Every event `follow` sends until `enough` holds of them: the raw lines, and what the page's fold makes of them. */
+  const followed = async (thread: number, enough: (sent: string, working: Working | null) => boolean): Promise<{ sent: string; working: Working | null }> => {
+    const reader = follow(dir, thread, { every: 10 }).getReader()
+    let sent = ''
+    let working: Working | null = null
+    const decode = new TextDecoder()
+    const until = Date.now() + 5_000
+    try {
+      while (Date.now() < until) {
+        const chunk = await Promise.race([reader.read(), new Promise<null>((done) => setTimeout(() => done(null), 200))])
+        if (chunk?.value) {
+          const text = decode.decode(chunk.value)
+          sent += text
+          for (const [, data] of text.matchAll(/^data: (.*)$/gm)) {
+            const { profile, activity } = JSON.parse(data!) as { profile: string; activity: Activity }
+            working = show(working, profile, activity)
+          }
+        }
+        if (enough(sent, working)) break
+      }
+    } finally {
+      await reader.cancel()
+    }
+    return { sent, working }
+  }
+  it('an activity item with a token shows [REDACTED]', async () => {
+    const record = recorder(activityFile(dir, 7, 'claude'))
+    record({ kind: 'start', resumed: false })
+    record({ kind: 'text', text: 'Using sk-ant-api03-abcdefghijklmnopqrstuvwx to call it. ' })
+    const { sent, working } = await followed(7, (_, now) => !!now?.text.includes('call it'))
+    expect(working?.text).toBe('Using [REDACTED] to call it. ')
+    expect(sent).not.toContain('sk-ant-api03')
+  })
+  it('redacts a token that comes in pieces, and never sends the start of one before it is whole', async () => {
+    const record = recorder(activityFile(dir, 8, 'claude'))
+    record({ kind: 'start', resumed: false })
+    record({ kind: 'turn' })
+    record({ kind: 'text', text: 'The key is ghp_ABCDEF' })
+    // A read that ends here, mid-token, shows the words before it and none of the token.
+    const early = await followed(8, (_, now) => !!now?.text.includes('key is'))
+    expect(early.working?.text).toBe('The key is ')
+    expect(early.sent).not.toContain('ghp_')
+    record({ kind: 'text', text: 'GHIJKLMNOPQRSTUVWXYZ and GITHUB_TOKEN=' })
+    record({ kind: 'text', text: 'abc123def456 ' })
+    record({ kind: 'tool', name: 'Bash', what: 'export AWS_SECRET=hunter2hunter2' })
+    const { sent, working } = await followed(8, (_, now) => (now?.steps.length ?? 0) > 0)
+    expect(working?.text).toBe('The key is [REDACTED] and GITHUB_TOKEN=[REDACTED] ')
+    expect(working?.steps).toEqual([{ name: 'Bash', what: 'export AWS_SECRET=[REDACTED]', state: 'running' }])
+    for (const leak of ['ghp_', 'GHIJKLMNOP', 'abc123', 'hunter2']) expect(sent).not.toContain(leak)
+  })
+  it('shows a turn\'s last word once something follows it, and starts the next turn clean', async () => {
+    const record = recorder(activityFile(dir, 9, 'claude'))
+    record({ kind: 'start', resumed: false })
+    record({ kind: 'text', text: 'Reading the thread' })
+    record({ kind: 'tool', name: 'Bash', what: 'mu read 9' })
+    record({ kind: 'turn' })
+    record({ kind: 'text', text: 'Done now. ' })
+    const { working } = await followed(9, (_, now) => !!now?.text.includes('Done'))
+    expect(working?.text).toBe('Done now. ')
+    expect(working?.steps.map((step) => step.what)).toEqual(['mu read 9'])
+  })
+  it('keeps a word a step released: what follows in the same read takes nothing back', async () => {
+    const record = recorder(activityFile(dir, 10, 'claude'))
+    record({ kind: 'start', resumed: false })
+    record({ kind: 'text', text: 'Let me read the file:' })
+    record({ kind: 'tool', name: 'Read', what: 'a.ts' })
+    const { sent, working } = await followed(10, (_, now) => (now?.steps.length ?? 0) > 0)
+    // Wait a few more looks: a later look must not take the word back either.
+    const later = await followed(10, () => false)
+    for (const said of [sent, later.sent]) expect(said).not.toContain('"kind":"turn"')
+    expect(working?.text).toBe('Let me read the file:')
+    expect(later.working?.text).toBe('Let me read the file:')
   })
   it('keeps a file only its owner can read, and stops following a session that writes without end, but still ends it', () => {
     const file = activityFile(dir, 1, 'claude')

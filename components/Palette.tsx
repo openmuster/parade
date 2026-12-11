@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { CalendarDays, Hash, List as ListIcon, MessageSquare, Search } from 'lucide-react'
+import { CalendarDays, Hash, List as ListIcon, MessageSquare, Plus, Search } from 'lucide-react'
 import type { Message } from '@openmuster/muster'
 import { read } from '@/lib/client'
 import { composing } from '@/lib/keys'
@@ -31,7 +31,7 @@ const toMessage = (message: Message): Destination => ({ channel: message.channel
  * worked out here, from what the page already has; messages are asked of the board as typing pauses, and an
  * answer to anything but the latest question is dropped. Everything a result shows is drawn as text.
  */
-export function Palette(props: { open: boolean; onOpenChange: (open: boolean) => void; channels: string[]; members: Member[]; me: string; channel: string | null; onGo: (to: Destination) => void; onList: (list: List | 'files' | 'date') => void }) {
+export function Palette(props: { open: boolean; onOpenChange: (open: boolean) => void; channels: string[]; members: Member[]; me: string; channel: string | null; onGo: (to: Destination) => void; onList: (list: List | 'files' | 'date' | 'new-work') => void; newWork?: boolean }) {
   const { open, members, me, channel } = props
   const [typed, setTyped] = useState('')
   const [at, setAt] = useState(0)
@@ -90,12 +90,12 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
   }, [typed, asking, query])
 
   const choices = useMemo<Choice[]>(() => {
-    const offered = narrowed(query) ? [] : jumps(typed, props.channels, members, recent, channel, { views: [...LISTS.map((list) => ({ list, name: LIST_NAMES[list] })), ...(channel ? [{ list: 'files', name: `Files in #${channel}` }, { list: 'date', name: 'Go to date…' }] : [])] })
+    const offered = narrowed(query) ? [] : jumps(typed, props.channels, members, recent, channel, { views: [...LISTS.map((list) => ({ list, name: LIST_NAMES[list] })), ...(channel ? [{ list: 'files', name: `Files in #${channel}` }, { list: 'date', name: 'Go to date…' }] : []), ...(channel && props.newWork ? [{ list: 'new-work', name: 'New work…' }] : [])] })
     return [
       ...offered.map((jump): Choice => ({ id: jump.kind === 'channel' ? `c:${jump.path}` : jump.kind === 'view' ? `v:${jump.list}` : `a:${jump.member.id}`, jump })),
       ...(found?.messages ?? []).map((message): Choice => ({ id: `m:${message.id}`, message })),
     ]
-  }, [query, typed, props.channels, members, recent, channel, found])
+  }, [query, typed, props.channels, members, recent, channel, found, props.newWork])
   useEffect(() => setAt(0), [typed])
   const active = Math.min(at, Math.max(0, choices.length - 1))
   useEffect(() => {
@@ -108,7 +108,10 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
   const choose = async (choice: Choice | undefined) => {
     if (!choice) return
     props.onOpenChange(false)
-    if (choice.jump?.kind === 'view' && choice.jump.list === 'date') return void (after.current = () => props.onList('date'))
+    if (choice.jump?.kind === 'view' && (choice.jump.list === 'date' || choice.jump.list === 'new-work')) {
+      const list = choice.jump.list
+      return void (after.current = () => props.onList(list))
+    }
     if (choice.message) return props.onGo(toMessage(choice.message))
     if (choice.jump?.kind === 'channel') return props.onGo({ channel: choice.jump.path, thread: null, reply: null })
     if (choice.jump?.kind === 'view') return props.onList(choice.jump.list as List | 'files' | 'date')
@@ -179,9 +182,9 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
               )}
               {choice.jump?.kind === 'view' && (
                 <>
-                  {choice.jump.list === 'date' ? <CalendarDays className="size-4 flex-none text-muted-foreground" aria-hidden /> : <ListIcon className="size-4 flex-none text-muted-foreground" aria-hidden />}
+                  {choice.jump.list === 'date' ? <CalendarDays className="size-4 flex-none text-muted-foreground" aria-hidden /> : choice.jump.list === 'new-work' ? <Plus className="size-4 flex-none text-muted-foreground" aria-hidden /> : <ListIcon className="size-4 flex-none text-muted-foreground" aria-hidden />}
                   <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{choice.jump.name}</span>
-                  <span className="ml-auto shrink-0 text-xs whitespace-nowrap text-muted-foreground">{choice.jump.list === 'date' ? `in #${channel}` : 'list'}</span>
+                  <span className="ml-auto shrink-0 text-xs whitespace-nowrap text-muted-foreground">{choice.jump.list === 'date' || choice.jump.list === 'new-work' ? `in #${channel}` : 'list'}</span>
                 </>
               )}
               {choice.jump?.kind === 'member' && (

@@ -37,11 +37,38 @@ export const unnamed = (text: string): string => text.replace(/@+\[/g, '[').repl
 /** What the owner is told when the host, not lead, sends a question up. */
 const escalation = (taskId: number, reason: string): string => `Needs your answer on #${taskId}: ${reason}. The question is above in this thread.`
 
+const PICK = " (lead's pick)"
+
 /** Lead's escalation in the fixed shape: one question, its options with where each leads, lead's pick, what stays blocked. */
-function formatted(reply: Extract<LeadReply, { do: 'escalate' }>, taskId: number): string {
-  const options = reply.options.map((option, index) => `${String.fromCharCode(65 + index)}. ${option.label}: ${option.leadsTo}${reply.pick === index ? " (lead's pick)" : ''}`)
+export function formatted(reply: Extract<LeadReply, { do: 'escalate' }>, taskId: number): string {
+  const options = reply.options.map((option, index) => `${String.fromCharCode(65 + index)}. ${option.label}: ${option.leadsTo}${reply.pick === index ? PICK : ''}`)
   const blocks = reply.blocks.length > 0 ? reply.blocks : [taskId]
   return unnamed(`Needs your answer, from lead: ${reply.question}\n\n${options.join('\n')}\n\nBlocks ${blocks.map((id) => `#${id}`).join(', ')}.`)
+}
+
+/**
+ * A question the host sent up to the owner, as the work view's card shows it: lead's question with its options and
+ * pick (formatted() above), or the host's own reason (escalation()), as the host posted them in the task's thread.
+ * Null for any other text. An option's label is read up to its first ": ", as formatted() writes it.
+ */
+export type Escalation = { question: string | null; reason: string | null; options: { label: string; leadsTo: string }[]; pick: number | null }
+
+export function parseEscalation(text: string, taskId: number): Escalation | null {
+  const own = /^Needs your answer on #(\d+): ([\s\S]+)\. The question is above in this thread\.$/.exec(text)
+  if (own) return Number(own[1]) === taskId ? { question: null, reason: own[2]!, options: [], pick: null } : null
+  const lead = /^Needs your answer, from lead: ([\s\S]+?)\n\n((?:[A-D]\. [^\n]+\n?){2,4})\n\nBlocks #\d+(?:, #\d+)*\.$/.exec(text)
+  if (!lead) return null
+  let pick: number | null = null
+  const options = lead[2]!.trimEnd().split('\n').map((line, index) => {
+    let body = line.slice(3)
+    if (body.endsWith(PICK)) {
+      pick = index
+      body = body.slice(0, -PICK.length)
+    }
+    const at = body.indexOf(': ')
+    return at === -1 ? { label: body, leadsTo: '' } : { label: body.slice(0, at), leadsTo: body.slice(at + 2) }
+  })
+  return { question: lead[1]!, reason: null, options, pick }
 }
 
 /** Why lead's answers have run out, if they have. Counted in the job file, which no agent can write. */

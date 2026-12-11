@@ -6,9 +6,10 @@ import { LIST_NAMES, type List } from './follow.ts'
 /**
  * What the address names. `pages`: how far back a channel's threads go. `list`: a list beside the channels
  * (`v=threads`). `files`: the channel's files (`v=files`). `board`: the channel's board. `thread`: the thread open
- * in the drawer, over whichever of those the channel shows.
+ * in the drawer, over whichever of those the channel shows. `work`: a work's view (`v=work&w=<job>`), its work thread
+ * (`thread`) beside its tasks, in its channel.
  */
-export type View = { channel: string | null; thread: number | null; board: boolean; pages?: number; list?: List | null; files?: boolean }
+export type View = { channel: string | null; thread: number | null; board: boolean; pages?: number; list?: List | null; files?: boolean; work?: string | null }
 
 /**
  * The view with `thread` open in the drawer, over `channel`. Over the channel on screen (`here`: the one the
@@ -17,7 +18,7 @@ export type View = { channel: string | null; thread: number | null; board: boole
  * over that channel's threads.
  */
 export function withThread(view: View | null, here: string | null, channel: string, thread: number): View {
-  if (view && !view.list && (view.channel ?? here) === channel) return { ...view, channel, thread }
+  if (view && !view.list && !view.work && (view.channel ?? here) === channel) return { ...view, channel, thread }
   return { channel, thread, board: false }
 }
 
@@ -28,7 +29,7 @@ export function withThread(view: View | null, here: string | null, channel: stri
 export const withoutThread = (view: View, here: string | null): View => ({ ...view, channel: view.channel ?? here, thread: null })
 
 /** Whether two views show the same channel the same way, whatever thread is open over it, and however far back it reads. */
-export const sameUnder = (a: View | null, b: View): boolean => !!a && a.channel === b.channel && a.board === b.board && (a.list ?? null) === (b.list ?? null) && !!a.files === !!b.files
+export const sameUnder = (a: View | null, b: View): boolean => !!a && a.channel === b.channel && a.board === b.board && (a.list ?? null) === (b.list ?? null) && !!a.files === !!b.files && (a.work ?? null) === (b.work ?? null)
 
 /**
  * Where the focus goes when the drawer opens: into its composer, to write the reply, or onto its header on a

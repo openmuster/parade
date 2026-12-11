@@ -30,8 +30,14 @@
 // approval hold by the task's worker profile, the host blocks it again as the owner and says so in the thread, and
 // no run starts meanwhile. Once a task completes, its branch is diffed against the base in the owner's repository,
 // and guarded files there are flagged in its thread before the owner merges. Merging stays the owner's.
+//
+// A Plan runs stage by stage (lib/stages.ts). muster readies stage n+1 once stage n has completed; before the first
+// task of stage n+1 is launched, the host merges stage n's branches into `parade/<job>/stage-<n>`, records it in the
+// job, and the task starts from the commit merged (never the branch by name), while the branch is still at it. A merge that stops (a conflict, guarded files, a branch missing, a stage
+// branch of the owner's) holds every ready task of stage n+1 for the owner as `needs_input`, escalated so lead never
+// takes it, with the reason in the hold: no agent resolves it, and nothing of stage n+1 runs. The owner's answer
+// launches the task again, which merges again; once it merges, the rest of the stage held with it is let go.
 import { type ChildProcess, execFile, execFileSync, spawn as spawnChild } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { closeSync, mkdirSync, openSync, readdirSync } from 'node:fs'
 import { constants } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -39,10 +45,11 @@ import { fileURLToPath } from 'node:url'
 import type { Board, BoardEvent, FeedEvent } from '@openmuster/muster'
 import { GIT, GIT_ENV, isGuardedName } from './guard-match.ts'
 import { updateJob } from './job-write.ts'
-import { boardOf, jobOfTask, jobsDir, loadJob, openJobs, pruneLogs, type Job } from './jobs.ts'
+import { boardOf, jobOfTask, jobsDir, loadJob, openJobs, pruneLogs, stageBranch, taskBranch, type Job } from './jobs.ts'
 import { unnamed } from './lead.ts'
 import { APPROVAL } from './routing.ts'
 import { runArgs } from './run-args.ts'
+import { mergeStage, SAFE } from './stages.ts'
 import { tokenId, workerEnv, type Served } from './serve.ts'
 import { eventOutsideInTask, threadOutside, validWorker } from './trust.ts'
 
@@ -79,6 +86,8 @@ const PAGE = 1000
 /** The most guarded file names a note lists, and the most characters of each: a message holds 10,000, and the flag must get through. */
 const NAMES_SHOWN = 20
 const NAME_SHOWN = 200
+/** The most characters of a hold's reason: muster's. */
+const REASON_MAX = 1000
 
 /**
  * What a run gets of the host's environment, besides the served board. A real Claude worker may need the API
@@ -203,6 +212,8 @@ export function supervisor(opts: {
   const flagging = new Map<string, Promise<boolean>>()
   /** Open jobs that stay open until a completed task's look settles: the sweep looks again. */
   const unflagged = new Set<string>()
+  /** A Plan's stage merges under way, by job and stage, so the tasks of the next stage wait on one merge. */
+  const merging = new Map<string, Promise<boolean>>()
   const pending = new Set<Promise<unknown>>()
   /** The board this supervisor runs work on, as jobs name it (boardOf): read at start(), before any job is. */
   let here = ''
@@ -422,12 +433,12 @@ export function supervisor(opts: {
   }
 
   /** The task's branch as `mu run --task-worktree` names it: the board by the start of a hash of its address, the one runs are given. */
-  const branchOf = (id: number): string => `muster/${createHash('sha256').update(opts.served.url.replace(/\/$/, '')).digest('hex').slice(0, 8)}/${id}`
+  const branchOf = (id: number): string => taskBranch(opts.served.url, id)
 
-  /** Git in the owner's repository as check-guard runs it: nothing of the host's git config or environment, no replace refs. */
+  /** Git in the owner's repository as check-guard runs it: nothing of the host's git config or environment, no replace refs, SAFE's settings. */
   const ownerGit = (repo: string, args: string[]): Promise<{ code: number; out: string; err: string }> =>
     new Promise((resolve) => {
-      execFile(GIT, ['-C', repo, ...args], { encoding: 'utf8', env: GIT_ENV as NodeJS.ProcessEnv, maxBuffer: 1 << 28, timeout: 60_000 }, (error, out, err) => {
+      execFile(GIT, ['-C', repo, ...SAFE, ...args], { encoding: 'utf8', env: GIT_ENV as NodeJS.ProcessEnv, maxBuffer: 1 << 28, timeout: 60_000 }, (error, out, err) => {
         const code = error ? (typeof error.code === 'number' ? error.code : -1) : 0
         resolve({ code, out, err: err.trim() || (error ? error.message : '') })
       })
@@ -444,6 +455,18 @@ export function supervisor(opts: {
     const at = await ownerGit(job.repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', `refs/heads/${branch}^{commit}`])
     // `--verify --quiet` says nothing and exits 1 for a ref that isn't there; anything else is git failing.
     const tip = at.code === 0 ? at.out.trim() : null
+    // The branch and its tip as the host found them, for the diff view: never a branch a thread names.
+    if (tip !== null && job.branches?.[id]?.tip !== tip) {
+      try {
+        await updateJob(job.id, (fresh) => {
+          if (fresh.branches?.[id]?.tip === tip && fresh.branches[id]!.branch === branch) return
+          fresh.branches = { ...fresh.branches, [id]: { branch, tip } }
+        }, env)
+      } catch (error) {
+        log(`#${id}: couldn't record ${branch} at ${tip} for the diff view, and tries again: ${message(error)}`)
+        return false
+      }
+    }
     const key = `${job.id}:${id}:${tip ?? (at.code === 1 && at.out.trim() === '' ? 'none' : 'unknown')}`
     if (looked.has(key) || (tip !== null && job.guarded?.[id]?.tip === tip)) return true
     const running = flagging.get(key)
@@ -487,6 +510,134 @@ export function supervisor(opts: {
       if (fresh.guarded?.[id]?.tip === tip) return
       fresh.guarded = { ...fresh.guarded, [id]: { tip, names } }
     }, env)
+  }
+
+  /** How a hold for a Plan's stage begins: the host lets go of exactly these once the stage merges. */
+  const stageHeld = (stage: number): string => `Stage ${stage} of this work: `
+
+  /**
+   * A stage's hold reason, `why` given the names as listed, within what muster takes (REASON_MAX): as many names as fit,
+   * up to NAMES_SHOWN, as JSON strings, a long one cut in its middle so its file name stays, then how many more.
+   */
+  function stageReason(stage: number, why: (names: string) => string, names: readonly string[] = []): string {
+    const short = (name: string, cut: number): string => (name.length > cut ? `${name.slice(0, 20)}…${name.slice(-(cut - 21))}` : name)
+    const said = (listed: string): string => `${stageHeld(stage)}${unnamed(why(listed))}`
+    for (const cut of [NAME_SHOWN, 60]) {
+      for (let shown = Math.min(names.length, NAMES_SHOWN); shown >= 1; shown--) {
+        const listed = names.slice(0, shown).map((name) => JSON.stringify(short(name, cut))).join(', ') + (names.length > shown ? ` and ${names.length - shown} more` : '')
+        if (said(listed).length <= REASON_MAX) return said(listed)
+      }
+    }
+    const text = said(names.length > 0 ? `${names.length} files` : '')
+    return text.length <= REASON_MAX ? text : `${text.slice(0, REASON_MAX - 1)}…`
+  }
+
+  /**
+   * Whether stage `stage` of a Plan is merged, so the next stage may start from its branch: recorded in the job, or
+   * merged now. One merge at a time per stage; the next stage's tasks all wait on it.
+   */
+  const stageMerged = (job: string, stage: number): Promise<boolean> => {
+    const key = `${job}:${stage}`
+    const going = merging.get(key)
+    if (going) return going
+    const work = mergeOnce(job, stage).finally(() => merging.delete(key))
+    merging.set(key, work)
+    return work
+  }
+
+  async function mergeOnce(id: string, stage: number): Promise<boolean> {
+    const job = loadJob(id, env)
+    if (!job || job.closed) return false
+    const branch = stageBranch(job.id, stage)
+    const recorded = job.stages?.[stage]
+    if (recorded) {
+      // The next stage starts from the branch by name: it must still be the commit that was merged and looked at.
+      const at = await ownerGit(job.repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', `refs/heads/${recorded.branch}^{commit}`])
+      if (at.code === 0 && at.out.trim() === recorded.tip) {
+        // A stage held since (its branch moved, then put back) is let go with the task the owner answered.
+        await letGo(job, stage)
+        return true
+      }
+      log(`${job.id}: ${recorded.branch} is ${at.code === 0 ? `at ${at.out.trim()}` : 'gone'}, not at ${recorded.tip} as merged`)
+      await holdStage(job, stage, stageReason(stage, () => `${recorded.branch} ${at.code === 0 ? 'moved' : 'is gone'} since parade merged it at ${recorded.tip}, so stage ${stage + 1} doesn't start from it. Put it back at that commit, then answer, or cancel the rest of the work.`))
+      return false
+    }
+    // muster readied the next stage when this one completed; a task of it reopened since is not merged from.
+    for (const task of job.tasks.filter((t) => (t.stage ?? 1) === stage)) {
+      const state = (await team.task(task.id))?.state
+      if (state !== 'completed') {
+        await holdStage(job, stage, stageReason(stage, () => `#${task.id} is ${state ?? 'not on the board'}, not completed, so it isn't merged into ${branch}. Answer once it is completed to start stage ${stage + 1}, or cancel the rest of the work.`))
+        return false
+      }
+    }
+    let merged: Awaited<ReturnType<typeof mergeStage>>
+    try {
+      merged = await mergeStage(job.repo, job, stage, { root: opts.worktreeRoot, branchOf })
+    } catch (error) {
+      log(`${job.id}: stage ${stage} couldn't be merged: ${message(error)}`)
+      await holdStage(job, stage, stageReason(stage, () => `it couldn't be merged into ${branch} (${message(error).slice(0, NAME_SHOWN)}). Answer to try again, or cancel the rest of the work.`))
+      return false
+    }
+    if ('branch' in merged) {
+      await updateJob(job.id, (fresh) => {
+        fresh.stages = { ...fresh.stages, [stage]: { branch: merged.branch, tip: merged.tip } }
+      }, env)
+      log(`${job.id}: stage ${stage} merged into ${merged.branch} at ${merged.tip}; stage ${stage + 1} starts from it`)
+      await letGo(job, stage)
+      return true
+    }
+    if ('conflict' in merged) {
+      log(`${job.id}: stage ${stage} conflicts in ${merged.conflict.map((name) => JSON.stringify(name)).join(', ')}`)
+      await holdStage(job, stage, stageReason(stage, (names) => `its branches conflict in ${names}, so stage ${stage + 1} doesn't start. Merge them into ${branch} yourself, then answer to start stage ${stage + 1}.`, merged.conflict))
+    } else if ('guarded' in merged) {
+      log(`${job.id}: stage ${stage} changes guarded files: ${merged.guarded.map((name) => JSON.stringify(name)).join(', ')}`)
+      const from = merged.tasks.length > 0 ? merged.tasks.map((task) => `#${task}`).join(', ') : branch
+      await holdStage(job, stage, stageReason(stage, (names) => `its branches change guarded files: ${names}, so stage ${stage + 1} doesn't start from them. A stage before the last can't change guarded files: cancel the work, or take those changes out of ${from} and answer.`, merged.guarded))
+    } else {
+      log(`${job.id}: stage ${stage} isn't merged: ${merged.held}`)
+      const { held } = merged
+      await holdStage(job, stage, stageReason(stage, () => held))
+    }
+    return false
+  }
+
+  /**
+   * Holds every ready task of the stage after `stage` for the owner: escalated first, so lead never takes the question,
+   * then held as `needs_input` with the reason. Nothing of that stage runs until the owner answers.
+   */
+  async function holdStage(job: Job, stage: number, reason: string): Promise<void> {
+    const next: number[] = []
+    for (const task of job.tasks.filter((t) => (t.stage ?? 1) === stage + 1)) {
+      if ((await team.task(task.id))?.state === 'ready') next.push(task.id)
+    }
+    if (next.length === 0) return
+    await updateJob(job.id, (fresh) => {
+      for (const id of next) if (!fresh.escalated.includes(id)) fresh.escalated.push(id)
+    }, env)
+    for (const id of next) {
+      try {
+        await team.taskBlock({ id, kind: 'needs_input', reason })
+        log(`#${id}: held for the owner: ${reason.slice(0, NAME_SHOWN)}`)
+      } catch (error) {
+        log(`#${id}: couldn't be held for the owner (${message(error)}); it is not started`)
+      }
+    }
+  }
+
+  /** The tasks of the stage after `stage` that the host held for it, let go now that it merged. */
+  async function letGo(job: Job, stage: number): Promise<void> {
+    const next = job.tasks.filter((t) => (t.stage ?? 1) === stage + 1).map((t) => t.id)
+    // The stage's question is settled for all of it: none of it is the owner's to answer any more.
+    if (loadJob(job.id, env)?.escalated.some((id) => next.includes(id))) {
+      await updateJob(job.id, (fresh) => {
+        fresh.escalated = fresh.escalated.filter((id) => !next.includes(id))
+      }, env)
+    }
+    for (const task of job.tasks.filter((t) => (t.stage ?? 1) === stage + 1)) {
+      const now = await team.task(task.id)
+      if (now?.state !== 'blocked' || now.hold?.kind !== 'needs_input' || !now.hold.reason?.startsWith(stageHeld(stage))) continue
+      await team.taskUnblock({ id: task.id }).catch((error: unknown) => log(`#${task.id}: couldn't be let go after stage ${stage} merged: ${message(error)}`))
+    }
   }
 
   /**
@@ -538,6 +689,9 @@ export function supervisor(opts: {
       }
       // However it came to be launched (an event, the sweep, a restart), a task its worker approved runs no further.
       if (await vet(id, worker)) return drop(id)
+      // A Plan's later stage starts only from the stage before, merged.
+      const stage = job.tasks.find((t) => t.id === id)?.stage ?? 1
+      if (stage > 1 && !(await stageMerged(job.id, stage - 1))) return drop(id)
       const outside = (job.outside ?? []).includes(id) || (await outsideText(id))
       if (stopped) return drop(id)
       if (job.access === 'full' && outside) {
@@ -664,10 +818,42 @@ export function supervisor(opts: {
     await closeIfDone(job)
   }
 
+  /**
+   * A Plan's task that failed or was canceled: the later stages wait on it for ever, so they are canceled, and the work
+   * thread (the task's own, for a job with none) says so once. Their states, as they are after. Only what isn't settled
+   * yet is canceled, so a second look cancels and says nothing.
+   */
+  async function cancelLater(job: Job, states: (string | undefined)[]): Promise<(string | undefined)[]> {
+    const stageOf = (at: number): number => job.tasks[at]!.stage ?? 1
+    const ended = job.tasks.findIndex((_, at) => (states[at] === 'failed' || states[at] === 'canceled') && job.tasks.some((_, later) => stageOf(later) > stageOf(at)))
+    if (ended < 0) return states
+    const stage = stageOf(ended)
+    const after = [...states]
+    let canceled = 0
+    for (const [at, task] of job.tasks.entries()) {
+      if (stageOf(at) <= stage || (after[at] !== undefined && SETTLED.has(after[at]!))) continue
+      try {
+        await team.taskCancel({ id: task.id })
+        after[at] = 'canceled'
+        canceled++
+      } catch (error) {
+        log(`#${task.id}: couldn't be canceled after #${job.tasks[ended]!.id} of stage ${stage} ended: ${message(error)}`)
+      }
+    }
+    if (canceled === 0) return after
+    const last = Math.max(...job.tasks.map((_, at) => stageOf(at)))
+    const which = last === stage + 1 ? `Stage ${stage + 1}` : `Stages ${stage + 1}–${last}`
+    const line = `${which} won't run: #${job.tasks[ended]!.id} ${states[ended] === 'failed' ? 'failed' : 'was canceled'}. Its later tasks were canceled.`
+    log(`${job.id}: ${line}`)
+    await team.reply({ to: job.thread ?? job.tasks[ended]!.id, text: line }).catch((error: unknown) => log(`${job.id}: couldn't say so in its thread: ${message(error)}`))
+    return after
+  }
+
   async function closeIfDone(id: string): Promise<void> {
     const job = loadJob(id, env)
     if (!job || job.closed) return
-    const states = await Promise.all(job.tasks.map((t) => team.task(t.id).then((task) => task?.state)))
+    const states = stopped ? [] : await cancelLater(job, await Promise.all(job.tasks.map((t) => team.task(t.id).then((task) => task?.state))))
+    if (stopped) return
     // Before the job can close: a completed task's branch is looked at however its end was seen, by event or by its
     // run, and a look that didn't settle keeps the job open for the sweep to look again.
     let unsettled = false

@@ -372,6 +372,19 @@ describe('supervisor', () => {
     expect(argvs[0]).not.toContain('--trust-check')
   }, SLOW)
 
+  it('gives a task of work started from outside text no --trust-check, from its first launch, with an approved check and a clean thread', async () => {
+    const check = 'node -e 0'
+    const id = await checked('the task, in words from outside parade', check)
+    // As Start saves a card marked outside (Run it here): every task in `outside` from the start.
+    job([id], { access: 'sandboxed', tasks: [withCheck(id, check)], outside: [id] })
+    const argvs: string[][] = []
+    sup = supervisor({ team, served, env, worktreeRoot, guard: GUARD, spawn: (argv) => (argvs.push(argv), { pid: 0, exited: new Promise<number>(() => {}) }) })
+    await sup.start()
+    await until('a launch', () => argvs.length === 1)
+    expect(argvs[0]?.[1]).toBe(String(id))
+    expect(argvs[0]).not.toContain('--trust-check')
+  }, SLOW)
+
   it('refuses to run a task whose card names a worker that isn\'t one, or an agent\'s profile', async () => {
     const as = await task('run me as lead')
     const odd = await task('run me as someone')
@@ -935,6 +948,9 @@ describe('merge approvals', () => {
     expect(ownerGit('log', '-1', '--format=%s', `refs/heads/${branchOf(id)}`)).toBe(`work for ${id}`)
     expect(ownerGit('rev-parse', 'HEAD')).toBe(base)
     await until('the job closed', () => loadJob(j.id, env)?.closed === true)
+    // The branch as the host found it, which the diff view reads: never one a thread names.
+    await until('the branch recorded', () => loadJob(j.id, env)?.branches?.[id] !== undefined)
+    expect(loadJob(j.id, env)?.branches).toEqual({ [id]: { branch: branchOf(id), tip: ownerGit('rev-parse', `refs/heads/${branchOf(id)}`) } })
     expect(loadJob(j.id, env)?.guarded).toBeUndefined()
     expect((await replies(id)).some((text) => text.includes('guarded'))).toBe(false)
   }, SLOW)

@@ -140,7 +140,7 @@ describe('what a preview opens', () => {
   })
 })
 
-const snap = (cursor: number, channel = 'dev', pages = 1): Snapshot => ({ cursor, channel, channels: [], threads: [], pages, older: false, before: null, open: null, me: people[0]!, members: people, work: null, tasks: null, questions: [] })
+const snap = (cursor: number, channel = 'dev', pages = 1): Snapshot => ({ cursor, channel, channels: [], threads: [], pages, older: false, before: null, open: null, me: people[0]!, members: people, work: null, tasks: null, questions: [], newWork: null })
 
 describe('the page\'s state', () => {
   it('never lets an older snapshot of the same view replace a newer one', () => {

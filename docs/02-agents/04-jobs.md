@@ -1,6 +1,6 @@
 ---
 title: Approved work (jobs)
-description: How to start work you approved from the terminal, what runs and with which flags, who answers what, and what the sandbox doesn't stop.
+description: How to start work you approved, from the terminal or the page's endpoints, what runs and with which flags, who answers what, and what the sandbox doesn't stop.
 ---
 
 ## What a job is
@@ -84,6 +84,69 @@ The rest:
   is marked `stalled` and not started again. This clears the mark, and nothing else; the host's sweep, every
   two minutes, starts it if it is ready.
 
+## Starting one from the page
+
+The page's Start runs the same start path as `pnpm job start` (`lib/job-start.ts`): the same card checks, the
+same refusals in the same words, the same sheet, line for line, and the same job. Two routes:
+
+- `POST /api/jobs/sheet {card}` answers `{lines, full, nonce, hash}`: the sheet's lines, whether it is full
+  access, and a one-time nonce bound to `hash`, a hash of the card as shown (checked, defaults filled in) and
+  of the commit its base named then. A card it refuses gets no nonce.
+- `POST /api/jobs/start {nonce, card, fullAccepted}` answers `{id, tasks, channel}`. The card posted must hash to the
+  one the nonce was issued for: a card changed since the sheet, or a base that moved, is refused (409). What is
+  made is read from the card kept with the nonce, never from the request: a body with anything but those three
+  fields is refused. Full access needs `fullAccepted: true`, every time. While the host isn't running work, it
+  answers 503 with "Starting agents needs parade's host running (pnpm dev)".
+
+Both always ask for parade's key, on this machine too, and take a write only from the page itself. A nonce is
+kept in `PARADE_STATE/nonces/`, one file each (mode 0600), and lasts ten minutes. At most 32 are live at once:
+past that a sheet is refused (429) until one is used or runs out. A body over 1 MB is refused (413) unread. It is taken once: moved out
+of the way before it is read, so of two Starts with one nonce only one makes anything, and a try with the
+wrong card spends it. The page has no card file to read a relative repo from, so its card names the repo by
+its full path.
+
+Work started from the page gets a channel of its own, under the one the sheet was opened in:
+`<channel>/<slug>`, the slug made from the card's title (or its first task's first line), at most 40
+characters, with `-2`, `-3` and on when the name is taken. Its tasks go there, and muster's budget for that
+channel is set to the card's budget times its tasks, before any task is made. The CLI's `pnpm job start` still
+makes its tasks in the card's own channel.
+
+On the page, **New work** takes the place of New task on the Board while the host runs work (its record in
+`PARADE_STATE/host.json` names a live process); otherwise New task stays as it was. `N` and the palette open it
+too. Describe the work and the chip guesses its type (Tab steps it; `/task`, `/goal` or `/plan` locks it). The
+line under it holds the defaults, each a picker: the repo and base, access, hosts, budget and time limit of the
+channel's last work, else `config.work`'s, with no repo until you pick one. Access is always Sandboxed to begin
+with. ⌘Enter (Ctrl+Enter off a Mac) takes a Task or a Goal to the Start sheet: the lines above, as the server
+sent them, then Start. Full access turns the sheet red and Start waits for its own box. A refused Start shows the
+server's words as they are and fetches a fresh sheet, as the try spent its nonce.
+
+## Starting from lead's proposal
+
+Enter in New work sends the description to lead instead (see [lead in a work
+thread](./01-how-an-agent-is-woken.md#lead-in-a-work-thread-proposing-new-work)). `POST /api/jobs/propose
+{channel, text, type, settings}` answers `{channel, thread}`. It asks first, with the description as a one-task card on
+the composer's settings, everything Start would: the card's fields, the repo at its base, secrets there, a `mu` a
+sandbox can use, the host running work on this board, and the channel. Only then does it make the work's channel,
+`<channel>/<slug>`, with no budget, post the description there as you, naming lead, and record the thread in
+`PARADE_STATE/work-threads/`. It always asks for the key, as Start does. A description has no control character
+but a line break or a tab, and is at most 20,000 characters.
+
+Lead's proposal is drawn as a card in that thread: one row per task with its check as written or "no check", who
+answers questions, access, hosts, repo and base, budget and time limit, and lead's estimate, marked as one. More
+than 4 tasks are grouped into stages by what they wait on; more than 8 suggest splitting the work. A proposal is
+refused past 50 tasks, a title over 200 characters, a task's text over 20,000, a check over 2,000, 20 hosts, or
+$10,000. Edit changes values on the card only. Start opens the Start sheet for the card as shown, which names the
+work thread (`thread`): the sheet and Start refuse a thread parade didn't record on this board, a card for
+another channel than its thread's, and a thread whose work has started. Start makes no new channel: it sets the
+work channel's budget (the card's budget times its tasks) and makes the job there, which records its `thread`.
+The thread is marked started (a file made only if new) before anything is made, so of two Starts only one makes
+anything. If a Start fails before its job is saved, the mark is taken back and the budget cleared; if it fails
+after (letting the tasks go), the job is closed, its tasks called off, and the thread stays started.
+
+A proposal whose tasks wait on each other starts as a Plan: the card carries each task's `waitsOn`, and the sheet
+shows the stages they run in (see [a Plan, stage by stage](#a-plan-stage-by-stage)). `pnpm job start` refuses a card
+that names a work thread: start a proposal from the page.
+
 ## The card
 
 The job as you approve it, less what parade fills in. `test/fixtures/cards/one-task.json`:
@@ -111,9 +174,68 @@ The job as you approve it, less what parade fills in. `test/fixtures/cards/one-t
   from `parade.config.ts` ($5 and 45m), shown on the sheet. `questions`: `lead` (lead first, then you) or
   `owner`.
 - Each task: its `text`, the `worker` profile it runs as (one of `work.workers` in `parade.config.ts`, never
-  an agent's profile such as `claude` or `parade-lead`), and a `check` command or `null`.
+  an agent's profile such as `claude` or `parade-lead`), and a `check` command or `null`. Optionally `waitsOn`:
+  the indexes, from 0, of earlier tasks it waits for. A card with any is a Plan.
 
-Fields parade doesn't know are refused. Tasks in one card run side by side: nothing waits on anything yet.
+Fields parade doesn't know are refused. Tasks with no `waitsOn` run side by side.
+
+## A Plan, stage by stage
+
+A card whose tasks wait on each other is a Plan. `waitsOn` names earlier tasks only, each once. Each task goes in a
+stage by how deep it waits: stage 1 waits on nothing, and a task that waits goes one stage after the deepest task it
+names. A stage starts once the whole stage before it is done, so a task may wait on more than it named; the sheet
+shows the stages as they will run:
+
+```
+Start "Show who signed" · Plan · 4 tasks in 3 stages
+  …
+  Stages run in turn: once a stage is done, its branches are merged into parade/<work>/stage-<n>, and the next starts from that. A conflict stops the work and asks you.
+  A stage before the last can't change guarded files (CLAUDE.md, AGENTS.md, .claude/, …): put such changes in the last stage.
+
+  Repo: /src/app
+  Stage 1 · 1 task, from main
+  1. Read the keys · as worker · check: none
+  Stage 2 · 2 tasks side by side, from stage 1 merged
+  …
+```
+
+Start makes the tasks in one write with muster's `taskPlanStages`, each for its worker: each task of a stage needs
+every task of the stage before. The job records each task's `stage`. In a Plan a task's first line becomes its title on the board, so
+its text is one line, or that line, a blank line and the rest; anything else is refused, as the board would store
+other text than the sheet showed. A stage that another follows holds at most 20 tasks, as muster's does.
+
+When stage n is done, muster makes stage n+1 ready. Before the host launches any task of stage n+1, it merges stage
+n's branches (`muster/<board>/<task>`, as completing each task brought it in) into `parade/<job>/stage-<n>`:
+
+- The merge runs in a scratch clone under `PARADE_WORKTREES` that borrows your repository's objects, never in your
+  working tree, with git as the guard runs it: none of your global or system config, no hooks, no signing.
+- The only change to your repository is the one new branch `parade/<job>/stage-<n>`: the merge is fetched in from
+  the clone to a ref of parade's own (`refs/parade/merging/…`, removed after), with hooks off and no transport but a
+  local folder, and the branch is made from it only if no branch of that name exists. No branch of yours is merged
+  into or moved.
+- The job records the branch and its commit (`stages`), and stage n+1's tasks run with `--base` at that
+  commit, never the branch by name. Before each launch the host checks the branch is still at it; a branch
+  moved or deleted since holds the task for you, as below.
+
+The merge stops, and every ready task of stage n+1 is held for you as `needs_input`, when:
+
+- stage n's branches conflict: the reason lists the files;
+- the merged branch changes guarded files (the list in [the check, and its guard](#the-check-and-its-guard)),
+  which would otherwise reach the next stage's workers. A stage before the last can't change them: put such changes
+  in the last stage. The reason lists the files and the tasks whose branches change them: cancel the work, or take
+  those changes out of those tasks' branches and answer;
+- a task's branch isn't in your repository, or a task of stage n isn't completed;
+- `parade/<job>/stage-<n>` is already in your repository and doesn't hold every branch of the stage.
+
+The held tasks are escalated first, so lead never takes the question, whatever the card's `questions`. No agent
+resolves a conflict. To go on, merge the stage's branches into `parade/<job>/stage-<n>` yourself (or fix the task's
+branch), then answer one of the held tasks: the host merges again, takes a stage branch that holds every branch of
+the stage as it is, and lets the rest of the stage go. Or cancel the rest of the work.
+
+When a task of a stage fails or is canceled, the later stages would wait on it for ever: the host cancels every task
+of the later stages and says so once in the work thread ("Stages 2–3 won't run: #12 failed. Its later tasks were
+canceled."). The job then closes when the rest settles. The last stage is not merged:
+its branches are yours to review and merge, as a Task's are.
 
 ## What runs
 
@@ -126,6 +248,8 @@ mu run <id> --as <worker> --agent claude --task-worktree --cwd <repo> --base <co
   --env npm_config_store_dir=.pnpm-store [--trust-check]
 ```
 
+- `--base` is the commit the card's base named at Start, or for a Plan's stage n > 1 the commit the stage
+  before was merged at, as the job records it for `parade/<job>/stage-<n-1>`.
 - Full access swaps `--sandbox …` for `--bypass-permissions`, only when the stored job says `full`.
 - Never `--ready`, `--loop`, `--trust-external`, `--full` or `--fresh`.
 - The board reaches the run through the env of `mu run` itself (`MUSTER_URL`, the serve's URL, and
@@ -300,6 +424,7 @@ pnpm host
 
 ## Not yet
 
-The page's New work composer, lead's proposal card, the Start sheet as a page with its own endpoint, and the
-work view with live state are plan 2. Until then, `pnpm job` is the way in. Plans with stages, budget and
-deadline pauses, and cleaning up clones (`mu worktrees prune`) are not done either.
+On the page, New work starts a one-task Task or Goal through the Start sheet (see [starting one from the
+page](#starting-one-from-the-page)), or asks lead for a proposal (see [starting from lead's
+proposal](#starting-from-leads-proposal)), which may be a Plan run in stages. The work view with live state is not
+done yet. Budget and deadline pauses, and cleaning up clones (`mu worktrees prune`) are not done either.

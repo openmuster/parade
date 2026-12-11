@@ -3,8 +3,10 @@
 // be given what was on the card the owner saw. One small file per job, in the state folder.
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { Board } from '@openmuster/muster'
+import { config } from '../parade.config.ts'
 import { stateDir } from './activity.ts'
 
 /**
@@ -13,7 +15,23 @@ import { stateDir } from './activity.ts'
  * approved check from one changed on the board since: only that exact command runs with `--trust-check`. Null with no
  * check; missing in a job saved before it was kept, which then never gets trust.
  */
-export type JobTask = { id: number; worker: string; check: string | null; verify?: string | null }
+export type JobTask = {
+  id: number
+  worker: string
+  check: string | null
+  verify?: string | null
+  /**
+   * The stage of a Plan the task runs in, from 1 (lib/stages.ts). A task of stage n > 1 starts from the stage before's
+   * integration branch, `parade/<job>/stage-<n-1>`, once that branch is merged. Missing: stage 1, from the base.
+   */
+  stage?: number
+}
+
+/** A Plan's stage, merged and brought into the owner's repository: its integration branch and the commit it was at. */
+export type MergedStage = { branch: string; tip: string }
+
+/** The integration branch a Plan's stage is merged into. */
+export const stageBranch = (job: string, stage: number): string => `parade/${job}/stage-${stage}`
 
 export type Job = {
   /** `job-<base36 time>-<4 random>`. */
@@ -24,10 +42,14 @@ export type Job = {
    */
   board: string
   channel: string
+  /** The work thread lead proposed it in (lib/work-thread.ts), when it was started from lead's proposal. */
+  thread?: number
   /** Absolute path. */
   repo: string
-  /** A git ref. */
+  /** The commit the card's base named at Start. */
   base: string
+  /** The base as the card named it (a branch), kept for the next work's defaults. Not part of what was approved: no cardHash. */
+  ref?: string
   access: 'sandboxed' | 'full'
   /** The --allow-host values. */
   hosts: string[]
@@ -50,17 +72,65 @@ export type Job = {
   runs: Record<number, { pid: number | null; run: number; state: 'running' | 'exited'; exit?: number; stalled?: true; token?: string }>
   /** Task ids escalated to the owner. */
   escalated: number[]
-  /** Task ids whose thread got outside text while a run had `--trust-check`: they never get it again. */
+  /**
+   * Task ids that count as outside for good: never `--trust-check`, never full access, and their questions never go to
+   * lead. Set at Start for every task of a card whose text came from outside parade (Run it here), and by the host for a
+   * task whose thread got outside text while a run had trust or full access.
+   */
   outside?: number[]
   /** Per completed task, the guarded files its branch changes from the base at `tip`, once the owner has been told in its thread. */
   guarded?: Record<number, { tip: string; names: string[] }>
+  /**
+   * Per completed task, its branch as the host found it in the owner's repository (the name `mu run` gives it, worked
+   * out from the serve's address) and the tip it was at. The diff view reads this, never a branch a thread names.
+   */
+  branches?: Record<number, { branch: string; tip: string }>
+  /** A Plan's stages merged so far, by stage number: the next stage starts from the branch. */
+  stages?: Record<number, MergedStage>
   closed: boolean
 }
 
 type Env = Record<string, string | undefined>
 
+export { hostRecord, hostRunsWork } from './host-record.ts'
+
+/** What the New work composer starts from. `repo`: null until work has run in the channel. */
+export type WorkDefaults = { repo: string | null; base: string; access: 'sandboxed'; hosts: string[]; budget: number; timeout: string; worker: string }
+
+/** The most job files read for a channel's defaults, the latest first. */
+const DEFAULTS_READ = 50
+
+/**
+ * A channel's defaults for new work: the latest work's in it, or in a work channel under it, else parade's
+ * (`config.work`). Access is always sandboxed: full access is asked for each time, never carried over.
+ */
+export function workDefaults(channel: string, env?: Env): WorkDefaults {
+  const own: WorkDefaults = { repo: null, base: 'main', access: 'sandboxed', hosts: [...config.work.hosts], budget: config.work.budget, timeout: config.work.timeout, worker: config.work.workers[0]! }
+  const dir = join(stateDir(env), 'jobs')
+  if (!existsSync(dir)) return own
+  let latest: Job | null = null
+  try {
+    const names = readdirSync(dir).filter((name) => name.endsWith('.json')).sort().reverse().slice(0, DEFAULTS_READ)
+    for (const name of names) {
+      const job = loadJob(name.slice(0, -'.json'.length), env)
+      if (!job || (job.channel !== channel && !job.channel.startsWith(`${channel}/`))) continue
+      if (!latest || job.approvedAt > latest.approvedAt) latest = job
+    }
+  } catch {
+    return own
+  }
+  if (!latest) return own
+  return { ...own, repo: latest.repo, base: latest.ref ?? own.base, hosts: latest.hosts, budget: latest.budget, timeout: latest.timeout }
+}
+
+/** Where each task's clone goes: PARADE_WORKTREES, or ~/scratch/parade/worktrees. */
+export const worktreeRootOf = (env: Env): string => env.PARADE_WORKTREES ?? join(homedir(), 'scratch', 'parade', 'worktrees')
+
 /** The label a job's tasks carry on the board. */
 export const JOB_LABEL = 'parade.job'
+
+/** A task's branch as `mu run --task-worktree` names it: the board by the start of a hash of the address runs are given, its serve's. */
+export const taskBranch = (served: string, id: number): string => `muster/${createHash('sha256').update(served.replace(/\/$/, '')).digest('hex').slice(0, 8)}/${id}`
 
 /** Where the jobs are kept, made if missing. Private to the owner, as a job names a repository and what may reach out. */
 export function jobsDir(env?: Env): string {
@@ -130,6 +200,12 @@ export function loadJob(id: string, env?: Env): Job | null {
     const { guarded } = job
     const flag = (value: unknown): boolean => value !== null && typeof value === 'object' && typeof (value as { tip?: unknown }).tip === 'string' && Array.isArray((value as { names?: unknown }).names) && (value as { names: unknown[] }).names.every((name) => typeof name === 'string')
     if (guarded !== undefined && !(guarded !== null && typeof guarded === 'object' && !Array.isArray(guarded) && Object.values(guarded).every(flag))) return null
+    // The supervisor bases a task on its stage: anything but a whole stage from 1 is no job.
+    if (!job.tasks.every((task) => task.stage === undefined || (Number.isSafeInteger(task.stage) && task.stage >= 1))) return null
+    // And on the branch of the stage before, as recorded: anything but a branch and a commit per stage is no job.
+    const { stages } = job
+    const merged = (value: unknown): boolean => value !== null && typeof value === 'object' && typeof (value as { branch?: unknown }).branch === 'string' && /^[0-9a-f]{40}$/.test(String((value as { tip?: unknown }).tip))
+    if (stages !== undefined && !(stages !== null && typeof stages === 'object' && !Array.isArray(stages) && Object.values(stages).every(merged))) return null
     return job
   } catch {
     return null
@@ -179,6 +255,21 @@ export function openJobsIfAny(board: string, env?: Env): Job[] {
 }
 
 /**
+ * `board`'s jobs, closed ones too, the latest approved first, at most `limit`: what the work view lists. Read without
+ * making the jobs folder; a file that can't be read as a job is skipped, as openJobs skips it.
+ */
+export function boardJobs(board: string, env?: Env, limit = 30): Job[] {
+  const dir = join(stateDir(env), 'jobs')
+  if (!existsSync(dir)) return []
+  const found: Job[] = []
+  for (const name of readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+    const job = loadJob(name.slice(0, -'.json'.length), env)
+    if (job && job.board === board) found.push(job)
+  }
+  return found.sort((a, b) => (a.approvedAt < b.approvedAt ? 1 : a.approvedAt > b.approvedAt ? -1 : 0)).slice(0, limit)
+}
+
+/**
  * The open job on `board` that holds a task. A state folder that can't be read is no job: the owner is asked, as
  * outside any job, and nothing is launched.
  */
@@ -191,7 +282,7 @@ export function jobOfTask(board: string, taskId: number, env?: Env): Job | null 
 }
 
 /** Keys in order, at every depth, so the same card is the same text whatever order it was built in. */
-const canonical = (value: unknown): unknown => {
+export const canonical = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(canonical)
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([key, inner]) => [key, canonical(inner)]))

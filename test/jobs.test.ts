@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { board } from '@openmuster/muster'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { boardOf, cardHash, jobOfTask, jobsDir, loadJob, openJobs, saveJob, type Job } from '../lib/jobs.ts'
+import { config } from '../parade.config.ts'
+import { boardOf, cardHash, hostRecord, hostRunsWork, jobOfTask, jobsDir, loadJob, openJobs, saveJob, workDefaults, type Job } from '../lib/jobs.ts'
 
 let dir: string
 let env: Record<string, string>
@@ -133,6 +134,20 @@ describe('jobs', () => {
     for (const id of ['job-c-3333', 'job-d-4444', 'job-e-5555', 'job-f-6666', 'job-g-7777', 'job-h-8888']) expect(loadJob(id, env)).toBeNull()
   })
 
+  it('loads a job with a stage per task from 1 and merged stages as branch and commit, and not one whose are anything else', () => {
+    const put = (name: string, body: unknown) => writeFileSync(join(jobsDir(env), `${name}.json`), JSON.stringify(body))
+    const staged = (name: string, stage: unknown) => ({ ...job(name), tasks: [{ ...job(name).tasks[0]!, stage }] })
+    put('job-a-1111', { ...staged('job-a-1111', 2), stages: { 1: { branch: 'parade/job-a-1111/stage-1', tip: 'a'.repeat(40) } } })
+    put('job-b-2222', staged('job-b-2222', 0))
+    put('job-c-3333', staged('job-c-3333', 1.5))
+    put('job-d-4444', staged('job-d-4444', '2'))
+    put('job-e-5555', { ...job('job-e-5555'), stages: { 1: { branch: 'parade/job-e-5555/stage-1', tip: 'main' } } })
+    put('job-f-6666', { ...job('job-f-6666'), stages: [{ branch: 'b', tip: 'a'.repeat(40) }] })
+    put('job-g-7777', { ...job('job-g-7777'), stages: { 1: { tip: 'a'.repeat(40) } } })
+    expect(loadJob('job-a-1111', env)).toMatchObject({ tasks: [{ stage: 2 }], stages: { 1: { branch: 'parade/job-a-1111/stage-1', tip: 'a'.repeat(40) } } })
+    for (const id of ['job-b-2222', 'job-c-3333', 'job-d-4444', 'job-e-5555', 'job-f-6666', 'job-g-7777']) expect(loadJob(id, env)).toBeNull()
+  })
+
   it('refuses an id that could leave the jobs folder', () => {
     for (const id of ['../x', 'job-a-111', 'job-a-1111/../../x', 'JOB-a-1111', '']) {
       expect(loadJob(id, env)).toBeNull()
@@ -145,5 +160,31 @@ describe('jobs', () => {
     expect(statSync(jobsDir(env)).mode & 0o777).toBe(0o700)
     expect(statSync(join(jobsDir(env), 'job-a-1111.json')).mode & 0o777).toBe(0o600)
     expect(readdirSync(jobsDir(env))).toEqual(['job-a-1111.json'])
+  })
+})
+
+describe('what the page needs to start work', () => {
+  it('the host runs work while its record names a live process', () => {
+    expect(hostRunsWork(env)).toBe(false)
+    writeFileSync(hostRecord(env), JSON.stringify({ pid: process.pid, url: 'http://127.0.0.1:1', board: BOARD }))
+    expect(hostRunsWork(env)).toBe(true)
+    // A pid no process has: the host stopped without removing its record.
+    writeFileSync(hostRecord(env), JSON.stringify({ pid: 2 ** 22 + 12345, url: 'http://127.0.0.1:1', board: BOARD }))
+    expect(hostRunsWork(env)).toBe(false)
+    writeFileSync(hostRecord(env), 'not json')
+    expect(hostRunsWork(env)).toBe(false)
+  })
+
+  it("a channel's defaults are parade's, with no repo, until work has run there", () => {
+    expect(workDefaults('dev', env)).toEqual({ repo: null, base: 'main', access: 'sandboxed', hosts: config.work.hosts, budget: config.work.budget, timeout: config.work.timeout, worker: config.work.workers[0] })
+  })
+
+  it("then the latest work's, in the channel or a work channel under it, on any board; access stays sandboxed", () => {
+    saveJob(job('job-a-1111', { channel: 'dev/older', repo: '/work/old', ref: 'develop' }), env)
+    saveJob(job('job-b-2222', { channel: 'dev/latest', repo: '/work/new', ref: 'release', hosts: ['example.com'], budget: 9, timeout: '2h', access: 'full', approvedAt: '2026-12-11T11:00:00.000Z' }), env)
+    saveJob(job('job-c-3333', { channel: 'devops', repo: '/work/elsewhere', approvedAt: '2026-12-11T12:00:00.000Z' }), env)
+    expect(workDefaults('dev', env)).toMatchObject({ repo: '/work/new', base: 'release', access: 'sandboxed', hosts: ['example.com'], budget: 9, timeout: '2h' })
+    // A job saved before the ref was kept: its repo, and parade's base.
+    expect(workDefaults('devops', env)).toMatchObject({ repo: '/work/elsewhere', base: 'main' })
   })
 })

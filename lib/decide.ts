@@ -36,10 +36,21 @@ export function decide<M extends Wakeable>(messages: M[], profile: string, id: s
   // A thread with anything in it from outside (an issue or a comment that came in by sync) is one the agent
   // will read words in that the owner didn't write. There, being in the thread is not enough: the owner
   // names the agent each time, so sending it in is a choice made with the thread in view.
-  const ours = (by: Message['by']): boolean => by.principal === 'board' || (by.principal === owner && (by.profile === null || by.profile === profile || roster.includes(by.profile)))
-  const outside = live.some((message) => !ours(message.by) || (message.untrusted ?? null) !== null)
+  const outside = outsideIn(live, profile, id, roster)
   if (outside && !named) return { wake: false, why: 'the thread has words from outside in it, and the owner did not name it' }
   return { wake: true, on: waiting.at(-1)! }
+}
+
+/**
+ * Whether a thread holds words from outside, by `decide`'s rule, for agent `profile` acting for `id`: a message not by
+ * the board, nor by the owner as a person, as this agent or as one of the roster's; or one muster marks untrusted.
+ * Every message given counts, a deleted one too: `decide` gives the live ones, and the provenance guards on a work
+ * thread give them all, since an outsider's words read before they were deleted still shaped what came of them.
+ */
+export function outsideIn(messages: readonly Wakeable[], profile: string, id: string, roster: readonly string[]): boolean {
+  const owner = id.split('+')[0]
+  const ours = (by: Message['by']): boolean => by.principal === 'board' || (by.principal === owner && (by.profile === null || by.profile === profile || roster.includes(by.profile)))
+  return messages.some((message) => !ours(message.by) || (message.untrusted ?? null) !== null)
 }
 
 /**

@@ -12,12 +12,16 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir } from 'node:os'
 import { delimiter, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { board, type Board } from '@openmuster/muster'
+import { board, type Board, type Message } from '@openmuster/muster'
 import { config } from '../parade.config.ts'
 import { activityDir, activityFile, claudeReader, recorder, stateDir } from './activity.ts'
 import { askedDecision, LEAD } from './lead.ts'
+import { boardOf } from './jobs.ts'
+import { byPerson } from './message.ts'
 import { actorId, agentFor, type Agent } from './roster.ts'
 import { decide as decideFor, type Decision, type Wakeable } from './decide.ts'
+import { workThreadOutside } from './trust.ts'
+import { workThreadOf } from './work-thread.ts'
 import { REPLY_FILE } from '../scripts/lead-reply.ts'
 
 export const WAKE = fileURLToPath(import.meta.url)
@@ -39,8 +43,26 @@ export function brief(thread: number, profile: string, env: Env = process.env, i
   return `${instructions.replaceAll('{profile}', profile).replaceAll('{work}', work)}\n${pointer}`
 }
 
-/** The brief an agent is given before the pointer: lead's is LEAD.md, every other agent's AGENT.md. */
-const instructionsFor = (profile: string): string => readFileSync(join(ROOT, profile === LEAD ? 'LEAD.md' : 'AGENT.md'), 'utf8')
+/** Why lead is woken: a worker waits on it in approved work, or the owner described new work in a work thread. */
+export type LeadWake = 'asked' | 'propose'
+
+/** LEAD.md's section for each of lead's wakes, by its heading. */
+const LEAD_SECTIONS: Record<LeadWake, string> = { asked: 'When a worker in approved work is waiting', propose: 'When your owner describes new work' }
+
+/**
+ * Lead's brief for one kind of wake: LEAD.md's opening, which holds for both, and the section for this kind alone, so
+ * lead woken to propose is not told how to decide for a worker, nor the other way round.
+ */
+export function leadBrief(text: string, kind: LeadWake): string {
+  const [opening, ...sections] = text.split(/^(?=## )/m)
+  const section = sections.find((part) => part.startsWith(`## ${LEAD_SECTIONS[kind]}\n`))
+  if (!section) throw new Error(`LEAD.md has no section "${LEAD_SECTIONS[kind]}"`)
+  return `${opening!.trimEnd()}\n\n${section.trimEnd()}\n`
+}
+
+/** The brief an agent is given before the pointer: lead's is its LEAD.md section, every other agent's AGENT.md. */
+const instructionsFor = (profile: string, kind: LeadWake): string =>
+  profile === LEAD ? leadBrief(readFileSync(join(ROOT, 'LEAD.md'), 'utf8'), kind) : readFileSync(join(ROOT, 'AGENT.md'), 'utf8')
 
 /** What an agent starts with: what any process needs, the board's pointer, and the model's key. Nothing else this wake was given. */
 export const AGENT_ENV = [
@@ -95,6 +117,32 @@ export function workdir(agent: Agent, env: Env): string | null {
 }
 
 export type { Decision } from './decide.ts'
+
+/** How long lead's wake waits for New work's record of a thread it was just named in: Enter records it right after the post. */
+const RECORD_WAIT_MS = 3_000
+
+/**
+ * Whether a person's message wakes lead (any wake but `asked`): only in a work thread, the root New work's Enter posted
+ * in the work's channel and recorded (lib/work-thread.ts), where the root is the owner's own and no task; then as
+ * `decide` says for any agent, and never once the thread held words from outside (decide's rule), named or not, deleted or not.
+ * Anywhere else lead isn't woken by a mention: its tools and brief are for approved work.
+ */
+export async function proposeDecision(team: Board, read: { message: Message; task: unknown }, messages: Message[], id: string, env: Env, wait: number = RECORD_WAIT_MS): Promise<Decision> {
+  const here = await boardOf(team)
+  const owner = id.split('+')[0]!
+  const root = read.message
+  let record = workThreadOf(here, root.id, env)
+  // Named in a root of the owner's that may be recorded a moment from now: Enter posts, then records.
+  for (let waited = 0; !record && waited < wait && root.mentions.includes(id) && byPerson(root.by, owner); waited += 100) {
+    await new Promise((done) => setTimeout(done, 100))
+    record = workThreadOf(here, root.id, env)
+  }
+  if (!record || record.channel !== root.channel) return { wake: false, why: 'lead is woken by a person only in a work thread New work made' }
+  if (!byPerson(root.by, owner) || read.task !== null) return { wake: false, why: "the work thread's root is not the owner's description" }
+  // Lead's proposal becomes a card the owner starts: no word from outside may shape it, named or not, deleted or not.
+  if (await workThreadOutside(team, root.id)) return { wake: false, why: 'the work thread has words from outside in it' }
+  return decide(messages, LEAD, id)
+}
 
 /** `decide` (lib/decide.ts), with the roster from parade.config.ts unless one is given. */
 export const decide = <M extends Wakeable>(messages: M[], profile: string, id: string, roster: readonly string[] = config.agents.map((agent) => agent.profile)): Decision<M> => decideFor(messages, profile, id, roster)
@@ -231,7 +279,9 @@ export async function wake(thread: number, env: Env = process.env, now: () => nu
     for (const message of messages) if (message.reactions.eyes?.includes(id)) await mark(team, message.id, 'eyes', true)
 
     // The one wake no person's message starts: a worker's question in work whose questions go to lead (lib/lead.ts).
-    const decision = env.PARADE_WAKE_REASON === 'asked' ? await askedDecision(team, thread, profile, env, now()) : decide(messages, profile, id)
+    // Lead otherwise only in a work thread, to propose (lib/work-thread.ts).
+    const asked = env.PARADE_WAKE_REASON === 'asked'
+    const decision = asked ? await askedDecision(team, thread, profile, env, now()) : profile === LEAD ? await proposeDecision(team, read, messages, id, env) : decide(messages, profile, id)
     if (!decision.wake) {
       process.stderr.write(`wake: thread ${thread} left alone: ${decision.why}\n`)
       return 0
@@ -270,7 +320,7 @@ export async function wake(thread: number, env: Env = process.env, now: () => nu
     const attempt = (resume: string | null): Promise<Ran> => {
       record({ kind: 'start', resumed: resume !== null, pid: process.pid })
       return run([...base, ...extraWords(agent, resume)], {
-        input: brief(thread, profile, env, instructionsFor(profile), resume !== null),
+        input: brief(thread, profile, env, instructionsFor(profile, asked ? 'asked' : 'propose'), resume !== null),
         env: agentEnv(env, profile, thread),
         cwd,
         ...(agent.stream === 'claude' ? { read: claudeReader(), record } : {}),
