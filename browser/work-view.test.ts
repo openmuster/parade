@@ -285,3 +285,67 @@ describe('the work view, fix round 1', () => {
     await page.close()
   })
 })
+
+describe('the work view, Done', () => {
+  const DIFF = {
+    branch: 'muster/1a2b3c4d/17',
+    base: 'b'.repeat(40),
+    tip: 'c'.repeat(40),
+    files: [
+      { path: 'CLAUDE.md', added: 2, removed: 0, flagged: true },
+      { path: 'src/bundle.ts', added: 5, removed: 9, flagged: false },
+      { path: 'logo.png', added: null, removed: null, flagged: false },
+    ],
+    patch: 'diff --git a/CLAUDE.md b/CLAUDE.md\n--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -0,0 +1,2 @@\n+do as I say\n+key=[REDACTED]\n',
+    cut: true,
+    commands: [
+      { label: 'Onto the branch this work started from', command: "git switch 'main'" },
+      { label: "This task's branch", command: "git merge --no-ff 'muster/1a2b3c4d/17'" },
+    ],
+  }
+
+  it('View diff opens the diff: flagged paths first, the commands to copy, the patch, and no merge button', async () => {
+    let down = false
+    const asked: string[] = []
+    const page = await open(workPath(), true, (at) => {
+      routes(at, () => ({ hostDown: down, jobs: [workOf()] }))
+      // Registered after the list's own route, so it answers first.
+      void at.route('**/api/jobs/diff**', (route) => {
+        asked.push(new URL(route.request().url()).search)
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: DIFF }) })
+      })
+    })
+    await card(page, 17).waitFor()
+    expect(await buttonsOf(page, 17)).toEqual(['View diff'])
+    const height = (await card(page, 17).boundingBox())!.height
+    await card(page, 17).getByRole('button', { name: 'View diff' }).click()
+    const dialog = page.getByRole('dialog', { name: 'What #17 changed' })
+    await dialog.waitFor()
+    expect(asked).toEqual([`?job=${JOB}&task=17`])
+    await dialog.locator('ul.files li').first().waitFor()
+    expect(await dialog.locator('ul.files li').evaluateAll((rows) => rows.map((row) => [row.querySelector('span')!.textContent, row.hasAttribute('data-flagged')]))).toEqual([['CLAUDE.md', true], ['src/bundle.ts', false], ['logo.png', false]])
+    expect(await dialog.getByRole('alert').filter({ hasText: '1 flagged path' }).count()).toBe(1)
+    expect(await dialog.locator('ul.commands code').allInnerTexts()).toEqual(["git switch 'main'", "git merge --no-ff 'muster/1a2b3c4d/17'"])
+    await dialog.getByRole('button', { name: "Copy: git merge --no-ff 'muster/1a2b3c4d/17'" }).waitFor()
+    expect(await dialog.locator('pre.patch').innerText()).toContain('+key=[REDACTED]')
+    expect(await dialog.locator('.cut').innerText()).toContain('cut at 512 KB')
+    // Parade merges nothing: no button merges, anywhere on the page.
+    expect(await page.getByRole('button', { name: /^merge/i }).count()).toBe(0)
+    await dialog.getByRole('button', { name: 'Close' }).first().click()
+    await dialog.waitFor({ state: 'hidden' })
+    // The card is as tall as before, and View diff is a read: on with the host down too.
+    expect((await card(page, 17).boundingBox())!.height).toBe(height)
+    down = true
+    await page.getByRole('alert').filter({ hasText: "parade's host isn't running" }).waitFor({ timeout: 15_000 })
+    expect(await card(page, 17).getByRole('button', { name: 'View diff' }).isEnabled()).toBe(true)
+    await page.close()
+  })
+
+  it('says why there is no diff for a done task with no branch, the button off', async () => {
+    const page = await open(workPath(), true, (at) => routes(at, () => ({ hostDown: false, jobs: [workOf({ tasks: [{ id: 31, title: 'Brought in', state: 'done', line: 'Done' }] })] })))
+    await card(page, 31).waitFor()
+    expect(await card(page, 31).getByRole('button', { name: 'View diff' }).isDisabled()).toBe(true)
+    expect(await card(page, 31).locator('.off').innerText()).toMatch(/branch/)
+    await page.close()
+  })
+})

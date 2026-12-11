@@ -30,12 +30,12 @@ const NONE = '0'.repeat(40)
  * Settings for every git this runs, on top of GIT_ENV: no hooks, no signing, no maintenance, nothing run on the working
  * tree, and no transport but a local folder, so a URL rewrite in the owner repo's config can't run a program.
  */
-const SAFE = ['-c', 'protocol.allow=never', '-c', 'protocol.file.allow=always', '-c', 'protocol.ext.allow=never', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false', '-c', 'core.fsmonitor=false', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-c', 'fetch.recurseSubmodules=false']
+export const SAFE = ['-c', 'protocol.allow=never', '-c', 'protocol.file.allow=always', '-c', 'protocol.ext.allow=never', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false', '-c', 'core.fsmonitor=false', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-c', 'fetch.recurseSubmodules=false']
 /**
  * Only a local folder as a transport, whatever the owner repo's config allows (a `protocol.<name>.allow` there would
  * beat `protocol.allow`; this variable beats both). A URL rewrite to another transport then fails the fetch.
  */
-const LOCAL_ONLY: Record<string, string> = { GIT_ALLOW_PROTOCOL: 'file' }
+export const LOCAL_ONLY: Record<string, string> = { GIT_ALLOW_PROTOCOL: 'file' }
 /** Who parade's merge commits are by. */
 const WHO = ['-c', 'user.name=parade', '-c', 'user.email=parade@localhost']
 

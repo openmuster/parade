@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import type { WorkSummary, WorkTask, WorkTaskState } from '@/lib/work-state'
 import { useElapsed } from '@/hooks/use-working'
 import { Button } from '@/components/parade/button'
+import { DiffView } from '@/components/DiffView'
 import { Label } from '@keystoneui/react/label'
 import { RadioGroup, RadioGroupItem } from '@keystoneui/react/radio-group'
 import { Textarea } from '@keystoneui/react/textarea'
@@ -68,6 +69,7 @@ export type WorkActions = {
  */
 export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 'id' | 'title' | 'closed' | 'questions' | 'thread' | 'tasks'>; task: WorkTask; actions: WorkActions }) {
   const [busy, setBusy] = useState<string | null>(null)
+  const [diffOpen, setDiffOpen] = useState(false)
   const why = actions.off
   const named = useId()
   const run = (name: string, todo: () => Promise<unknown>) => async () => {
@@ -119,6 +121,13 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
       break
     case 'done':
       facts = task.branch ? <code className="font-mono select-all">{task.branch}</code> : 'brought in'
+      // A read, not an action: on with the host down too. Parade merges nothing; the diff view shows the commands.
+      note = task.branch ? null : 'No branch was named for this task, so there is no diff to show.'
+      main = (
+        <Button size="sm" variant="outline" disabled={note !== null} title={note ?? undefined} aria-describedby={note !== null ? `${named}-off` : undefined} aria-haspopup="dialog" onClick={() => setDiffOpen(true)}>
+          View diff
+        </Button>
+      )
       break
   }
 
@@ -137,8 +146,10 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
       <div className="flex h-8 items-center gap-2" role="group" aria-label={`What to do with #${task.id}`}>
         {main}
         {/* Why an action is off, in words on the card, not only in a tooltip. */}
-        {(why ?? note) && <span id={`${named}-off`} className="off line-clamp-2 min-w-0 text-xs leading-tight text-muted-foreground">{why ?? note}</span>}
+        {/* A done card's one button is a read, so the host being down is no reason it gives. */}
+        {(task.state === 'done' ? note : why ?? note) && <span id={`${named}-off`} className="off line-clamp-2 min-w-0 text-xs leading-tight text-muted-foreground">{task.state === 'done' ? note : why ?? note}</span>}
       </div>
+      {task.state === 'done' && task.branch && <DiffView job={work.id} task={task.id} open={diffOpen} onClose={() => setDiffOpen(false)} />}
     </li>
   )
 }
