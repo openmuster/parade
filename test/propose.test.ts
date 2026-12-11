@@ -14,6 +14,7 @@ import { POST as sheet } from '../app/api/jobs/sheet/route.ts'
 import { POST as start } from '../app/api/jobs/start/route.ts'
 import { hostRecord } from '../lib/engine.ts'
 import { boardOf, jobsDir, loadJob } from '../lib/jobs.ts'
+import { readCardValue, startWork } from '../lib/job-start.ts'
 import { parseProposal, proposalToCard, type Proposal } from '../lib/proposal.ts'
 import { startServe, type Served } from '../lib/serve.ts'
 import { workThreadOf } from '../lib/work-thread.ts'
@@ -227,6 +228,41 @@ describe('Start from a proposal', () => {
     expect(answers.map((response) => response.status).sort()).toEqual([200, 400])
     expect(jobFiles()).toHaveLength(1)
     expect((await team.taskList({ channel: ok!.channel })).tasks).toHaveLength(2)
+  })
+
+  it('keeps the thread claimed when the job was saved before a later step failed, and calls the job off', async () => {
+    const { ok } = (await enter(asked())).body
+    const card = readCardValue(proposalToCard(proposal(), ok!.channel, ok!.thread), '/')
+    const sha = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+    // The board fails as the first task is let go: after the job is saved.
+    const unblock = vi.spyOn(team, 'taskUnblock').mockRejectedValueOnce(new Error('the board is busy'))
+    const failed = await startWork(team, card, sha).then(() => null, (error: Error) => error)
+    unblock.mockRestore()
+    expect(failed?.message).toContain('the board is busy')
+    expect(failed?.message).not.toContain('Nothing was started')
+    const [saved] = jobFiles()
+    const job = loadJob(saved!.replace(/\.json$/, ''))!
+    expect(failed?.message).toContain(job.id)
+    expect(job.closed).toBe(true)
+    expect(job.tasks).toHaveLength(2)
+    for (const task of job.tasks) expect((await team.readThread({ id: task.id })).task?.state).toBe('canceled')
+    // The claim stays: the work thread can't start it a second time.
+    expect(workThreadOf(here, ok!.thread)?.started).toBe(true)
+    const again = await sheetOf(proposalToCard(proposal(), ok!.channel, ok!.thread))
+    expect(again.body.error?.message).toContain('started already')
+  })
+
+  it('takes the claim back and clears the budget when nothing was saved', async () => {
+    const { ok } = (await enter(asked())).body
+    const card = readCardValue(proposalToCard(proposal(), ok!.channel, ok!.thread), '/')
+    const sha = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+    const create = vi.spyOn(team, 'taskCreate').mockRejectedValueOnce(new Error('the board is busy'))
+    const failed = await startWork(team, card, sha).then(() => null, (error: Error) => error)
+    create.mockRestore()
+    expect(failed?.message).toContain('Nothing was started')
+    expect(jobFiles()).toEqual([])
+    expect(workThreadOf(here, ok!.thread)?.started).toBe(false)
+    expect((await team.budgets()).budgets.find((entry) => entry.channel === ok!.channel)).toBeUndefined()
   })
 
   it('refuses a thread that is no work thread, or a channel that is not its own', async () => {

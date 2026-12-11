@@ -14,6 +14,7 @@ import { GIT, GIT_ENV } from './guard-match.ts'
 import { boardOf, canonical, cardHash, hostRecord, JOB_LABEL, newJobId, saveJob, worktreeRootOf, type Job } from './jobs.ts'
 import { CONTROL, CONTROL_BUT_NEWLINE, DURATION, HOST } from './card-rules.ts'
 import { allowedHosts, verifyCommand } from './run-args.ts'
+import { updateJob } from './job-write.ts'
 import { channelRefusal, muRefusal, secretsAtBase } from './start-refusals.ts'
 import { LEAD, validWorker } from './trust.ts'
 import { claimWorkStart, releaseWorkStart, saveWorkThread, workThreadOf } from './work-thread.ts'
@@ -237,9 +238,27 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
     for (const task of made) await board.taskCancel({ id: task.id }).catch(() => undefined)
     throw error
   }
-  // Let go: each turns ready, which the host takes as its cue to start it.
-  for (const task of made) await board.taskUnblock({ id: task.id })
+  // Let go: each turns ready, which the host takes as its cue to start it. The job is saved by now: should this fail,
+  // the job is closed and its tasks called off, so none of it runs, and the error names the job.
+  try {
+    for (const task of made) await board.taskUnblock({ id: task.id })
+  } catch (error) {
+    await updateJob(id, (job) => {
+      job.closed = true
+    }, env).catch(() => undefined)
+    for (const task of made) await board.taskCancel({ id: task.id }).catch(() => undefined)
+    if (!(error instanceof Refused)) process.stderr.write(`parade: ${(error as Error)?.stack ?? String(error)}\n`)
+    const said = error instanceof Error ? error.message.replace(/[.\s]*$/, '') : String(error)
+    throw new JobLeft(id, `${said}. Job ${id} was saved, then closed with its tasks called off: none of it runs.`)
+  }
   return { id, tasks: made.map((task) => task.id) }
+}
+
+/** A Start that failed after its job was saved: the job is closed and its tasks called off, and `job` names it. */
+export class JobLeft extends Refused {
+  constructor(readonly job: string, message: string) {
+    super(message)
+  }
 }
 
 /** The most channels newWorkChannel tries before it gives up: `-2` to this. */
@@ -288,6 +307,7 @@ export async function startWork(board: Board, card: Card, sha: string, env: Env 
   try {
     return { ...(await createJob(board, { ...card, channel }, sha, env, root)), channel }
   } catch (error) {
+    if (error instanceof JobLeft) throw error
     await board.budgetSet({ channel, usd: null }).catch(() => undefined)
     throw leftEmpty(error, channel)
   }
@@ -321,6 +341,8 @@ async function startProposed(board: Board, card: Card, thread: number, sha: stri
     await board.budgetSet({ channel, usd: card.budget * card.tasks.length })
     return { ...(await createJob(board, card, sha, env, root)), channel }
   } catch (error) {
+    // A job was saved: its work thread has started it, and doesn't again. The job is closed, so nothing of it runs.
+    if (error instanceof JobLeft) throw new JobLeft(error.job, `${error.message} Work thread #${thread} has started its work and can't start it again: describe it again in New work.`)
     releaseWorkStart(here, thread, env)
     await board.budgetSet({ channel, usd: null }).catch(() => undefined)
     if (!(error instanceof Refused)) process.stderr.write(`parade: ${(error as Error)?.stack ?? String(error)}\n`)

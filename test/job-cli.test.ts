@@ -189,6 +189,18 @@ describe('pnpm job start', () => {
     expect(openJobs(env)).toEqual([])
     expect((await team.taskList({ channel: 'work' })).tasks).toEqual([])
   }, 60_000)
+
+  it('refuses a card that names a work thread: a proposal starts from the page, once, with its budget', async () => {
+    await hostUp()
+    editCard((value) => {
+      value.thread = 7
+    })
+    const run = job(['start', card, '--yes'], { PARADE_JOB_TEST: '1' })
+    expect(run.code).not.toBe(0)
+    expect(run.err).toContain('start a proposal from the page')
+    expect(openJobs(env)).toEqual([])
+    expect((await team.taskList({ channel: 'work' })).tasks).toEqual([])
+  }, 60_000)
 })
 
 describe('what Start refuses, and fills in', () => {

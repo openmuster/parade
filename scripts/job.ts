@@ -55,6 +55,8 @@ async function start(args: string[]): Promise<void> {
   if (yes && env.PARADE_JOB_TEST !== '1') refuse('--yes is for parade\'s own tests, and is refused unless PARADE_JOB_TEST=1. Start a job at a terminal, and answer its question.')
   if (!yes && !process.stdin.isTTY) refuse('starting work needs you at a terminal, to read the Start sheet and answer it.')
   const card = readCard(path)
+  // A card from lead's proposal starts in its work thread's channel, once, with that channel's budget: the page's Start.
+  if (card.thread !== undefined) refuse(`the card names work thread #${card.thread}: start a proposal from the page, where its work thread is claimed once and its channel gets its budget.`)
   const sha = baseCommit(card.repo, card.base)
   const board = await team()
   const why = await startRefusals(board, card, sha, env, ROOT)
