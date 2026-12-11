@@ -4,8 +4,11 @@ import { looksLikePicture } from './files.ts'
 /** What the preview pane shows for a thread. */
 export type Shown = { kind: 'url'; url: string; from: number } | { kind: 'picture'; message: number; file: Attachment } | { kind: 'none' }
 
-/** Where the page itself is: `window.location`, or the same fields in a test. */
-export type Page = { protocol: string; hostname: string; port: string }
+/**
+ * Where the page itself is: `window.location`, or the same fields in a test. `work`: where the agents' folders are
+ * served, and the capability they are served under (lib/work.ts), from the snapshot.
+ */
+export type Page = { protocol: string; hostname: string; port: string; work?: { port: number; cap: string } | null }
 
 /** Whether a host name is this machine by any of its spellings. (`new URL` has already turned `127.1` into `127.0.0.1`.) */
 export const loopback = (hostname: string): boolean => {
@@ -34,6 +37,10 @@ export function previewFor(label: string | undefined, page: Page): string | null
   if (loopback(url.hostname) && !loopback(page.hostname)) url.hostname = page.hostname
   const sameHost = url.hostname.toLowerCase() === page.hostname.toLowerCase() || (loopback(url.hostname) && loopback(page.hostname))
   if (sameHost && portOf(url.protocol, url.port) === portOf(page.protocol, page.port)) return null
+  // The agents' folders: this machine's, at their port. The label names a folder; the page adds the capability.
+  const work = page.work
+  const atWork = work && url.protocol === 'http:' && url.port === String(work.port) && (loopback(url.hostname) || url.hostname.toLowerCase() === page.hostname.toLowerCase())
+  if (atWork && !url.pathname.startsWith(`/${work.cap}/`)) url.pathname = `/${work.cap}${url.pathname}`
   return url.href
 }
 

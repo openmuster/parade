@@ -33,8 +33,8 @@ export function ViewLinks({ current, counts = {}, asking = 0, onGo }: { current:
             >
               <Icon />
               <span className="min-w-0 flex-1 truncate max-md:hidden">{LIST_NAMES[list]}</span>
-              {asks > 0 && <Badge variant="warning" appearance="solid" size="sm" className="list-asking pointer-events-none max-md:absolute max-md:bottom-0 max-md:left-0" aria-hidden>?{many(asks)}</Badge>}
-              {count > 0 && <Badge size="sm" className="list-count pointer-events-none max-md:absolute max-md:top-0 max-md:right-0" aria-hidden>{many(count)}</Badge>}
+              {asks > 0 && <Badge variant="warning" appearance="solid" size="sm" className="list-asking pointer-events-none tabular-nums max-md:absolute max-md:bottom-0 max-md:left-0" aria-hidden>?{many(asks)}</Badge>}
+              {count > 0 && <Badge size="sm" className="list-count pointer-events-none tabular-nums max-md:absolute max-md:top-0 max-md:right-0" aria-hidden>{many(count)}</Badge>}
             </SidebarMenuButton>
           </SidebarMenuItem>
         )

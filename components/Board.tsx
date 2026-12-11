@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { DndContext, DragOverlay, MouseSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core'
 import { ArrowRight, Hand, Link2, Plus, RotateCcw } from 'lucide-react'
 import type { TaskListing } from '@openmuster/muster'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@keystoneui/react/field'
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 import { Textarea } from '@keystoneui/react/textarea'
@@ -18,7 +18,7 @@ import { plain, settled } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { useFlip } from '@/hooks/use-flip'
 import { Chip } from '@/components/parade/chip'
-import { ago, whoIsId } from './bits'
+import { Ago, whoIsId } from './bits'
 import { withWhom } from './Message'
 import { NeedsAnswer } from './Question'
 
@@ -158,7 +158,7 @@ export function Board(props: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-[52px] flex-none items-center gap-2 border-b px-3 py-2">
+      <div className="flex min-h-13 flex-none items-center gap-2 border-b px-3 py-2">
         <span className="text-sm text-muted-foreground">
           {shown} {shown === 1 ? 'task' : 'tasks'}
           {called > 0 && `, ${called} called off`}
@@ -202,7 +202,7 @@ export function Board(props: {
           createPortal(
             <DragOverlay dropAnimation={null} zIndex={200}>
               {dragging !== null && byId.get(dragging) && (
-                <div className="task-card w-[244px] rotate-[-2deg] cursor-grabbing rounded-lg border border-line-strong bg-card p-2.5 shadow-xl" data-drag-preview="">
+                <div className="task-card w-[244px] rotate-[-2deg] cursor-grabbing rounded-sm border border-line-strong bg-card p-2.5 ring-1 ring-line-strong" data-drag-preview="">
                   <CardBody task={byId.get(dragging)!} members={members} asks={props.questions.includes(dragging)} />
                 </div>
               )}
@@ -235,12 +235,13 @@ function ColumnView(props: { column: Column; count: number; fades: boolean; lift
         <h3 id={id} className="truncate text-sm font-medium">{COLUMN_NAMES[column]}</h3>
         <span className="text-xs text-muted-foreground tabular-nums">{props.count}</span>
         <span className="flex-1" />
-        {props.onAdd && <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label={`New task in ${COLUMN_NAMES[column]}`} onClick={props.onAdd}><Plus /></Button>}
+        {props.onAdd && <Button variant="ghost" size="icon-xs" tone="quiet" aria-label={`New task in ${COLUMN_NAMES[column]}`} onClick={props.onAdd}><Plus /></Button>}
       </header>
+      {/* A card's corners (rounded-sm) are the column's less this 8px padding, so the curves at its foot share a centre. */}
       <div role="listbox" aria-labelledby={id} className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
         {props.children}
         {props.count === 0 && (
-          <div className="flex min-h-16 items-center justify-center rounded-lg border border-dashed text-xs text-muted-foreground" aria-hidden>
+          <div className="flex min-h-16 items-center justify-center rounded-sm border border-dashed text-xs text-muted-foreground" aria-hidden>
             {props.lifting && !props.fades ? 'Drop here' : 'Nothing here'}
           </div>
         )}
@@ -267,7 +268,7 @@ function DraggableCard(props: { task: TaskListing; label: string; locked: boolea
       data-locked={props.locked ? '' : undefined}
       data-question={props.asks ? '' : undefined}
       className={cn(
-        'task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-lg border bg-card p-2.5 text-left outline-none select-none transition-[opacity,background-color] duration-(--duration-fast) ease-(--ease-ks-out) hover:border-line-strong active:bg-raise active:duration-0 active:delay-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50 data-locked:cursor-pointer',
+        'task-card group/card flex flex-none cursor-grab flex-col gap-1.5 rounded-sm border bg-card p-2.5 text-left outline-none select-none transition-[opacity,background-color] duration-(--duration-fast) ease-(--ease-ks-out) hover:border-line-strong active:bg-raise active:duration-0 active:delay-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50 data-locked:cursor-pointer',
         props.dragging && 'opacity-40',
         props.asks && 'border-warning/50 hover:border-warning/80',
         props.lifted && 'border-ring ring-2 ring-ring/40',
@@ -288,10 +289,10 @@ function CardBody({ task, members, asks }: { task: TaskListing; members: Member[
   return (
     <>
       <div className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', asks && 'text-warning-text')}>
-        <span className="font-mono">#{task.id}</span>
-        {task.labels.ref && <span className="text-foreground">{task.labels.ref}</span>}
+        <span className="shrink-0 font-mono">#{task.id}</span>
+        {task.labels.ref && <span className="min-w-0 truncate text-foreground" title={task.labels.ref}>{task.labels.ref}</span>}
         <span className="flex-1" />
-        <time dateTime={task.at} title={new Date(task.at).toLocaleString()}>{ago(task.at)}</time>
+        <Ago className="shrink-0" at={task.at} title={new Date(task.at).toLocaleString()} />
       </div>
       {brief.title && <p className="task-title line-clamp-2 text-sm font-medium break-words">{brief.title}</p>}
       {brief.body.length > 0 && <p className="task-body line-clamp-3 text-xs break-words whitespace-pre-line text-muted-foreground">{brief.body.filter((line) => line !== '').join('\n')}</p>}
@@ -299,7 +300,7 @@ function CardBody({ task, members, asks }: { task: TaskListing; members: Member[
         <div className="flex flex-wrap items-center gap-1">
           {with_ && <Chip><Hand /> <span>{with_}</span></Chip>}
           {asks ? <NeedsAnswer /> : task.hold && task.hold.kind !== 'backlog' && <Chip data-state="blocked"><span>{task.hold.kind === 'needs_input' ? 'on hold' : holdWords(task.hold.kind)}</span></Chip>}
-          {task.state === 'waiting' && task.needs.length > 0 && <Chip><Link2 /> <span>waits on {task.needs.map((need) => `#${need}`).join(' ')}</span></Chip>}
+          {task.state === 'waiting' && task.needs.length > 0 && <Chip title={`waits on ${task.needs.map((need) => `#${need}`).join(' ')}`}><Link2 /> <span>waits on {task.needs.map((need) => `#${need}`).join(' ')}</span></Chip>}
           {task.rounds > 0 && <Chip><RotateCcw /> <span>round {task.rounds + 1}</span></Chip>}
           {outcome && <span className={cn('w-full truncate text-xs', asks ? 'text-foreground' : 'text-muted-foreground')} title={outcome}><ArrowRight className="mr-1 inline size-3" />{outcome}</span>}
         </div>
@@ -329,7 +330,7 @@ function NewTask(props: { open: boolean; backlog: boolean; channel: string; onCl
       <ModalContent className="sm:max-w-md" initialFocus={focusField(id)}>
         <ModalHeader>
           <ModalTitle>New task in #{props.channel}</ModalTitle>
-          <ModalDescription>A thread with a state. Ready work is anyone&apos;s to claim; parked work waits in the backlog until you ready it.</ModalDescription>
+          <ModalDescription>A thread with a state. Ready work is anyone’s to claim; parked work waits in the backlog until you ready it.</ModalDescription>
         </ModalHeader>
         <form id={form} onSubmit={(event) => { event.preventDefault(); void make(props.backlog) }}>
           <FieldGroup>
@@ -342,8 +343,9 @@ function NewTask(props: { open: boolean; backlog: boolean; channel: string; onCl
                 onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void make(props.backlog) } }}
                 placeholder="Fix the login redirect"
                 className="min-h-24"
+                aria-describedby={`${id}-hint`}
               />
-              <FieldDescription>Naming an agent with @ brings it in at once, as it does in a thread, even when the task is parked.</FieldDescription>
+              <FieldDescription id={`${id}-hint`}>Naming an agent with @ brings it in at once, as it does in a thread, even when the task is parked.</FieldDescription>
             </Field>
           </FieldGroup>
         </form>

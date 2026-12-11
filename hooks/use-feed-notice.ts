@@ -12,7 +12,7 @@ export function useFeedNotice(live: boolean, clock: () => number = Date.now): No
   useEffect(() => {
     setFeed((was) => feedNext(was, live, clock()))
     setNow(clock())
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Looks again only when `live` changes. `clock` is a test's stand-in, not a reason to look again.
   }, [live])
   useEffect(() => {
     // Looks again until there is something to say: a timer that fires a moment early arms another.
@@ -20,7 +20,6 @@ export function useFeedNotice(live: boolean, clock: () => number = Date.now): No
     if (wait === null || feedNotice(feed, now)) return
     const look = setTimeout(() => setNow(clock()), Math.max(wait, 1))
     return () => clearTimeout(look)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feed, now])
   return feedNotice(feed, now)
 }

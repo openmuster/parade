@@ -77,6 +77,8 @@
   --ks-control-lg: calc(var(--spacing) * 10);
 
   --rail: 232px;
+  /* A pane's header, the row its title and actions sit in: every pane's the same height, so their lines meet. */
+  --header: calc(var(--spacing) * 14);
   --tap: 44px;
   --avatar: 30px;
   --ease: var(--ease-ks-out);
@@ -180,12 +182,23 @@
   /* A control's words aren't selected by a long press. Not a channel's message rows: a row is a button that opens
      its thread, but what it holds is a message, and its words are there to be selected and copied. */
   button, [role='button']:not(.row), [role='tab'], [role='option'], [role='menuitem'] { -webkit-user-select: none; user-select: none; }
-  body { @apply overflow-hidden bg-background font-sans text-sm text-foreground antialiased; }
+  /* No faux styles: an italic or a weight the fonts don't have is never faked by slanting or smearing another. */
+  body { @apply overflow-hidden bg-background font-sans text-sm text-foreground antialiased; font-synthesis-style: none; }
   ::selection { background: color-mix(in oklch, var(--info) 35%, transparent); }
 }
 
+/* A message's measure: the width of its column, but never more than about 75 letters a line, so a long one reads
+   easily. In em, not ch: Geist's ch (its zero) is wider than its average letter, and 75ch ran to about 100. A utility,
+   not part of .prose-message, so it wins over Keystone's BubbleContent max-w-full. */
+@utility max-w-prose-message { max-width: min(100%, 38em); }
+
+/* A picture's edge: a faint inset line, so a dark or a light picture still ends where its frame does. Inset, so it
+   never grows the picture or meets a focus ring. */
+@utility image-edge { outline: 1px solid var(--border); outline-offset: -1px; }
+
 @layer components {
   /* What a message says is text, laid out as written. Its code, links and mentions are drawn by Text.tsx. */
+  /* Its lines run to about 75 letters at most, however wide the column (max-w-prose-message, on each). */
   .prose-message { white-space: pre-wrap; overflow-wrap: anywhere; }
   .prose-message :not(pre) > code:not([data-slot]) { font: 0.929em/1.4 var(--font-mono); background: var(--raise); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; }
   .prose-message a { color: var(--link); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--link) 35%, transparent); text-decoration-thickness: 0.09em; text-underline-offset: 0.2em; text-decoration-skip-ink: auto; transition: text-decoration-color 150ms var(--ease); }

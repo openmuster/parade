@@ -78,6 +78,7 @@ describe('where an agent\'s maker comes from', () => {
     expect(all.map((member) => [member.name, member.kind, member.maker, member.source])).toEqual([
       ['ada', 'person', null, null],
       ['Claude', 'agent', 'grok', 'confirmed'],
+      ['Lead', 'agent', 'claude', 'seen'],
       ['codex', 'connected', null, null],
       ['reviewer', 'connected', 'claude', 'claimed'],
       ['vouched', 'connected', 'codex', 'confirmed'],
@@ -85,6 +86,7 @@ describe('where an agent\'s maker comes from', () => {
     const rows = agentRows({ members: all, people: [], heard: () => null, working: () => null, tasks: [], now: 0 })
     expect(rows.map((row) => [row.name, row.maker, row.source, row.claim])).toEqual([
       ['Claude', 'grok', 'confirmed', null],
+      ['Lead', 'claude', 'seen', null],
       ['codex', null, null, null],
       ['reviewer', 'claude', 'claimed', 'claude-code'],
       ['vouched', 'codex', 'confirmed', 'claude-code'],
@@ -121,6 +123,14 @@ describe('which face someone gets', () => {
     expect(faceOf({ name: 'ëmile', kind: 'person', maker: null })).toMatchObject({ letter: 'Ë' })
     expect(faceOf({ name: '🦊fox', kind: 'agent', maker: null })).toMatchObject({ letter: '🦊' })
     expect(faceOf({ name: '', kind: 'agent', maker: null })).toMatchObject({ letter: '?' })
+  })
+
+  it('takes a whole character, past leading spaces: an emoji sequence, a flag, a letter and its accent', () => {
+    expect(faceOf({ name: '👩‍💻dev', kind: 'agent', maker: null })).toMatchObject({ letter: '👩‍💻' })
+    expect(faceOf({ name: '🇷🇴ro', kind: 'agent', maker: null })).toMatchObject({ letter: '🇷🇴' })
+    expect(faceOf({ name: 'e\u0301mile', kind: 'person', maker: null })).toMatchObject({ letter: 'E\u0301' })
+    expect(faceOf({ name: '  alice', kind: 'person', maker: null })).toMatchObject({ letter: 'A' })
+    expect(faceOf({ name: '   ', kind: 'person', maker: null })).toMatchObject({ letter: '?' })
   })
 })
 

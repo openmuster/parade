@@ -50,12 +50,12 @@ describe('an agent parade doesn\'t start', () => {
 
   it('is a member after the roster, by the name it writes as and the handle muster settles', () => {
     const all = members(ADA, board)
-    expect(all.map((member) => [member.id, member.kind])).toEqual([[ADA, 'person'], [`${ADA}+claude`, 'agent'], [`${ADA}+helper`, 'connected'], ['token:bob+scout', 'connected']])
-    const helper = all[2]!
+    expect(all.map((member) => [member.id, member.kind])).toEqual([[ADA, 'person'], [`${ADA}+claude`, 'agent'], [`${ADA}+parade-lead`, 'agent'], [`${ADA}+helper`, 'connected'], ['token:bob+scout', 'connected']])
+    const helper = all[3]!
     expect(helper).toMatchObject({ profile: 'helper', name: 'helper' })
     expect(helper.colour).toMatch(/^#[0-9a-f]{6}$/)
     expect(handle(helper, all[0]!)).toBe('@helper')
-    expect(handle(all[3]!, all[0]!)).toBe('@scout')
+    expect(handle(all[4]!, all[0]!)).toBe('@scout')
   })
 
   it('is named by its whole ID, and given back as its handle to edit', () => {
@@ -83,7 +83,7 @@ describe('an agent parade doesn\'t start', () => {
 
   it('is never taken for one of the roster: only the roster is an agent', () => {
     const all = members(ADA, board)
-    expect(all.filter((member) => member.kind === 'agent').map((member) => member.profile)).toEqual(['claude'])
+    expect(all.filter((member) => member.kind === 'agent').map((member) => member.profile)).toEqual(['claude', 'parade-lead'])
     expect(all.filter((member) => member.kind === 'connected').map((member) => member.id)).toEqual([`${ADA}+helper`, 'token:bob+scout'])
     // The roster's own agent, written under its profile, stays the roster's and is not listed twice.
     expect(all.filter((member) => member.profile === 'claude')).toHaveLength(1)
@@ -116,6 +116,15 @@ describe('what a preview opens', () => {
     ['not an address', local, null],
   ] as const)('%s', (label, page, want) => {
     expect(previewFor(label, page)).toBe(want)
+  })
+  it('opens the agents\' folders under their capability, which the label never carries (R23)', () => {
+    const work = { port: 4311, cap: 'c'.repeat(32) }
+    expect(previewFor('http://localhost:4311/claude/', { ...local, work })).toBe(`http://localhost:4311/${'c'.repeat(32)}/claude/`)
+    expect(previewFor('http://localhost:4311/claude/a.html?x=1', { ...lan, work })).toBe(`http://192.168.1.20:4311/${'c'.repeat(32)}/claude/a.html?x=1`)
+    // Once only, and nothing for another port or another host.
+    expect(previewFor(`http://localhost:4311/${'c'.repeat(32)}/claude/`, { ...local, work })).toBe(`http://localhost:4311/${'c'.repeat(32)}/claude/`)
+    expect(previewFor('http://localhost:3001/claude/', { ...local, work })).toBe('http://localhost:3001/claude/')
+    expect(previewFor('https://example.test:4311/claude/', { ...local, work })).toBe('https://example.test:4311/claude/')
   })
   it('knows this machine by its spellings', () => {
     for (const name of ['localhost', '127.0.0.1', '127.9.9.9', '[::1]', '0.0.0.0', 'app.localhost']) expect(loopback(name)).toBe(true)

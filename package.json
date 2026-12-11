@@ -11,6 +11,7 @@
     "dev": "node scripts/dev.ts",
     "dev:web": "NEXT_TELEMETRY_DISABLED=1 next dev -H 127.0.0.1",
     "host": "node host.ts",
+    "job": "node scripts/job.ts",
     "seed": "node scripts/seed.ts",
     "seed:worst": "node scripts/seed-worst.ts",
     "build": "NEXT_TELEMETRY_DISABLED=1 next build",

@@ -6,7 +6,7 @@ import type { Attachment, Message } from '@openmuster/muster'
 import { read, Refused, write } from '@/lib/client'
 import { COLUMN_NAMES, type Column } from '@/lib/columns'
 import { draftKey } from '@/lib/drafts'
-import { sameUnder, withoutThread, withThread, type View } from '@/lib/drawer'
+import { sameUnder, tabTitle, withoutThread, withThread, type View } from '@/lib/drawer'
 import { LIST_NAMES, listOf } from '@/lib/follow'
 import { shown as whatToShow, type Page, type Shown } from '@/lib/preview'
 import type { Snapshot } from '@/lib/snapshot'
@@ -15,7 +15,8 @@ import { answering, asReply, initial, keyOf, MAX_PAGES, pagesOf, reduce, sendKey
 import { toBoard } from '@/lib/text'
 import { channelTree, railOrder } from '@/lib/channel-tree'
 import { cn } from '@/lib/utils'
-import { Button } from '@keystoneui/react/button'
+import { MAKER_NAMES } from '@/lib/maker'
+import { Button } from '@/components/parade/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { Spinner } from '@keystoneui/react/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@keystoneui/react/tabs'
@@ -225,7 +226,7 @@ export function App() {
       clearTimeout(reopen)
       feed.close()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Opens the feed again only when whether there is a view, or `load`, changes; not on every new view.
   }, [view === null, load])
 
   const snapshot = state.snapshot
@@ -280,7 +281,7 @@ export function App() {
   // The channel's files cover its list the same way; a thread opened from them opens beside them.
   const filing = !!view?.files && !listing
   const looked = useMemo(() => ((listing || filing) && snapshot ? { ...snapshot, threads: [] } : snapshot), [listing, filing, snapshot])
-  const unread = useUnread(looked, { open: (to, thread) => openThread(to, thread) })
+  const unread = useUnread(looked, { open: (to, thread) => openThread(to, thread), title: tabTitle({ channel, list: listing, files: filing, board }) })
   // The channels in the rail's order, grouped by their first part: the order the keys step through and the palette lists.
   const railChannels = useMemo(() => railOrder(channelTree(snapshot?.channels.map((entry) => entry.path) ?? [])), [snapshot?.channels])
   const keys = useKeys({
@@ -303,8 +304,12 @@ export function App() {
     if (open) return [open.message, ...open.replies]
     return snapshot.threads.flatMap((thread) => (thread.last && thread.last.id !== thread.message.id ? [thread.message, thread.last] : [thread.message]))
   }, [snapshot, open])
-  const showing: Shown = pinned ?? (page ? whatToShow(messages, page) : { kind: 'none' })
-  const items = useMemo(() => (page ? itemsOf(messages, page) : []), [messages, page])
+  // Where the page is, and where the agents' folders are served and under which capability (lib/work.ts).
+  const workPort = snapshot?.work?.port
+  const workCap = snapshot?.work?.cap
+  const here = useMemo<Page | null>(() => (page ? { ...page, work: workPort !== undefined && workCap !== undefined ? { port: workPort, cap: workCap } : null } : null), [page, workPort, workCap])
+  const showing: Shown = pinned ?? (here ? whatToShow(messages, here) : { kind: 'none' })
+  const items = useMemo(() => (here ? itemsOf(messages, here) : []), [messages, here])
   // Keyed by it, so each board reads its own layout before its first paint.
   const canvasName = open ? `t${open.message.id}` : `c${channel}`
   const busy = (id: string): boolean => messages.some((message) => message.reactions.eyes?.includes(id))
@@ -468,7 +473,7 @@ export function App() {
       toast('Link copied', { description: 'Anyone on your network with it can write here.' })
     } catch {
       // With the address in hand, it goes in the toast to copy by hand.
-      toast('The link couldn\'t be copied.', { type: 'error', description: url ?? undefined })
+      toast('The link couldn’t be copied.', { type: 'error', copy: url ?? undefined })
     }
   }
 
@@ -484,16 +489,17 @@ export function App() {
   if (!snapshot) {
     return (
       <main className={cn(shell, 'grid-cols-1')} data-tab="chat">
+        <title>{unread.title}</title>
         <Empty>
           {state.blocked ? (
             <EmptyHeader>
-              <EmptyTitle>{state.blocked.reason === 'key' ? 'This parade needs its key' : 'parade can\'t read the board'}</EmptyTitle>
+              <EmptyTitle>{state.blocked.reason === 'key' ? 'This parade needs its key' : 'parade can’t read the board'}</EmptyTitle>
               <EmptyDescription>{state.blocked.message}{UNFIXABLE.has(state.blocked.reason) ? '' : ' Trying again…'}</EmptyDescription>
             </EmptyHeader>
           ) : (
             <EmptyHeader>
               <Spinner className="text-muted-foreground" />
-              <EmptyDescription>opening the board…</EmptyDescription>
+              <EmptyDescription>Opening the board…</EmptyDescription>
             </EmptyHeader>
           )}
         </Empty>
@@ -530,6 +536,7 @@ export function App() {
 
   return (
     <main className={cn(shell, 'relative', columns)} style={splitStyle(split)} data-tab={wide ? 'chat' : tab}>
+      <title>{unread.title}</title>
       {/* The rail: Keystone's sidebar, in its column of the page. On a phone it lies along the top, one row that wraps. */}
       <SidebarProvider className="contents">
         <nav className="flex min-h-0 min-w-0" aria-label="Channels and who is here">
@@ -538,7 +545,7 @@ export function App() {
               <div className="flex items-center justify-between max-md:contents">
                 <span className="flex h-8 flex-none items-center gap-2 px-1.5 max-md:px-0" title="parade"><Mark size={22} /><span className="text-sm font-semibold max-md:hidden">parade</span></span>
                 {/* Search has keys (⌘K, /), and a finger has none: this is its way in. */}
-                <Button variant="ghost" size="icon-sm" className="text-muted-foreground pointer-coarse:size-(--tap)" aria-label="Search or jump to" title="Search or jump to" onClick={() => keys.setPalette(true)}><Search /></Button>
+                <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Search or jump to" title="Search or jump to" onClick={() => keys.setPalette(true)}><Search /></Button>
               </div>
               {/* Who you can call on, first: the agents, each with whether it is at work, and a way to all of them. */}
               <AgentsAtHand agents={agents} picked={pick.picked} busy={busy} onToggle={pick.toggle} onClear={pick.clear} onOpenList={() => go({ channel, thread: null, board: false, list: 'agents' })} />
@@ -549,9 +556,9 @@ export function App() {
               </SidebarGroup>
               <SidebarGroup className="[scrollbar-width:none] max-md:order-3 max-md:flex max-md:w-full max-md:flex-row max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:p-0">
                 <SidebarGroupLabel className="max-md:hidden">Channels</SidebarGroupLabel>
-                <NewChannel onCreate={createChannel} className="absolute top-2.5 right-2 size-7 rounded-md max-md:hidden pointer-coarse:top-1 pointer-coarse:right-0.5 pointer-coarse:size-(--tap)" />
+                <NewChannel onCreate={createChannel} className="absolute top-2.5 right-2 max-md:hidden pointer-coarse:top-1 pointer-coarse:right-0.5" />
                 <Channels paths={railChannels} current={listing ? null : channel} unread={unread.channel} onOpen={(path) => go({ channel: path, thread: null, board, files: filing })} />
-                <NewChannel onCreate={createChannel} className="md:hidden" />
+                <NewChannel onCreate={createChannel} className="size-(--tap) md:hidden" />
               </SidebarGroup>
             </SidebarContent>
             {!wide && (
@@ -588,7 +595,7 @@ export function App() {
               onMention={(to, name) => { prefillMention(me, to, name); go({ channel: to, thread: null, board: false }) }}
               onMaker={async (actor, maker) => {
                 const answer = await act({ do: 'maker', actor, maker })
-                if (answer) toast(maker ? `Confirmed as ${maker}` : 'Cleared: it shows what is seen or claimed')
+                if (answer) toast(maker ? `Confirmed as ${MAKER_NAMES[maker]}` : 'Cleared. It shows what is seen or claimed again.')
               }}
             />
           )}
@@ -596,7 +603,7 @@ export function App() {
       )}
       {/* On a phone the drawer lies over the channel: the channel stays as it was under it, out of reach until it closes. */}
       <section className={cn(panel, 'stream', listing && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>
-        <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
+        <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
           <div className="min-w-0 flex-1">
             <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">
               <span className="mr-1 font-normal text-muted-foreground">#</span>
@@ -701,8 +708,8 @@ export function App() {
         <section className={cn(panel, 'pane')} aria-label="Preview and canvas">
           <Tabs value={paneTab} onValueChange={(next) => next && setTab(next as Tab)} className="min-h-0 flex-1 gap-0">
             <PaneBar tab={paneTab} live={state.live} notice={notice} shown={showing} onReload={() => setReload((count) => count + 1)}>
-              {open && <Button variant="outline" size="xs" className="text-muted-foreground max-md:hidden" onClick={() => showTab('chat')}><MessageSquare data-icon="inline-start" /> Back to the thread</Button>}
-              <Button variant="outline" size="xs" className="text-muted-foreground" onClick={() => void share()}><Share2 data-icon="inline-start" /> Share</Button>
+              {open && <Button variant="outline" size="xs" tone="quiet" className="max-md:hidden" onClick={() => showTab('chat')}><MessageSquare data-icon="inline-start" /> Back to the thread</Button>}
+              <Button variant="outline" size="xs" tone="quiet" onClick={() => void share()}><Share2 data-icon="inline-start" /> Share</Button>
             </PaneBar>
             <TabsContent value="preview" className="flex min-h-0 flex-col">
               <Preview
@@ -738,8 +745,8 @@ export function App() {
       {/* What is on screen stays as it was read; this says it may be behind, until a read lands again. */}
       {state.blocked && (
         <div role="alert" className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-4">
-          <span className="max-w-full truncate rounded-full border border-warn/40 bg-card px-3 py-1 text-sm text-warn shadow-lg">
-            parade can&apos;t read the board: {state.blocked.message}{UNFIXABLE.has(state.blocked.reason) ? '' : ' Trying again…'}
+          <span className="max-w-full rounded-2xl border border-warn/40 bg-card px-3 py-1 text-center text-sm text-pretty text-warn">
+            parade can’t read the board: {state.blocked.message}{UNFIXABLE.has(state.blocked.reason) ? '' : ' Trying again…'}
           </span>
         </div>
       )}

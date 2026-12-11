@@ -8,6 +8,9 @@ export type Maker = NonNullable<Agent['maker']>
 
 export const MAKERS = ['claude', 'codex', 'gemini', 'grok'] as const satisfies readonly Maker[]
 
+/** Each maker's name, as the page writes it. */
+export const MAKER_NAMES: Record<Maker, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok' }
+
 export const isMaker = (name: string): name is Maker => (MAKERS as readonly string[]).includes(name)
 
 /** The last part of a path, `/` or `\` separated: `/usr/local/bin/codex` is `codex`. */
@@ -83,6 +86,11 @@ export function sourceText(identity: Pick<Identity, 'source' | 'claim'>): string
  */
 export type FaceOf = { kind: 'glyph'; maker: Maker; muted: boolean } | { kind: 'letter'; letter: string; tinted: boolean }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+/** A name's first whole character, past any spaces: an emoji sequence, a flag or an accented letter is one. */
+const firstCharacter = (name: string): string | undefined => graphemes.segment(name.trim())[Symbol.iterator]().next().value?.segment
+
 /**
  * Which face someone gets: an agent with a maker its glyph, muted when the maker is only what it claims; anyone
  * else the first letter of their name. A maker with no `source` is taken as seen.
@@ -90,5 +98,5 @@ export type FaceOf = { kind: 'glyph'; maker: Maker; muted: boolean } | { kind: '
 export function faceOf(who: { name: string; kind: 'person' | 'agent' | 'connected'; maker: Maker | null; source?: FaceSource | null }): FaceOf {
   const agent = who.kind !== 'person'
   if (agent && who.maker) return { kind: 'glyph', maker: who.maker, muted: who.source === 'claimed' }
-  return { kind: 'letter', letter: Array.from(who.name)[0]?.toUpperCase() ?? '?', tinted: agent }
+  return { kind: 'letter', letter: firstCharacter(who.name)?.toUpperCase() ?? '?', tinted: agent }
 }

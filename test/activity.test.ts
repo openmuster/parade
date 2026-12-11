@@ -253,5 +253,8 @@ describe('a wake with an agent whose output parade reads', () => {
     expect(extraWords({ profile: 'x', name: 'X', colour: '', command: [], stream: 'claude' }, null)).not.toContain('--resume')
     expect(brief(3, 'claude', {}, 'RULES', true)).not.toContain('RULES')
     expect(brief(3, 'claude', {}, 'RULES', true)).toContain('mu reply 3')
+    // Lead has no mu reply: its pointer names lead-reply (N2).
+    expect(brief(3, 'parade-lead', {}, 'RULES', true)).toContain('lead-reply 3')
+    expect(brief(3, 'parade-lead', {}, 'RULES', true)).not.toContain('mu reply')
   })
 })

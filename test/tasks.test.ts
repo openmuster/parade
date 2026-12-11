@@ -59,7 +59,7 @@ describe('moving a task', () => {
   it("won't trade one hold for another, which would leave the task ready for a moment", async () => {
     const parked = await make({ hold: { kind: 'backlog' } })
     expect(COLUMNS.filter((to) => canMove(parked, to, me))).toEqual(['ready'])
-    await expect(move(parked.id, 'blocked')).rejects.toThrow(/Backlog: it can't go to Blocked/)
+    await expect(move(parked.id, 'blocked')).rejects.toThrow(/Backlog, so it can't go to Blocked/)
     expect(await now(parked.id)).toMatchObject({ state: 'blocked', hold: { kind: 'backlog' } })
   })
 

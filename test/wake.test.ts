@@ -25,6 +25,8 @@ beforeEach(async () => {
   process.env.PARADE_WORK = join(dir, 'work')
   process.env.PARADE_SECRET = 'do-not-pass'
   process.env.PARADE_WORK_PORT = '4555'
+  // parade's own state (sessions, activity, jobs) in the temp folder too, never the user's.
+  process.env.PARADE_STATE = join(dir, 'state')
   team = board({ dir: join(dir, 'board'), watch: watchers() })
   claude = actorId((await team.whoami()).principal, 'claude')
   await team.deliver()
@@ -37,6 +39,7 @@ afterEach(() => {
   delete process.env.PARADE_WORK
   delete process.env.PARADE_SECRET
   delete process.env.PARADE_WORK_PORT
+  delete process.env.PARADE_STATE
 })
 
 describe('a wake', () => {
@@ -102,6 +105,13 @@ describe('a wake', () => {
   it('gives a session longer than muster\'s minute', () => {
     expect(watchers()['parade-claude']?.timeout).toBe('30m')
   })
+
+  it('wakes parade\'s coordinator as `parade-lead`, by its watcher of that name, and nobody as plain `lead` (R27)', () => {
+    const all = watchers()
+    expect(all['parade-lead']).toMatchObject({ as: 'parade-lead', hopLimit: 0, tail: { for: 'parade-lead' } })
+    expect(Object.keys(all).filter((name) => !name.startsWith('parade-lead-')).sort()).toEqual(['parade-claude', 'parade-lead'])
+    expect(Object.values(all).some((watch) => (watch as { as?: string }).as === 'lead')).toBe(false)
+  })
 })
 
 // As the board settles it: each `@[id]` in what a person or agent on the board writes is a mention, unless `mentions` says otherwise.
@@ -124,6 +134,22 @@ describe('decide', () => {
     for (const profile of ['codex', 'lead', 'worker-1']) {
       expect(decide([message(1, null, `@[${id}] look`), message(2, 'claude', 'done'), message(3, profile, `@[${id}] your turn`)], 'claude', id).wake).toBe(false)
     }
+  })
+  it('counts a hand-run `lead` session\'s words as from outside, as on main: parade\'s coordinator is `parade-lead` (R27)', () => {
+    // The owner runs sessions as `lead` by hand on some boards. That profile is no one of parade's: in a thread it is
+    // from outside, so the owner names the agent each time, exactly as before parade had a coordinator.
+    const thread = [message(1, null, `@[${id}] look`), message(2, 'claude', 'looking'), message(3, 'lead', 'try X'), message(4, null, 'thoughts?')]
+    expect(decide(thread, 'claude', id)).toMatchObject({ wake: false, why: expect.stringContaining('from outside') })
+    const named = [...thread, message(5, null, `@[${id}] and you?`)]
+    expect(decide(named, 'claude', id).wake).toBe(true)
+    // parade's own coordinator is the roster's, so its words are ours.
+    const ours = [message(1, null, `@[${id}] look`), message(2, 'claude', 'looking'), message(3, 'parade-lead', 'try X'), message(4, null, 'thoughts?')]
+    expect(decide(ours, 'claude', id).wake).toBe(true)
+  })
+  it('counts a job worker\'s words in an ordinary thread as from outside, as before approved work', () => {
+    // Workers count as ours only in their own task's thread (lib/trust.ts), never through the roster here.
+    const thread = [message(1, null, `@[${id}] look`), message(2, 'claude', 'looking'), message(3, 'worker', 'try X'), message(4, null, 'thoughts?')]
+    expect(decide(thread, 'claude', id)).toMatchObject({ wake: false, why: expect.stringContaining('from outside') })
   })
   it('does not wake an agent that is not in the thread and was not named', () => {
     expect(decide([message(1, null, 'hello all')], 'claude', id).wake).toBe(false)
@@ -156,10 +182,11 @@ describe('where and with what an agent starts', () => {
     expect(workdir({ profile: 'claude', name: 'Claude', colour: '', command: [], cwd: join(import.meta.dirname, '..') }, {})).toBeNull()
     expect(workdir({ profile: 'claude', name: 'Claude', colour: '', command: [] }, { PARADE_WORK: '/tmp/x' })).toBe('/tmp/x/claude')
   })
-  it('passes only the names on its list, with parade\'s mu first on PATH', () => {
+  it('passes only the names on its list, with parade\'s lead-reply and mu first on PATH', () => {
     const env = agentEnv({ PATH: '/usr/bin', HOME: '/h', GITHUB_TOKEN: 'x', ANTHROPIC_API_KEY: 'k' })
     expect(Object.keys(env).sort()).toEqual(['ANTHROPIC_API_KEY', 'HOME', 'PATH'])
-    expect(env.PATH?.split(':')[0]).toMatch(/node_modules\/\.bin$/)
+    expect(env.PATH?.split(':')[0]).toMatch(/\/bin$/)
+    expect(env.PATH?.split(':')[1]).toMatch(/node_modules\/\.bin$/)
   })
   it('forgets wakes older than the window', () => {
     expect(recent('100,5000,9000', 10_000, 6000)).toEqual([5000, 9000])

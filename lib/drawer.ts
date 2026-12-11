@@ -1,7 +1,7 @@
 // A thread opens in a drawer beside its channel, as in Slack: the channel stays where it was in the middle, and
 // the thread is on the right. Pure, so the page and its tests ask the same questions of the address.
 
-import type { List } from './follow.ts'
+import { LIST_NAMES, type List } from './follow.ts'
 
 /**
  * What the address names. `pages`: how far back a channel's threads go. `list`: a list beside the channels
@@ -35,3 +35,15 @@ export const sameUnder = (a: View | null, b: View): boolean => !!a && a.channel 
  * touch screen or a phone, where a focused text box would bring the keyboard up over the thread.
  */
 export const focusOnOpen = (touch: boolean, narrow: boolean): 'composer' | 'header' => (touch || narrow ? 'header' : 'composer')
+
+/**
+ * The tab's title for what is on screen, so tabs and history tell views apart: a list by its name, a channel as
+ * `#name`, with its files or its board named first. The page's own name ends it; lib/reads.ts' `titled` puts
+ * what is new before it.
+ */
+export function tabTitle(on: { channel: string | null; list: List | null; files: boolean; board: boolean }): string {
+  if (on.list) return `${LIST_NAMES[on.list]} · parade`
+  if (!on.channel) return 'parade'
+  const where = `#${on.channel}`
+  return `${on.files ? `Files · ${where}` : on.board ? `Board · ${where}` : where} · parade`
+}

@@ -4,9 +4,8 @@ import { Marker } from '@keystoneui/react/marker'
 import { type ReactNode } from 'react'
 import { Bell, BellOff } from 'lucide-react'
 import { type ChannelUnread, type ThreadUnread } from '@/lib/reads'
-import { cn } from '@/lib/utils'
 import { Badge } from '@keystoneui/react/badge'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 
 /** Whether the person is looking: the tab is shown and has the focus. Nothing is marked read otherwise. */
 
@@ -14,7 +13,7 @@ import { Button } from '@keystoneui/react/button'
 export function UnreadBell({ on, toggle }: { on: boolean; toggle: () => void }) {
   const label = on ? 'Notifying you of mentions while this tab is hidden' : 'Notify me of mentions while this tab is hidden'
   return (
-    <Button variant="ghost" size="icon-sm" className={cn('text-muted-foreground', on && 'text-foreground')} aria-pressed={on} aria-label={label} title={label} onClick={toggle}>
+    <Button variant="ghost" size="icon-sm" tone="quiet" aria-pressed={on} aria-label={label} title={label} onClick={toggle}>
       {on ? <Bell /> : <BellOff />}
     </Button>
   )
@@ -37,8 +36,8 @@ export function UnreadBadge({ unread }: { unread: ChannelUnread | undefined }) {
   // At the end of the channel's line in the rail: how much is new, and a mark when some of it names you.
   return (
     <span className="pointer-events-none ml-auto flex flex-none items-center gap-1" aria-hidden>
-      {unread.mentions > 0 && <Badge size="sm" className="unread-mentions tracking-normal">@{unread.mentions > 1 ? many(unread.mentions) : ''}</Badge>}
-      {count > 0 && <Badge variant="secondary" size="sm" className="unread-count tracking-normal text-foreground">{many(count)}</Badge>}
+      {unread.mentions > 0 && <Badge size="sm" className="unread-mentions tracking-normal tabular-nums">@{unread.mentions > 1 ? many(unread.mentions) : ''}</Badge>}
+      {count > 0 && <Badge variant="secondary" size="sm" className="unread-count tracking-normal text-foreground tabular-nums">{many(count)}</Badge>}
     </span>
   )
 }
@@ -48,12 +47,12 @@ export function UnreadCount({ unread, children }: { unread: ThreadUnread | undef
   const replies = unread?.replies ?? 0
   const text = !unread ? '' : unread.root ? (replies ? `new · ${replies} ${replies === 1 ? 'reply' : 'replies'}` : 'new') : `${many(replies)} new ${replies === 1 ? 'reply' : 'replies'}`
   return (
-    <div className="relative" data-unread={unread ? '' : undefined}>
+    <div className="group/unread relative" data-unread={unread ? '' : undefined}>
       {children}
       {unread && (
-        <span className={cn('unread pointer-events-none absolute top-2.5 right-2.5 rounded-full px-2 py-px text-xs font-medium', unread.mentions ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary')}>
+        <Badge variant={unread.mentions ? 'default' : 'secondary'} className="unread pointer-events-none absolute top-2.5 right-2.5 tabular-nums">
           {unread.mentions ? '@ ' : ''}{text}
-        </span>
+        </Badge>
       )}
     </div>
   )

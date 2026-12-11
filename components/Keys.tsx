@@ -13,7 +13,7 @@ export function KeySheet(props: { open: boolean; onOpenChange: (open: boolean) =
       <ModalContent overlayClassName="keys-overlay" className="keys sm:max-w-md">
         <ModalHeader>
           <ModalTitle>Keyboard shortcuts</ModalTitle>
-          <ModalDescription>In a text box only {mac ? '⌘K and ⌘/' : 'Ctrl+K and Ctrl+/'} work, and Escape in a thread: every other key there is yours.</ModalDescription>
+          <ModalDescription>In a text box only {mac ? '⌘K and ⌘/' : 'Ctrl+K and Ctrl+/'} work, and Escape in a thread. Every other key there is yours.</ModalDescription>
         </ModalHeader>
         {[...SHORTCUTS, WRITING].map((group) => (
           <section key={group.title} className="grid gap-1.5">

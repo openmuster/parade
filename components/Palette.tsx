@@ -117,7 +117,7 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
       try {
         const { messages } = await read<Found>(`/api/search?${new URLSearchParams({ who: member.id })}`)
         if (messages[0]) props.onGo(toMessage(messages[0]))
-        else toast(`${member.name} hasn't written on this board lately`)
+        else toast(`${member.name} hasn’t written on this board lately`)
       } catch (error) {
         toast((error as Error).message, { type: 'error' })
       }
@@ -211,7 +211,7 @@ export function Palette(props: { open: boolean; onOpenChange: (open: boolean) =>
         <ModalDescription className="border-t px-3.5 py-2 text-xs">
           {empty
             ? query.words.length === 0
-              ? 'Add a word to search for: operators narrow a search, they don\'t make one.'
+              ? 'Add a word to search for. Operators narrow a search but don’t make one.'
               : 'Nothing found. Search matches whole words.'
             : found?.ignored.length
               ? `Not used: ${found.ignored.join(' ')}. Narrow with from: in: has:file is:thread.`

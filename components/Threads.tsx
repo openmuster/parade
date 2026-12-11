@@ -8,11 +8,12 @@ import { ToggleGroup, ToggleGroupItem } from '@keystoneui/react/toggle-group'
 import type { Member } from '@/lib/roster'
 import { plain } from '@/lib/text'
 import { cn } from '@/lib/utils'
-import { Button } from '@keystoneui/react/button'
+import { Badge } from '@keystoneui/react/badge'
+import { Button } from '@/components/parade/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@keystoneui/react/empty'
 import { Spinner } from '@keystoneui/react/spinner'
 import { toast } from '@/lib/toast'
-import { ago, Face, whoIsId } from '@/components/bits'
+import { Ago, Face, whoIsId } from '@/components/bits'
 import { Live } from '@/components/Pane'
 import { useBoardRead } from '@/hooks/use-board-read'
 import { type Notice } from '@/hooks/use-feed-notice'
@@ -20,7 +21,7 @@ import { type Notice } from '@/hooks/use-feed-notice'
 /** A list's bar: its name where a channel's is, and whether the page is following the board (App's notice). */
 export function ListBar({ title, live, notice }: { title: string; live: boolean; notice: Notice }) {
   return (
-    <div className="flex h-14 flex-none items-center gap-2 border-b px-3">
+    <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
       <span className="min-w-0 flex-1">
         <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">{title}</span>
       </span>
@@ -34,8 +35,8 @@ export function ListState({ problem }: { problem: string | null }) {
   return (
     <Empty>
       <EmptyHeader>
-        {problem ? <EmptyTitle>This list can't be read</EmptyTitle> : <Spinner className="text-muted-foreground" />}
-        <EmptyDescription>{problem ?? 'reading the board…'}</EmptyDescription>
+        {problem ? <EmptyTitle>This list can’t be read</EmptyTitle> : <Spinner className="text-muted-foreground" />}
+        <EmptyDescription>{problem ?? 'Reading the board…'}</EmptyDescription>
       </EmptyHeader>
     </Empty>
   )
@@ -108,18 +109,18 @@ function FollowedRow({ row, members, onOpen }: { row: ThreadRow; members: Member
         onClick={() => onOpen(row.channel, row.thread)}
       >
         <span className="row-span-3"><Face person={who} /></span>
-        <span className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="font-mono">#{row.channel}</span>
+        <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <span className="min-w-0 truncate font-mono" title={`#${row.channel}`}>#{row.channel}</span>
           {row.unread > 0 && (
-            <span className={cn('unread rounded-full px-2 py-px font-medium', row.mentions ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary')}>
+            <Badge variant={row.mentions ? 'default' : 'secondary'} className="unread flex-none tabular-nums">
               {row.mentions ? '@ ' : ''}{many(row.unread)} new
-            </span>
+            </Badge>
           )}
         </span>
         {/* The board's words, drawn as text: nothing a message says is markup. */}
         <span className="line-clamp-2 text-base text-foreground">{plain(row.text, nameOf)}</span>
         <span className="text-xs text-muted-foreground">
-          <b className="font-medium text-foreground">{who.name}</b> replied · <time dateTime={row.last.at}>{ago(row.last.at)}</time> · {row.replies} {row.replies === 1 ? 'reply' : 'replies'}
+          <b className="font-medium text-foreground">{who.name}</b> replied · <Ago at={row.last.at} /> · {row.replies} {row.replies === 1 ? 'reply' : 'replies'}
         </span>
       </button>
     </li>
@@ -157,7 +158,7 @@ export function FollowToggle({ thread, cursor }: { thread: number; cursor: numbe
     }
   }
   return (
-    <Button variant="outline" size="xs" className="text-muted-foreground aria-pressed:text-foreground" disabled={!known} aria-pressed={known ? following : undefined} title={following ? 'Leave this thread: it drops out of Threads' : 'Follow this thread: it shows in Threads'} onClick={() => void toggle()}>
+    <Button variant="outline" size="xs" tone="quiet" disabled={!known} aria-pressed={known ? following : undefined} title={following ? 'Leave this thread. It drops out of Threads.' : 'Follow this thread. It shows in Threads.'} onClick={() => void toggle()}>
       {/* Both words in one cell, as wide as "Following", so the button keeps its width when it is pressed. */}
       <span className="inline-grid">
         <span className={cn('[grid-area:1/1]', following && 'invisible')}>Follow</span>

@@ -16,3 +16,10 @@ export function tint(name: string): string {
   return TINTS[hash(name) % TINTS.length]!
 }
 
+
+/** A chart's series colours: the agent tints, so a chart sits in the rail's palette, in the order charts have always
+ *  used (blue, green, amber, purple, pink, cyan). */
+const CHART = [1, 2, 3, 0, 4, 5]
+export function chartTint(index: number): string {
+  return TINTS[CHART[index % CHART.length]!]!
+}

@@ -1,0 +1,14 @@
+{
+  "title": "Say hello",
+  "channel": "work",
+  "repo": "repo",
+  "base": "main",
+  "access": "sandboxed",
+  "hosts": [],
+  "budget": 2,
+  "timeout": "10m",
+  "questions": "lead",
+  "tasks": [
+    { "text": "Write hello.txt with the word hello in it.", "worker": "worker", "check": null }
+  ]
+}

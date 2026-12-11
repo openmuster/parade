@@ -14,14 +14,14 @@ import { cn } from '@/lib/utils'
 import { picturesOf } from '@/lib/viewer'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@keystoneui/react/alert-dialog'
 import { Attachment, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@keystoneui/react/attachment'
-import { Button } from '@keystoneui/react/button'
+import { Button } from '@/components/parade/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@keystoneui/react/dropdown-menu'
 import { Message as MessageShape, MessageAvatar, MessageContent, MessageHeader } from '@keystoneui/react/message'
 import { Bubble, BubbleContent, BubbleReactions } from '@keystoneui/react/bubble'
 import { Popover, PopoverContent, PopoverTrigger } from '@keystoneui/react/popover'
 import { Textarea } from '@keystoneui/react/textarea'
 import { toast } from '@/lib/toast'
-import { ago, Face, fileUrl, OFFERED, REACTIONS, size, whoIs, whoIsId } from './bits'
+import { Ago, Face, fileUrl, OFFERED, reactionLabel, reactionName, REACTIONS, size, whoIs, whoIsId } from './bits'
 import { ImageViewer } from './ImageViewer'
 import { NeedsAnswer } from './Question'
 import { Text } from './Text'
@@ -33,7 +33,7 @@ export type Show = (message: number, file: Message['attachments'][number]) => vo
 export type Change = (body: Act) => Promise<unknown>
 
 const OPEN = new Set<Task['state']>(['waiting', 'ready', 'claimed', 'blocked'])
-const hover = 'text-muted-foreground opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-60'
+const hover = 'opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-60'
 
 /** Who a task is with: who holds it, else who it is for. Never who made it. */
 export function withWhom(task: Pick<Task, 'claim' | 'for'>, members: Member[]): string | null {
@@ -45,7 +45,8 @@ export function withWhom(task: Pick<Task, 'claim' | 'for'>, members: Member[]): 
 
 function State({ task, members }: { task: Task; members: Member[] }) {
   const with_ = withWhom(task, members)
-  return <Chip className="chip state" data-state={task.state}>{task.state}{with_ ? ` · ${with_}` : ''}</Chip>
+  const words = `${task.state}${with_ ? ` · ${with_}` : ''}`
+  return <Chip className="chip state" data-state={task.state} title={words}><span>{words}</span></Chip>
 }
 
 function Reactions({ message, me, members, react }: { message: Message; me: string; members: Member[]; react?: (emoji: string, remove: boolean) => void }) {
@@ -54,11 +55,12 @@ function Reactions({ message, me, members, react }: { message: Message; me: stri
     .map(([name, ids]) => {
       const mine = ids.includes(me)
       const label = `${REACTIONS[name] ?? `:${name}:`} ${ids.length}`
-      const who = ids.map((id) => whoIsId(id, members).name).join(', ')
+      const names = ids.map((id) => whoIsId(id, members).name)
+      const who = names.join(', ')
       return react ? (
-        <ChipToggle key={name} pressed={mine} onPressedChange={() => react(name, mine)} title={who} className="chip h-6 border-0 px-1.5">{label}</ChipToggle>
+        <ChipToggle key={name} pressed={mine} onPressedChange={() => react(name, mine)} title={who} aria-label={reactionLabel(name, names)} className="chip h-6 border-0 px-1.5">{label}</ChipToggle>
       ) : (
-        <span key={name} className="chip px-1 text-xs" title={who}>{label}</span>
+        <span key={name} className="chip px-1 text-xs tabular-nums" title={who} role="img" aria-label={reactionLabel(name, names)}>{label}</span>
       )
     })
 }
@@ -68,12 +70,12 @@ function ReactPicker({ message, me, react }: { message: Message; me: string; rea
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label="React" className={cn('-my-1.5 self-center', hover)} />}>
+      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" tone="quiet" aria-label="React" className={cn('-my-1.5 self-center', hover)} />}>
         <SmilePlus />
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-auto flex-row gap-0.5 rounded-full p-0.5" aria-label="React">
         {OFFERED.map((name) => (
-          <Button key={name} variant="ghost" size="icon-sm" className="text-[15px]" aria-label={name} onClick={() => { setOpen(false); react(name, (message.reactions[name] ?? []).includes(me)) }}>{REACTIONS[name]}</Button>
+          <Button key={name} variant="ghost" size="icon-sm" className="text-[15px]" aria-label={`React with ${reactionName(name)}`} title={reactionName(name)} onClick={() => { setOpen(false); react(name, (message.reactions[name] ?? []).includes(me)) }}>{REACTIONS[name]}</Button>
         ))}
       </PopoverContent>
     </Popover>
@@ -90,7 +92,7 @@ async function copyLink(message: Message): Promise<void> {
     toast('Link copied', { description: message.re === null ? 'It opens this thread.' : 'It opens this thread at this reply.' })
   } catch {
     // Nothing to paste: the address goes in the toast, to copy by hand.
-    toast('The link couldn\'t be copied.', { type: 'error', description: linkTo(location.origin + location.pathname, message) })
+    toast('The link couldn’t be copied.', { type: 'error', copy: linkTo(location.origin + location.pathname, message) })
   }
 }
 
@@ -100,7 +102,7 @@ function MessageMenu({ message, mine, onEdit, onDelete, onUnread }: { message: M
   const [after, setAfter] = useState<'trigger' | 'none'>('trigger')
   return (
     <DropdownMenu onOpenChange={(open: boolean) => { if (open) setAfter('trigger') }}>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Message actions" className={cn('-my-1.5 self-center', hover)} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" tone="quiet" aria-label="Message actions" className={cn('-my-1.5 self-center', hover)} />}>
         <Ellipsis />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48" finalFocus={after === 'trigger'}>
@@ -155,8 +157,8 @@ function Editing({ message, members, change, done }: { message: Message; members
         }}
       />
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Button size="xs" className="rounded-full" disabled={draft.trim() === ''} isLoading={saving} onClick={() => void save()}>Save</Button>
-        <Button size="xs" variant="ghost" className="rounded-full" onClick={done}>Cancel</Button>
+        <Button size="xs" shape="pill" disabled={draft.trim() === ''} isLoading={saving} onClick={() => void save()}>Save</Button>
+        <Button size="xs" variant="ghost" shape="pill" onClick={done}>Cancel</Button>
         <span className="max-md:pointer-coarse:hidden">Enter to save, Escape to cancel</span>
       </div>
     </div>
@@ -172,8 +174,8 @@ function Deleting({ message, task, open, setOpen, change }: { message: Message; 
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this message?</AlertDialogTitle>
           <AlertDialogDescription>
-            {callsOff ? `It is task #${task.id}'s first message: deleting it calls the task off, and a called-off task can't be reopened. ` : ''}
-            {message.re === null ? 'Its replies stay. ' : ''}A deleted message can't be brought back.
+            {callsOff ? `It is task #${task.id}’s first message, so deleting it calls the task off, and a called-off task can’t be reopened. ` : ''}
+            {message.re === null ? 'Its replies stay. ' : ''}A deleted message can’t be brought back.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -235,11 +237,11 @@ export function MessageView(props: {
         <Face person={person} />
       </MessageAvatar>
       <MessageContent className="gap-1">
-        <MessageHeader className="by items-baseline gap-x-1.5 px-1 group-data-[align=end]/message:flex-row-reverse" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>
+        <MessageHeader className="by items-baseline gap-x-1.5 px-1 group-data-[align=end]/message:flex-row-reverse group-data-unread/unread:pe-36" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>
           <b className="text-sm font-semibold text-(--name,var(--foreground))">{person.name}</b>
           {person.kind === 'agent' && <AgentTag className="agent-badge self-center" />}
           {person.via && <span>via {person.via}</span>}
-          <time dateTime={message.at} title={new Date(message.at).toLocaleString()}>{ago(message.at)}</time>
+          <Ago className="tabular-nums" at={message.at} title={new Date(message.at).toLocaleString()} />
           {message.editedAt && <span>edited</span>}
           {props.react && !message.deleted && <ReactPicker message={message} me={me} react={props.react} />}
           {!row && !message.deleted && <MessageMenu message={message} mine={mine} onEdit={() => setEditing(true)} onDelete={() => setDeleting(true)} onUnread={props.unread && (() => props.unread!(message))} />}
@@ -248,7 +250,7 @@ export function MessageView(props: {
           <Editing message={message} members={members} change={change!} done={() => setEditing(false)} />
         ) : (
           <Bubble align={align} variant={align === 'end' ? 'outline' : 'muted'} className={cn(row ? 'max-w-[88%]' : 'max-w-[92%]', message.deleted && 'opacity-70')}>
-            <BubbleContent dir="auto" className="body prose-message">
+            <BubbleContent dir="auto" className="body prose-message max-w-prose-message">
               {message.deleted ? (
                 <span className="italic opacity-70">deleted</span>
               ) : task && message.re === null ? (
@@ -281,8 +283,7 @@ export function MessageView(props: {
               looksLikePicture(file.type) ? (
                 <Attachment key={file.id} orientation="vertical" className="thumb w-[132px] max-md:w-[108px]" title={file.name}>
                   <AttachmentMedia variant="image" className="aspect-auto h-20 max-md:h-16 *:[img]:aspect-auto *:[img]:h-full">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={fileUrl(message.id, file.id)} alt={file.name} loading="lazy" />
+                    <img src={fileUrl(message.id, file.id)} alt={file.name} loading="lazy" className="image-edge rounded-[inherit]" />
                   </AttachmentMedia>
                   <AttachmentTrigger aria-label={`Open ${file.name}`} onClick={(event) => { event.stopPropagation(); setViewing(pictures.indexOf(file)) }} />
                 </Attachment>
@@ -306,7 +307,7 @@ export function MessageView(props: {
             {task && (row?.asks ?? props.asks) ? <NeedsAnswer /> : task && <State task={task} members={members} />}
             {message.labels.preview && <Chip className="chip"><AppWindow /> <span>preview</span></Chip>}
             {row && row.replies > 0 && (
-              <Chip className="chip"><MessageSquare /> <span>{row.replies} {row.replies === 1 ? 'reply' : 'replies'}{row.last ? ` · ${whoIs(row.last.by, members).name} ${ago(row.last.at)}` : ''}</span></Chip>
+              <Chip className="chip"><MessageSquare /> <span>{row.replies} {row.replies === 1 ? 'reply' : 'replies'}{row.last && <> · {whoIs(row.last.by, members).name} <Ago at={row.last.at} /></>}</span></Chip>
             )}
           </div>
         )}
@@ -316,7 +317,7 @@ export function MessageView(props: {
   // Drawn in place, never risen in: a list opened by a keystroke, or a send just confirmed, is there at once.
   const shape = 'msg gap-2.5 rounded-lg px-2.5 py-2'
   // A message jumped to is marked for a moment, for every reader: it is where they landed. It comes at once and fades out.
-  const litMark = 'data-lit:bg-raise data-lit:ring-1 data-lit:ring-inset data-lit:ring-line-strong data-lit:duration-0'
+  const litMark = 'data-lit:bg-raise data-lit:duration-0'
   // ⌥-click (Alt elsewhere) marks it unread from here, as in Slack; not on a link, a button or a box, which are their own.
   const altUnread = (event: React.MouseEvent): boolean => {
     if (!event.altKey || !props.unread || message.deleted || (event.target as Element).closest('a, button, input, textarea, [role=button]:not(.row)')) return false
@@ -329,7 +330,7 @@ export function MessageView(props: {
   if (row)
     return (
       <>
-        <MessageShape align={align} role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-muted/40 hover:duration-0 active:bg-muted/50 active:duration-0 active:delay-75', 'aria-[current=true]:bg-muted/50 aria-[current=true]:ring-1 aria-[current=true]:ring-inset aria-[current=true]:ring-primary/40', litMark)} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); row.open() } }}>
+        <MessageShape align={align} role="button" tabIndex={0} data-thread={message.id} data-lit={row.lit ? '' : undefined} aria-current={row.current ? 'true' : undefined} className={cn(shape, 'row cursor-pointer text-left transition-colors duration-100 hover:bg-muted/40 hover:duration-0 active:bg-muted/50 active:duration-0 active:delay-75', 'aria-[current=true]:bg-muted/50', litMark)} onClick={(event) => altUnread(event) || row.open()} onKeyDown={(event) => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); row.open() } }}>
           {body}
         </MessageShape>
         {viewer}

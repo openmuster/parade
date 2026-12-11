@@ -47,6 +47,6 @@ export function useFlip(ref: RefObject<HTMLElement | null>, key: unknown, from?:
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return
       el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 250, easing: EASE })
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when what is on the board changes
+    // Runs when what is on the board changes.
   }, [key])
 }

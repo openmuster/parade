@@ -34,18 +34,18 @@ describe('snapshot', () => {
     expect(view.channels.map((channel) => channel.path).sort()).toEqual(['dev', 'studio'])
     expect(view.threads.map((thread) => [thread.message.text, thread.replies])).toEqual([['first', 1]])
     expect(view.open?.replies.map((reply) => reply.by.profile)).toEqual(['claude'])
-    expect(view.members.map((member) => member.kind)).toEqual(['person', 'agent'])
+    expect(view.members.map((member) => member.kind)).toEqual(['person', 'agent', 'agent'])
     expect(view.members[1]?.id).toBe(`${view.me.id}+claude`)
     expect(view.cursor).toBe(await team.head())
     expect(view.work).toBeNull()
   })
   it('lists an agent parade doesn\'t start among the members once it has written, after the roster and apart from it', async () => {
     const me = (await team.whoami()).principal
-    expect((await snapshot(team, {}, {})).members.map((member) => member.kind)).toEqual(['person', 'agent'])
+    expect((await snapshot(team, {}, {})).members.map((member) => member.kind)).toEqual(['person', 'agent', 'agent'])
     await team.as('helper').post({ channel: 'dev', text: 'connected from elsewhere' })
     const view = await snapshot(team, {}, {})
-    expect(view.members.map((member) => [member.id, member.kind])).toEqual([[me, 'person'], [`${me}+claude`, 'agent'], [`${me}+helper`, 'connected']])
-    expect(view.members[2]).toMatchObject({ name: 'helper', profile: 'helper', handle: '@helper' })
+    expect(view.members.map((member) => [member.id, member.kind])).toEqual([[me, 'person'], [`${me}+claude`, 'agent'], [`${me}+parade-lead`, 'agent'], [`${me}+helper`, 'connected']])
+    expect(view.members[3]).toMatchObject({ name: 'helper', profile: 'helper', handle: '@helper' })
     expect(view.me.id).toBe(me)
   })
   it('reads a channel further back a page at a time, and a read again keeps every page asked for', async () => {

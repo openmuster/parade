@@ -61,7 +61,7 @@ export function WorkingCard({ working, members }: { working: Working; members: M
               </Trace>
             </TraceCollapsibleContent>
           </TraceCollapsible>
-          {working.text && <div className="body prose-message typing mt-1.5 max-w-full text-sm whitespace-pre-wrap text-muted-foreground">{working.text}</div>}
+          {working.text && <div className="body prose-message typing mt-1.5 max-w-prose-message text-sm whitespace-pre-wrap text-muted-foreground">{working.text}</div>}
         </div>
       </MessageContent>
     </Message>

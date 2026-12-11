@@ -45,10 +45,38 @@ export const config = {
         '--allowedTools', 'Bash(mu read:*)', 'Bash(mu reply:*)', 'Bash(mu label:*)', 'Bash(mu react:*)', 'Bash(mu download:*)',
       ],
     },
+    {
+      // Its own profile, not `lead`: a session the owner runs by hand as `lead` stays theirs, woken and trusted as it
+      // was before parade had a coordinator.
+      profile: 'parade-lead',
+      name: 'Lead',
+      colour: '#7aa2f7',
+      stream: 'claude',
+      // The coordinator of approved work: a worker's question or approval hold in a job reaches it first. It only
+      // decides, in a `parade-lead` block (LEAD.md), and parade's host applies that as the owner, under caps. A
+      // worker's words can wake it and are what it reads, so it gets as little as will do: Bash for these `mu`
+      // commands only (it reads, replies and reacts; no `mu label`, nothing that writes a task), and Write, which
+      // `acceptEdits` allows in the folder it starts in and no other, for a page to show. No Read, Edit, Grep or Glob,
+      // and no `mu download`, whose `--to` writes a file into any folder (a LaunchAgents plist, say). No `mu reply`
+      // either, which posts any file (`--file ~/.ssh/id_rsa`) or text the shell built: `lead-reply <thread>` posts
+      // only reply.md from lead's folder (scripts/lead-reply.ts).
+      command: [
+        'claude', '--print', '--strict-mcp-config', '--disable-slash-commands',
+        '--tools', 'Bash,Write',
+        '--permission-mode', 'acceptEdits',
+        '--allowedTools', 'Bash(mu read:*)', 'Bash(lead-reply:*)', 'Bash(mu react:*)',
+      ],
+    },
   ] as Agent[],
   /** A thread wakes one agent at most this many times in `wakeWindow`; past it, the wake is skipped and marked. */
   wakeLimit: 6,
   wakeWindow: 10 * 60_000,
   /** How long one agent session may take before the host stops it. */
   wakeTimeout: '30m',
+  /**
+   * Approved work. `maxRuns`: `mu run`s at once. `hosts`: what a sandboxed run may reach. `budget` (USD) and
+   * `timeout`: a card's defaults. `workers`: the profiles runs write under. They are parade's own, so their words
+   * in a thread are not from outside, but no message wakes them.
+   */
+  work: { maxRuns: 3, hosts: ['registry.npmjs.org'], budget: 5, timeout: '45m', workers: ['worker'] },
 }
