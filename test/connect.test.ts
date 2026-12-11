@@ -20,7 +20,8 @@ beforeEach(async () => {
   team = board({ dir })
   await team.post({ channel: 'dev', text: 'hello' })
   await team.post({ channel: 'lobby', text: 'hi' })
-  env = { PATH: process.env.PATH, HOME: process.env.HOME, MUSTER_DIR: dir, PARADE_ROOT: ROOT }
+  // This test's own state folder (test/setup.ts): no host runs work in it.
+  env = { PATH: process.env.PATH, HOME: process.env.HOME, MUSTER_DIR: dir, PARADE_ROOT: ROOT, PARADE_STATE: process.env.PARADE_STATE }
 })
 
 afterEach(() => {

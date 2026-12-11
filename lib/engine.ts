@@ -1,7 +1,8 @@
 // What `host.ts` starts beside the watchers for approved work: a local `mu serve` over the board for the workers
 // (spec section 12.1), and the supervisor, fed every board event. It starts only when the page asks for parade's
 // key on this machine too (PARADE_KEY_LOCAL, which `pnpm dev` sets: lib/key.ts), since a sandboxed worker can reach
-// the page on 127.0.0.1. While it runs, a record in the state folder says where its serve is and which board it runs
+// the page on 127.0.0.1. While it runs, a record (lib/host-record.ts), which also has any page reading this state
+// folder ask for the key on this machine (lib/guard.ts), whoever started it. The record in the state folder says where its serve is and which board it runs
 // work on, so `pnpm job start` can tell a host that runs work from one that doesn't, and refuse a job for another
 // board. The record never holds the token. Any board runs work: the serve and every `mu` the engine runs over the
 // board's folder are given muster's `--board` (MUSTER_BOARD, default `main`).
@@ -13,8 +14,10 @@ import { fileURLToPath } from 'node:url'
 import type { Board } from '@openmuster/muster'
 import { config } from '../parade.config.ts'
 import { stateDir } from './activity.ts'
+import { hostRecord } from './host-record.ts'
 import { revokeToken, startServe, tokenId, type Served } from './serve.ts'
 import { boardOf, jobsDir, loadJob, unboundJobs } from './jobs.ts'
+import { muRefusal } from './start-refusals.ts'
 import { alive, muSpawn, supervisor, type Spawn, type Supervisor } from './supervisor.ts'
 
 type Env = Record<string, string | undefined>
@@ -27,8 +30,10 @@ const TAIL_MS = 250
 
 export type Engine = { served: Served; supervisor: Supervisor; stop(): Promise<void> }
 
-/** Where a host that runs approved work says so: its pid, its serve's URL, and its board as jobs name it (boardOf). */
-export const hostRecord = (env?: Env): string => join(stateDir(env), 'host.json')
+/** Where each task's clone goes: PARADE_WORKTREES, or ~/scratch/parade/worktrees. */
+export const worktreeRootOf = (env: Env): string => env.PARADE_WORKTREES ?? join(homedir(), 'scratch', 'parade', 'worktrees')
+
+export { hostRecord }
 
 /**
  * Removes the host record only while it is still this host's own: a host that outlives its replacement (a slow stop)
@@ -153,8 +158,11 @@ export async function startEngine(opts: { team: Board; dir: string; env?: Env; p
   } catch (error) {
     return notRun(`mu serve didn't start: ${(error as Error).message}`)
   }
-  const worktreeRoot = opts.worktreeRoot ?? env.PARADE_WORKTREES ?? join(homedir(), 'scratch', 'parade', 'worktrees')
+  const worktreeRoot = opts.worktreeRoot ?? worktreeRootOf(env)
   mkdirSync(worktreeRoot, { recursive: true, mode: 0o700 })
+  // Sandboxed runs need a mu no worker can write; say so at start rather than at each refused run.
+  const noMu = muRefusal(env.PATH, [ROOT, worktreeRoot], 'the version in package.json')
+  if (noMu) log(`sandboxed work won't start: ${noMu}`)
   const mu = opts.mu ?? join(ROOT, 'node_modules', '.bin', 'mu')
   const words = workerCommand(env, log)
   const spawn = words ? swapAgent(muSpawn({ mu, cwd: worktreeRoot }), words) : undefined

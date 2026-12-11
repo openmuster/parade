@@ -649,6 +649,15 @@ export function supervisor(opts: {
     }
   }
 
+  /** The task's question has been settled: it is no longer escalated to the owner. Done in the job's write queue. */
+  async function unescalate(id: number): Promise<void> {
+    const job = jobOf(id)
+    if (!job?.escalated.includes(id)) return
+    await updateJob(job.id, (fresh) => {
+      fresh.escalated = fresh.escalated.filter((task) => task !== id)
+    }, env)
+  }
+
   const onEvent = (e: BoardEvent): void => {
     if (stopped) return
     if (!started) {
@@ -661,6 +670,8 @@ export function supervisor(opts: {
     }
     const id = e.data.id
     if (!e.type.startsWith('task.') || typeof id !== 'number') return
+    // Escalation is for one question: a task that leaves blocked, however, takes it with it, so the next one starts fresh.
+    if (e.data.from === 'blocked' && e.data.state !== 'blocked') track(unescalate(id))
     // Any change to a task with a trusted run: its check is read again, and a check that moved ends the run.
     if (trusted.has(id)) {
       const job = jobOf(id)

@@ -8,7 +8,7 @@
 // It always exits 0. Anything else is a failed delivery to muster, which tries again four more times, and
 // each try is a paid session: a wake that went wrong is marked on the thread with a `warning` reaction.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +18,7 @@ import { activityDir, activityFile, claudeReader, recorder, stateDir } from './a
 import { askedDecision, LEAD } from './lead.ts'
 import { actorId, agentFor, type Agent } from './roster.ts'
 import { decide as decideFor, type Decision, type Wakeable } from './decide.ts'
+import { REPLY_FILE } from '../scripts/lead-reply.ts'
 
 export const WAKE = fileURLToPath(import.meta.url)
 const ROOT = join(dirname(WAKE), '..')
@@ -49,10 +50,40 @@ export const AGENT_ENV = [
   'ANTHROPIC_API_KEY', 'CLAUDE_CONFIG_DIR',
 ]
 
-/** The agent's environment: only the names in AGENT_ENV, with parade's own `mu`, and `lead-reply` (bin/), first on PATH. */
-export function agentEnv(env: Env): Env {
+/**
+ * The agent's environment: only the names in AGENT_ENV, with parade's own `mu` first on PATH. Lead alone also gets
+ * `lead-reply` (bin/) before it, and PARADE_LEAD_THREAD, the thread this wake is for, which lead-reply posts to and to
+ * no other: from the wake's own argument, never from the env it was given.
+ */
+export function agentEnv(env: Env, profile: string, thread?: number): Env {
   const kept = Object.fromEntries(AGENT_ENV.filter((name) => env[name] !== undefined).map((name) => [name, env[name]]))
-  return { ...kept, PATH: [join(ROOT, 'bin'), join(ROOT, 'node_modules', '.bin'), env.PATH ?? ''].filter(Boolean).join(delimiter) }
+  const lead = profile === LEAD
+  const PATH = [...(lead ? [join(ROOT, 'bin')] : []), join(ROOT, 'node_modules', '.bin'), env.PATH ?? ''].filter(Boolean).join(delimiter)
+  return { ...kept, PATH, ...(lead && thread !== undefined ? { PARADE_LEAD_THREAD: String(thread) } : {}) }
+}
+
+/**
+ * What Claude Code reads as instructions or settings from the folder it starts in and the folders above it. Lead may
+ * write files in its folder, and a worker's words can steer it to: none of these may be there when the next wake starts.
+ */
+export const STEERING = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.claude', '.mcp.json']
+
+/**
+ * Lead's folder for one wake: a new, empty folder of this wake's own under lead's folder (`<base>/<thread>-<random>`),
+ * so a `reply.md` an earlier or concurrent wake left is never posted by this one. The caller removes it once the wake
+ * is over. `base` holds every wake's folder, and Claude Code reads instructions from the folders above the one it
+ * starts in; lead could write in `base` when all its wakes shared it. `own`: `base` is parade's own folder for lead
+ * (no `cwd` in parade.config.ts), and whatever steers Claude Code (STEERING) and a `reply.md` are removed from it.
+ * A folder the owner named is never cleared: if anything of STEERING is there, the result is why lead isn't woken.
+ */
+export function leadFolder(base: string, thread: number, own: boolean): { folder: string } | { refused: string } {
+  mkdirSync(base, { recursive: true })
+  if (own) for (const name of [...STEERING, REPLY_FILE]) rmSync(join(base, name), { recursive: true, force: true })
+  else {
+    const found = STEERING.filter((name) => existsSync(join(base, name)))
+    if (found.length > 0) return { refused: `lead's folder ${base} holds ${found.join(', ')}, which would steer every wake: take them out, or give lead no cwd` }
+  }
+  return { folder: mkdtempSync(join(base, `${thread}-`)) }
 }
 
 /** Where an agent starts: its own folder, made if missing. Never inside this repository. */
@@ -190,6 +221,8 @@ export async function wake(thread: number, env: Env = process.env, now: () => nu
     return 0
   }
   const team = board()
+  /** Lead's folder for this wake, removed when it is over. */
+  let folder: string | null = null
   try {
     const id = actorId((await team.whoami()).principal, profile)
     const read = await team.readThread({ id: thread })
@@ -210,25 +243,35 @@ export async function wake(thread: number, env: Env = process.env, now: () => nu
       await mark(team, decision.on.id, 'warning')
       return 0
     }
-    const cwd = workdir(agent, env)
-    if (cwd === null) {
+    const home = workdir(agent, env)
+    if (home === null) {
       process.stderr.write(`wake: ${agent.name} would start inside parade's own folder: set its cwd elsewhere\n`)
       await mark(team, decision.on.id, 'warning')
       return 0
     }
-    mkdirSync(cwd, { recursive: true })
+    // Lead decides once per wake, from a folder of that wake's own, and carries no session from one wake to the next.
+    const lead = profile === LEAD
+    const made = lead ? leadFolder(home, thread, agent.cwd === undefined) : null
+    if (made && 'refused' in made) {
+      process.stderr.write(`wake: ${made.refused}\n`)
+      await mark(team, decision.on.id, 'warning')
+      return 0
+    }
+    const cwd = made ? made.folder : home
+    if (made) folder = cwd
+    else mkdirSync(cwd, { recursive: true })
     await team.label({ id: read.message.id, set: { [key]: [...times, now()].join(',') } })
     await mark(team, decision.on.id, 'eyes')
     const base = env.PARADE_AGENT ? env.PARADE_AGENT.split(' ').filter(Boolean) : agent.command
     const sessions = sessionFile(env, thread, profile)
-    const kept = agent.stream === 'claude' ? sessionOf(sessions) : null
+    const kept = agent.stream === 'claude' && !lead ? sessionOf(sessions) : null
     const session = kept
     const record = recorder(activityFile(activityDir(env), thread, profile), now)
     const attempt = (resume: string | null): Promise<Ran> => {
       record({ kind: 'start', resumed: resume !== null, pid: process.pid })
       return run([...base, ...extraWords(agent, resume)], {
         input: brief(thread, profile, env, instructionsFor(profile), resume !== null),
-        env: agentEnv(env),
+        env: agentEnv(env, profile, thread),
         cwd,
         ...(agent.stream === 'claude' ? { read: claudeReader(), record } : {}),
       })
@@ -247,7 +290,7 @@ export async function wake(thread: number, env: Env = process.env, now: () => nu
     const failed = bad(ran)
     record({ kind: 'done', ok: !failed })
     await mark(team, decision.on.id, 'eyes', true)
-    if (ran.session && isSessionId(ran.session) && !failed && ran.session !== kept) keepSession(sessions, ran.session)
+    if (!lead && ran.session && isSessionId(ran.session) && !failed && ran.session !== kept) keepSession(sessions, ran.session)
     // A resumed session that failed part-way is not tried again next time.
     if (failed && resumed) keepSession(sessions, null)
     if (ran.cost !== null) process.stderr.write(`wake: thread ${thread} cost $${ran.cost.toFixed(3)} this wake\n`)
@@ -260,6 +303,7 @@ export async function wake(thread: number, env: Env = process.env, now: () => nu
     process.stderr.write(`wake: ${(error as Error).message}\n`)
     return 0
   } finally {
+    if (folder !== null) rmSync(folder, { recursive: true, force: true })
     team.close()
   }
 }

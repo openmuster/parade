@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { board, type Board } from '@openmuster/muster'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { channelRefusal, covers, secretName, secretsAtBase } from '../lib/start-refusals.ts'
+import { channelRefusal, covers, muRefusal, secretName, secretsAtBase } from '../lib/start-refusals.ts'
 
 let root: string
 let team: Board
@@ -109,5 +109,45 @@ describe('channelRefusal (I8)', () => {
     // A profile's token with no channel limit reaches every channel.
     await team.backend.tokens.create({ profile: 'roamer', ttl: 3600 })
     expect(await channelRefusal(team, 'work', {}, now)).toContain('roamer')
+  })
+})
+
+describe('muRefusal: sandboxed work needs a mu no worker can write', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'mu-refusal-')))
+  const bin = (dir: string): string => {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'mu'), '#!/bin/sh\n', { mode: 0o755 })
+    return dir
+  }
+  const repo = join(root, 'repo')
+  const worktrees = join(root, 'worktrees')
+  const modules = bin(join(root, 'repo', 'node_modules', '.bin'))
+  const inRepo = bin(join(repo, 'tools'))
+  const inClones = bin(join(worktrees, 'x'))
+  const otherModules = bin(join(root, 'elsewhere', 'node_modules', '.bin'))
+  const global = bin(join(root, 'global', 'bin'))
+
+  it('refuses when the only mu is in node_modules, the repo or the clones, and names the install', () => {
+    const why = muRefusal([modules, inRepo, inClones, otherModules, 'relative/bin'].join(delimiter), [repo, worktrees], '0.3.1-alpha.20')
+    expect(why).toContain('npm install -g @openmuster/muster@0.3.1-alpha.20')
+    expect(muRefusal(undefined, [repo], 'x')).not.toBeNull()
+  })
+
+  it('is satisfied by a mu installed elsewhere on PATH, wherever it comes in PATH', () => {
+    expect(muRefusal([modules, global].join(delimiter), [repo, worktrees], 'x')).toBeNull()
+  })
+
+  it('follows a link: a global-looking mu that leads into the repo is refused', () => {
+    const link = join(root, 'linked')
+    mkdirSync(link)
+    symlinkSync(join(inRepo, 'mu'), join(link, 'mu'))
+    expect(muRefusal(link, [repo, worktrees], 'x')).not.toBeNull()
+  })
+
+  it('skips a mu that is not a program', () => {
+    const plain = join(root, 'plain')
+    mkdirSync(plain)
+    writeFileSync(join(plain, 'mu'), 'not a program', { mode: 0o644 })
+    expect(muRefusal(plain, [repo], 'x')).not.toBeNull()
   })
 })

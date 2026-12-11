@@ -49,7 +49,11 @@ beforeEach(async () => {
   vi.stubEnv('MUSTER_URL', undefined)
   vi.stubEnv('MUSTER_TOKEN', undefined)
   // Everything the CLI touches is in the temp folder: the board, muster's config and parade's state.
-  env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', MUSTER_CONFIG: join(root, 'config'), MUSTER_DIR: join(root, 'board'), PARADE_STATE: join(root, 'state') }
+  // A mu outside the folders a worker may write, as Start asks (lib/start-refusals.ts): CI installs none globally.
+  const bin = join(root, 'bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'mu'), `#!/bin/sh\nexec '${process.execPath}' '${join(ROOT, 'node_modules', '@openmuster', 'muster', 'dist', 'cli.js')}' "$@"\n`, { mode: 0o755 })
+  env = { PATH: `${bin}:${process.env.PATH ?? ''}`, HOME: process.env.HOME ?? '', MUSTER_CONFIG: join(root, 'config'), MUSTER_DIR: join(root, 'board'), PARADE_STATE: join(root, 'state') }
   const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
   git('init', '-q', '-b', 'main')
   git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base')
@@ -132,7 +136,7 @@ describe('pnpm job start', () => {
     const command = (task?.check as { command: string }).command
     // The guard first, by its absolute path, against the owner's repo at the base SHA; then an install with an absolute pnpm; then the check.
     expect(command.startsWith(`'${process.execPath}' '${GUARD}' '${repo}' '${base}' && '/`)).toBe(true)
-    expect(command.endsWith(" install --frozen-lockfile && test -f hello.txt")).toBe(true)
+    expect(command.endsWith(" install --frozen-lockfile && '/bin/sh' -c 'test -f hello.txt'")).toBe(true)
     // The job keeps that exact command: a run trusts the board's check only while it is still this (I3).
     expect(entry!.verify).toBe(command)
     const { message } = await team.readThread({ id: entry!.id })

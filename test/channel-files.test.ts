@@ -44,7 +44,7 @@ describe('/api/channel-files', () => {
   })
 
   const HOST = '127.0.0.1:4310'
-  const call = (query: string, headers: Record<string, string> = {}, env: Record<string, string> = {}) => handle(team, new Request(`http://${HOST}/api/channel-files${query}`, { headers: { host: HOST, ...headers } }), env)
+  const call = (query: string, headers: Record<string, string> = {}, env: Record<string, string> = {}) => handle(team, new Request(`http://${HOST}/api/channel-files${query}`, { headers: { host: HOST, ...headers } }), { PARADE_STATE: process.env.PARADE_STATE, ...env })
   const list = async (channel: string): Promise<ChannelFiles> => {
     const response = await call(`?c=${encodeURIComponent(channel)}`)
     expect(response.status).toBe(200)

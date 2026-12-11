@@ -80,13 +80,35 @@ describe('the key (R4)', () => {
     expect(refused(write('parade_key=wrong'), { write: true }, page)?.status).toBe(401)
     expect(refused(write(`parade_key=${page.PARADE_KEY}`), { write: true }, page)).toBeNull()
     // Without the host's work, this machine stays keyless, as before.
-    expect(refused(write(), { write: true }, {})).toBeNull()
+    expect(refused(write(), { write: true }, { PARADE_STATE: join(root, 'state') })).toBeNull()
 
     // And the supervisor runs only when the page asks for the key.
     expect(await start({ PARADE_KEY_LOCAL: undefined })).toBeNull()
     expect(logs.join('\n')).toContain('PARADE_KEY_LOCAL')
     expect(existsSync(hostRecord(env))).toBe(false)
     expect(await start({ PARADE_KEY: undefined })).toBeNull()
+  })
+
+  it('asks for the key on loopback while a live host runs work, however the page was started (I5)', async () => {
+    // A page started on its own (`pnpm dev:web`, any port): no PARADE_KEY_LOCAL, and perhaps no key at all.
+    const page = { PARADE_STATE: join(root, 'state') }
+    const at = (port: number, method = 'POST') => new Request(`http://127.0.0.1:${port}/api/act`, { method, headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}` } })
+    expect(refused(at(4310), { write: true }, page)).toBeNull()
+    // The host's record, naming a live pid: every request needs the key, reads too, on any port.
+    writeFileSync(hostRecord(env), `${JSON.stringify({ pid: process.pid, url: 'http://127.0.0.1:4313', board: 'b' })}\n`)
+    for (const port of [4310, 3000]) {
+      expect(refused(at(port), { write: true }, page)?.status).toBe(401)
+      expect(refused(at(port, 'GET'), {}, page)?.status).toBe(401)
+    }
+    const keyed = { ...page, PARADE_KEY: 'k'.repeat(24) }
+    expect(refused(new Request('http://127.0.0.1:4310/api/act', { method: 'POST', headers: { host: '127.0.0.1:4310', origin: 'http://127.0.0.1:4310', cookie: `parade_key=${'k'.repeat(24)}` } }), { write: true }, keyed)).toBeNull()
+    // A record a dead host left, or one that names no pid: as before.
+    const gone = spawn(process.execPath, ['-e', ''])
+    await new Promise((done) => gone.once('exit', done))
+    writeFileSync(hostRecord(env), `${JSON.stringify({ pid: gone.pid, url: 'x', board: 'b' })}\n`)
+    expect(refused(at(4310), { write: true }, page)).toBeNull()
+    writeFileSync(hostRecord(env), '{"pid":"1"}\n')
+    expect(refused(at(4310), { write: true }, page)).toBeNull()
   })
 })
 
@@ -182,7 +204,8 @@ describe('the engine', () => {
       expect(revoked()).not.toContain(old)
       process.kill(-standIn.pid!, 'SIGKILL')
       const end = Date.now() + 20_000
-      while (!revoked().includes(old) && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 200))
+      // Until the board has it revoked, not only until `mu token revoke` was started: under load the two differ.
+      while (!(revoked().includes(old) && tokens().find((token) => token.id === old)?.revoked) && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 200))
       expect(logs.join('\n')).toContain(`#${id} run 1 exited with a code nobody saw`)
       expect(revoked()).toEqual([old])
       expect(tokens().find((token) => token.id === old)?.revoked).toBe(true)

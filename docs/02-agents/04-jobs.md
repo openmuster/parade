@@ -44,6 +44,10 @@ only at a terminal: with no terminal to answer at, it refuses. Before the sheet,
   connected agent can reach (a live token from `mu connect`, or any token held to a profile with no channel
   limit; `mu token revoke <id>` ends one). A job's thread must hold only your words and parade's;
 - a repository with secrets in its tree at the base: see [secrets in the repository](#secrets-in-the-repository).
+- a sandboxed job when the only `mu` on your PATH is one a worker could write (in `node_modules/.bin`, the repository or
+  the clones' folder): muster won't start a confined agent then. Install it once with
+  `npm install -g @openmuster/muster@<parade's version>` (with mise, `mise reshim` after). The host's log says the same when
+  it starts.
 
 ```
 Start "Say hello" · Task · 1 task
@@ -142,11 +146,13 @@ A task's check is set as its `--verify`, with 3 attempts. The host runs it in th
 sandbox, as:
 
 ```
-<node> <parade>/lib/check-guard.ts <repo> <base commit> && <pnpm> install --frozen-lockfile && <your check>
+<node> <parade>/lib/check-guard.ts <repo> <base commit> && <pnpm> install --frozen-lockfile && /bin/sh -c '<your check>'
 ```
 
 `node`, `pnpm` and the guard are absolute paths (pnpm is the real program, not mise's shim), so nothing in
-the clone picks them. The job keeps that whole command as the task's `verify`. `--trust-check` is passed only
+the clone picks them. Your check is quoted as one word for `/bin/sh -c`, so a `;`, `||`, `&` or newline in it
+never runs anything after a guard or install that failed. A job started before this change keeps the command
+it stored, check unquoted. The job keeps that whole command as the task's `verify`. `--trust-check` is passed only
 while the task's check on the board is exactly that command, and never for a task whose thread has words
 from outside. A check changed on the board since Start (or a job saved without the command) runs without
 trust: the host says so in its log, and the check waits for your click as `check_needs_trust`. The host reads the
@@ -167,8 +173,12 @@ A worker's question (`needs_input`) or approval hold goes to lead first when the
 by hand as plain `lead` is not it, and is woken and trusted as before parade had a coordinator (see [how an agent is woken](./01-how-an-agent-is-woken.md)). Lead
 only decides; the host applies its answer as you, `lead answered: …`. It goes to you instead when the thread
 has words from outside, lead has answered that task 3 times or the job 20 times, or lead hasn't answered in
-10 minutes. A question that names scope, dependencies, the repo, the network, secrets, credentials, tokens,
-permissions, budget or access is yours too.
+10 minutes. A question, or an answer of lead's, that names scope, dependencies, the repo, the network, secrets,
+credentials, tokens, permissions, budget or access is yours too. Lead's reply must be one `parade-lead` block and
+nothing else, naming the task it decides; any other reply, or one naming another task, comes to you. Each of
+lead's wakes runs in an empty folder of its own, and its `lead-reply` posts only in the thread that wake was for.
+In a thread with words from outside, lead's escalation reaches you as a fixed line, without its question or
+options. Lead's words in a task's thread count as yours only when they are such a block for that task.
 
 When a run ends, `mu run` itself posts, as the worker, where the task's clone is ("The worktree of muster/… is
 kept on the runner's machine…", or the branch's diff stat). That post carries no run stamp, as muster makes it
@@ -176,8 +186,11 @@ with your serve token, not the run's. It counts as neither yours nor outside onl
 principal and the task's own worker profile, unstamped, never edited, and in the shape of one of muster's notes
 for that task's own branch (`lib/trust.ts`). Anything else unstamped under a worker profile is outside. Its
 check's report ("check passed (attempt 1 of 3): exited 0" and the end of the check's output) is the task's own on
-the same terms: the check ran in the task's own clone. A judge's report, or a check that couldn't run, is
-outside.
+the same terms: the check ran in the task's own clone. So are muster's note that it refused to start a run, word
+for word, and its note that a run changed refs in your repository ("This task's run changed refs in the
+repository: refs/heads/main. muster changed nothing back: look at them."), with up to 10 ref names and nothing
+else. muster posts that one whenever any worktree of the same repository moves a branch during a run. A judge's
+report, or a check that couldn't run, is outside.
 
 What guards this is who can write such a post, not its words: the shape only narrows it, and prose still fits
 in a diff-stat line's file name or in a check's output. Besides the host's `mu run`, an unstamped post under
@@ -218,7 +231,10 @@ included.
 
 Started on its own, `pnpm host` runs approved work only with `PARADE_KEY_LOCAL=1`, and then prints the link
 with the key it keeps. Start the page with that `PARADE_KEY` and `PARADE_KEY_LOCAL=1` too: `pnpm dev:web` on its
-own doesn't ask for the key on this machine, and nothing makes it. The host can't tell; `pnpm dev` does it right.
+own doesn't ask for the key on this machine. It does once a host runs work, however it was started and on whatever
+port: while `PARADE_STATE/host.json` exists and names a live pid, the page asks every request for the key, from
+this machine too. A page started without `PARADE_KEY` then refuses everything, and says so, until it is restarted
+with the host's key, or through `pnpm dev`. The page and the host must share the state folder (`PARADE_STATE`).
 
 ## The workers' serve
 

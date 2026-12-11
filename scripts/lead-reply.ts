@@ -1,11 +1,14 @@
 // Lead's one way to post: `lead-reply <thread>` posts the file `reply.md` in the folder it runs in (lead's own), and
 // nothing else. A worker's words can wake lead, so lead never holds `mu reply`, which takes `--file <any path>` (an
-// SSH key, say) or text built by the shell (`"$(cat …)"`): either would post a file of the owner's into a thread the
-// worker reads. This reads `reply.md` itself, never through a link, and hands `mu reply <thread> -` the text on stdin.
+// SSH key, say), and whose text could be built by the shell (`"$(cat …)"`; whether Claude Code's allow rule for
+// `mu reply` would let that through is unverified): either would post a file of the owner's into a thread the worker
+// reads. This reads `reply.md` itself, never through a link of either kind, and hands `mu reply <thread> -` the text
+// on stdin. It posts only to the thread the wake was for (PARADE_LEAD_THREAD, set by lib/wake.ts), and removes
+// `reply.md` once posted, so no later wake can post a decision this one wrote.
 //
-//   lead-reply <thread>            (bin/lead-reply, on an agent's PATH: lib/wake.ts)
+//   lead-reply <thread>            (bin/lead-reply, on lead's PATH alone: lib/wake.ts)
 import { spawnSync } from 'node:child_process'
-import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -30,6 +33,8 @@ export function replyText(cwd: string): { text: string } | { refused: string } {
   try {
     const stat = fstatSync(fd)
     if (!stat.isFile()) return { refused: `${REPLY_FILE} isn't a file` }
+    // A hard link is the same file under two names: reply.md could be another name for a file of the owner's.
+    if (stat.nlink !== 1) return { refused: `${REPLY_FILE} is a link (a file with ${stat.nlink} names): write the reply into a file of its own` }
     if (stat.size > MAX_BYTES) return { refused: `${REPLY_FILE} is over ${MAX_BYTES} bytes` }
     return { text: readFileSync(fd, 'utf8') }
   } finally {
@@ -45,6 +50,11 @@ export function leadReply(args: string[], opts: { cwd: string; env: Env; mu?: st
     err(`usage: lead-reply <thread>   (posts ${REPLY_FILE} from this folder; nothing else is taken)`)
     return 2
   }
+  const woken = opts.env.PARADE_LEAD_THREAD
+  if (woken === undefined || !/^\d+$/.test(woken) || woken !== thread) {
+    err(`lead-reply: this wake is for ${woken && /^\d+$/.test(woken) ? `#${woken}` : 'no thread'}, not #${thread}: lead posts only in the thread it was woken for`)
+    return 1
+  }
   const read = replyText(opts.cwd)
   if ('refused' in read) {
     err(`lead-reply: ${read.refused}`)
@@ -56,7 +66,9 @@ export function leadReply(args: string[], opts: { cwd: string; env: Env; mu?: st
     err(`lead-reply: ${ran.error.message}`)
     return 1
   }
-  return ran.status ?? 1
+  if (ran.status !== 0) return ran.status ?? 1
+  rmSync(join(realpathSync(opts.cwd), REPLY_FILE), { force: true })
+  return 0
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
