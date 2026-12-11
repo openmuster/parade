@@ -571,17 +571,28 @@ describe('the page', () => {
     await drawer(page).locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
     await drawer(page).locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
     expect(await drawer(page).getByRole('button', { name: /Answer and unblock/ }).isDisabled()).toBe(true)
-    await expect.poll(() => drawer(page).locator('.composer [role=status]').textContent()).toBe('An answer carries no files. Reply with them first, then answer.')
+    await expect.poll(() => drawer(page).locator('.composer [role=status]').textContent()).toBe('Send files as a reply before answering.')
     await page.close()
     // On a phone too, where the buttons leave no room beside them: the reason has a line of its own, and all of it shows.
     const phone = await open(`/?c=asks-long&t=${asked.id}`, { width: 390, height: 844 }, true)
     await drawer(phone).locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
     await drawer(phone).locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
     const reason = drawer(phone).locator('.composer [role=status]')
-    await expect.poll(() => reason.textContent()).toBe('An answer carries no files. Reply with them first, then answer.')
+    await expect.poll(() => reason.textContent()).toBe('Send files as a reply before answering.')
     const shown = await reason.evaluate((el) => ({ width: el.clientWidth, clipped: el.scrollHeight > el.clientHeight }))
     expect(shown.width).toBeGreaterThan(200)
     expect(shown.clipped).toBe(false)
+    const files = Array.from({ length: 5 }, (_, i) => ({
+      name: 'project-notes-'.repeat(5) + i + '.txt', mimeType: 'text/plain', buffer: Buffer.from('notes ' + i),
+    }))
+    await drawer(phone).locator('input[type=file]').setInputFiles(files)
+    const drafts = drawer(phone).locator('.drafts')
+    await expect.poll(() => drafts.locator('.chip').count()).toBe(6)
+    expect(await drafts.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true)
+    const remove = drafts.getByRole('button').last()
+    expect((await remove.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    await remove.click()
+    expect(await drafts.locator('.chip').count()).toBe(5)
     await phone.close()
   })
 
@@ -859,7 +870,11 @@ describe('the page', () => {
       expect(await fits()).toBe(true)
       await phone.close()
       const mouse = await open('/?c=dev')
-      expect(await sizes(mouse)).toEqual({ attach: [28, 28], send: [28, 28], channel: 32, tab: 32 })
+      const composer = mouse.locator('.composer').first()
+      const before = await composer.boundingBox()
+      await composer.locator('textarea').focus()
+      expect(await composer.boundingBox()).toEqual(before)
+      expect(await sizes(mouse)).toEqual({ attach: [40, 40], send: [40, 40], channel: 32, tab: 32 })
       await mouse.close()
     })
 
@@ -2466,6 +2481,7 @@ describe('type, surfaces and edges', () => {
       const panel = el.closest('.panel')!
       return { inner: parseFloat(getComputedStyle(el).borderBottomLeftRadius), outer: parseFloat(getComputedStyle(panel).borderBottomLeftRadius), gap: panel.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom - parseFloat(getComputedStyle(panel).borderBottomWidth) }
     })
+    expect(corners.inner).toBeGreaterThanOrEqual(12)
     expect(Math.abs(corners.outer - corners.gap - corners.inner)).toBeLessThanOrEqual(1.5)
     await page.getByRole('tab', { name: 'Canvas' }).first().click()
     const card = page.locator('.card', { hasText: 'lifted.txt' })

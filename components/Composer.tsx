@@ -18,7 +18,7 @@ import { caretPoint } from '@/components/kit/mention'
 import { Face, size } from './bits'
 import { Chip } from '@/components/parade/chip'
 
-const NO_FILES_IN_ANSWER = 'An answer carries no files. Reply with them first, then answer.'
+const NO_FILES_IN_ANSWER = 'Send files as a reply before answering.'
 
 /** The `@word` the caret is at the end of, and where it starts: what the picker completes. */
 export function mentionAt(text: string, caret: number): { from: number; word: string } | null {
@@ -135,11 +135,10 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
   }
   const empty = (!text.trim() && files.length === 0) || storing > 0
 
-  // Its corners follow the panel's: the panel's radius less the 10px it sits in from the panel's edge.
   return (
     <div
       className={cn(
-        'composer relative mx-2.5 mb-2.5 flex flex-none flex-col rounded-[calc(var(--radius-xl)-0.625rem)] border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
+        'composer relative mx-(--composer-gap) mb-(--composer-gap) flex flex-none flex-col rounded-composer border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
         props.answer && 'border-warning/50 focus-within:border-warning focus-within:ring-warning',
         over && 'border-ring ring-1 ring-ring ring-inset',
       )}
@@ -152,11 +151,11 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
       onDrop={(event) => { event.preventDefault(); setOver(false); void add([...event.dataTransfer.files]) }}
     >
       {files.length > 0 && (
-        <div className="drafts flex flex-wrap gap-1.5 px-2.5 pt-2.5">
+        <div className="drafts flex max-h-[20dvh] flex-wrap gap-1.5 overflow-y-auto overscroll-contain px-2.5 pt-2.5 [scrollbar-width:thin]">
           {files.map((file) => (
-            <Chip key={file.id} className="chip pr-1">
-              <Paperclip /> <span>{file.name}</span> · {size(file.size)}
-              <Button variant="ghost" size="icon-xs" className="relative size-4 after:absolute after:-inset-2.5 after:content-['']" aria-label={`Remove ${file.name}`} onClick={() => { setProblem(''); setFiles((held) => held.filter((entry) => entry.id !== file.id)) }}><X /></Button>
+            <Chip key={file.id} className="chip min-w-0 pr-0">
+              <Paperclip /> <span title={file.name}>{file.name}</span> · {size(file.size)}
+              <Button variant="ghost" size="icon-xs" shape="pill" className="size-10 pointer-coarse:size-11" aria-label={`Remove ${file.name}`} onClick={() => { setProblem(''); setFiles((held) => held.filter((entry) => entry.id !== file.id)) }}><X /></Button>
             </Chip>
           ))}
         </div>
@@ -244,14 +243,14 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
       </Combobox>
       {/* What went wrong, or why Answer is off: on a line of its own, so a phone has room for it beside nothing, and not only in a title. Empty, it takes no room. */}
       <p className="line-clamp-2 px-3 text-xs text-warn" role="status" title={problem || undefined}>{problem || (storing > 0 ? 'Storing…' : props.answer && files.length > 0 ? NO_FILES_IN_ANSWER : '')}</p>
-      <div className="flex items-center gap-1 px-1.5 pb-1.5">
+      <div className="flex flex-wrap items-center px-1 pb-1 pointer-fine:[--ks-control-sm:2.5rem]">
         <input ref={input} type="file" multiple hidden onChange={(event) => { void add([...(event.target.files ?? [])]); event.target.value = '' }} />
-        <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
+        <Button variant="ghost" shape="pill" size="icon-sm" tone="quiet" aria-label="Attach a file" title="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
         <Button
           variant="ghost"
-          size="icon-sm"
+          shape="pill" size="icon-sm"
           tone="quiet"
-          aria-label="Mention someone"
+          aria-label="Mention someone" title="Mention someone (@)"
           onClick={() => {
             const el = area.current
             if (!el) return
@@ -266,7 +265,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
         <span className="flex-1" />
         {props.answer ? (
           <>
-            <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={empty} onClick={send}><ArrowUp /></Button>
+            <Button variant="ghost" shape="pill" size="icon-sm" tone="quiet" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={empty} onClick={send}><ArrowUp /></Button>
             <Button
               size="sm"
               className="answer"
@@ -275,11 +274,11 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
               disabled={!text.trim() || !answerable}
               onClick={answer}
             >
-              Answer and unblock <Kbd aria-hidden className="bg-primary-foreground/15 text-primary-foreground">{mac ? '⌘' : 'Ctrl'}<CornerDownLeft /></Kbd>
+              Answer and unblock <Kbd aria-hidden className="max-md:hidden bg-primary-foreground/15 text-primary-foreground">{mac ? '⌘' : 'Ctrl'}<CornerDownLeft /></Kbd>
             </Button>
           </>
         ) : (
-          <Button size="icon-sm" aria-label="Send" disabled={empty} onClick={send}><ArrowUp /></Button>
+          <Button shape="pill" size="icon-sm" aria-label="Send" title="Send" disabled={empty} onClick={send}><ArrowUp /></Button>
         )}
       </div>
     </div>

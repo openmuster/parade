@@ -197,7 +197,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
             type === 'board' ? 'Add to Ready for someone to pick up.' : type === 'plan' ? 'Lead splits the work into tasks. Review the plan before anyone starts.' :
             type === 'goal' ? 'One agent works until your check passes or the attempt limit is reached.' : 'One agent works in an isolated copy of the project.'}
         </p>
-        <div className="flex flex-col rounded-[calc(var(--radius-xl)-0.625rem)] border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset">
+        <div className="flex flex-col rounded-composer border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset">
           <Textarea
             id={id}
             aria-label="Describe the work"

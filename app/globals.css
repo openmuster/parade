@@ -36,6 +36,8 @@
   --ring: oklch(0.92 0.004 286.32);
   --skeleton-shimmer: oklch(1 0 0 / 0.1);
   --radius: 0.625rem;
+  --composer-radius: 0.75rem;
+  --composer-gap: 0.5rem;
   --success: oklch(0.723 0.19 149.579);
   --success-foreground: oklch(0.266 0.065 152.934);
   --warning: oklch(0.828 0.189 84.429);
@@ -85,6 +87,7 @@
 }
 
 @theme inline {
+  --radius-composer: var(--composer-radius);
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-heading: var(--font-sans);
@@ -255,3 +258,11 @@
 
 /* The palette and the shortcut sheet open on a keystroke many times a day: there at once, and gone at once. */
 .palette[data-slot='modal-content'], .palette-overlay, .keys[data-slot='modal-content'], .keys-overlay { transition: none; }
+
+/* The bottom of a channel or reply panel wraps the composer, including the panel border. */
+@layer utilities {
+  .panel:has(> .composer) {
+    border-bottom-left-radius: calc(var(--composer-radius) + var(--composer-gap) + 1px);
+    border-bottom-right-radius: calc(var(--composer-radius) + var(--composer-gap) + 1px);
+  }
+}
