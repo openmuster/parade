@@ -198,3 +198,38 @@ describe('Accept anyway', () => {
     expect((await team.task(id))!.state).toBe('blocked')
   })
 })
+
+it('adds one sandboxed task with the shared brief and rejects a duplicate submission', async () => {
+  const saved = job([await task()], { brief: 'Keep existing URLs.' })
+  const body = { do: 'jobAdd', job: saved.id, count: 1, text: 'Check the footer' }
+  expect((await act(body, false)).status).toBe(401)
+  const got = await act(body)
+  expect(got.error).toBeUndefined()
+  const fresh = loadJob(saved.id)!
+  expect(fresh.tasks).toHaveLength(2)
+  const id = fresh.tasks[1]!.id
+  expect((await team.readThread({ id })).message.text).toBe('Check the footer\n\nShared brief\nKeep existing URLs.')
+  expect((await team.task(id))?.state).toBe('ready')
+  expect((await act(body)).error?.reason).toBe('changed')
+})
+
+it('rejects additions to full access, staged or closed work', async () => {
+  const id = await task()
+  for (const over of [{ access: 'full' as const }, { tasks: [{ id, stage: 1, worker: 'worker', check: null }] }, { closed: true }]) {
+    const saved = job([id], over)
+    expect((await act({ do: 'jobAdd', job: saved.id, count: 1, text: 'Extra' })).error).toBeDefined()
+    expect(loadJob(saved.id)!.tasks).toHaveLength(1)
+  }
+})
+
+it('takes back only the selected run of a claimed task', async () => {
+  const id = await task()
+  await claim(id)
+  const saved = job([id], { runs: { [id]: { run: 2, state: 'running', pid: 12345 } } })
+  const body = { do: 'jobRestart', job: saved.id, task: id, run: 2 }
+  expect((await act(body, false)).status).toBe(401)
+  expect((await act({ ...body, run: 1 })).error?.reason).toBe('changed')
+  expect(loadJob(saved.id)!.runs[id]?.restart).toBeUndefined()
+  expect((await act(body)).status).toBe(200)
+  expect(loadJob(saved.id)!.runs[id]?.restart).toBe(true)
+})

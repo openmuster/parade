@@ -358,6 +358,21 @@ describe('the page', () => {
     const card = (page: Page, id: number) => page.getByRole('option', { name: new RegExp(`^#${id} `) })
     const state = async (id: number) => (await team.readThread({ id })).task
 
+    it('marks a card done and reopens it without opening the thread', async () => {
+      const { task } = await team.taskCreate({ channel: 'quick', text: 'Quick actions' })
+      const page = await open('/?c=quick&v=board')
+      const actions = page.getByRole('button', { name: `Actions for task #${task.id}` })
+      await actions.click()
+      await page.getByRole('menuitem', { name: 'Mark done' }).click()
+      await expect.poll(async () => (await state(task.id))?.state).toBe('completed')
+      await column(page, 'Done').getByRole('option', { name: /Quick actions/ }).waitFor()
+      await actions.click()
+      await page.getByRole('menuitem', { name: 'Reopen' }).click()
+      await expect.poll(async () => (await state(task.id))?.state).toBe('ready')
+      expect(await drawer(page).count()).toBe(0)
+      await page.close()
+    })
+
     it('shows a channel\'s tasks in their columns, and moves a card by dragging it', async () => {
       const first = (await team.taskCreate({ channel: 'work', text: 'drag me to done' })).task
       const next = (await team.taskCreate({ channel: 'work', text: 'waits for the first', needs: [first.id] })).task
@@ -2653,6 +2668,38 @@ it('applies a theme to the board and restores it on reload', async () => {
     expect(new URL(page.url()).searchParams.get('c')).toBe('dev')
     await expect.poll(() => page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)')
     expect(await page.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  } finally {
+    await page.close()
+  }
+})
+
+it('keeps mixed-direction Activity previews readable and rows stable when read', async () => {
+  const agent = team.as('writer')
+  const task = (await agent.taskCreate({ channel: 'bidi', text: 'موعد الإصدار' })).task
+  const held = await agent.taskClaim({ id: task.id })
+  await agent.taskBlock({ id: task.id, token: held.token, kind: 'needs_input', reason: 'מתי נשלח את v2?' })
+  const root = await agent.post({ channel: 'bidi', text: 'Release' })
+  await agent.reply({ to: root.id, text: `راجع ${'a'.repeat(100)} @[${me}]` })
+  const page = await open('/?v=activity', { width: 390, height: 844 })
+  try {
+    const card = page.locator('.activity-item').filter({ hasText: 'راجع' })
+    const question = page.locator('.question-item').filter({ hasText: 'מתי' })
+    await card.waitFor()
+    await question.waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    for (const row of [card, question]) {
+      const preview = row.locator(':scope > span:last-child')
+      expect.soft(await preview.evaluate(el => getComputedStyle(el).direction)).toBe('rtl')
+      expect.soft(await preview.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    expect(await card.getAttribute('data-unread')).toBe('')
+    const height = await card.evaluate(el => el.getBoundingClientRect().height)
+    await card.click()
+    await drawer(page).getByText(/راجع/).waitFor()
+    await page.goBack()
+    await page.waitForURL(/v=activity/)
+    await expect.poll(() => card.getAttribute('data-unread')).toBeNull()
+    expect(await card.evaluate(el => el.getBoundingClientRect().height)).toBe(height)
   } finally {
     await page.close()
   }

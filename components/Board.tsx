@@ -20,6 +20,7 @@ import { useFlip } from '@/hooks/use-flip'
 import { Chip } from '@/components/parade/chip'
 import { Ago, whoIsId } from './bits'
 import { withWhom } from './Message'
+import { TaskActions } from './TaskActions'
 import { NeedsAnswer } from './Question'
 
 /** Why a held task is held, in words: muster's kinds are words joined by underscores. */
@@ -58,6 +59,7 @@ export function Board(props: {
   moving: Moved | null
   /** The tasks asking you something: lib/questions.ts. */
   questions: number[]
+  onCancel: (id: number) => void
   onMove: (move: Moved) => void
   onOpen: (id: number) => void
   onCreate: (text: string, backlog: boolean) => Promise<boolean>
@@ -185,21 +187,25 @@ export function Board(props: {
           {COLUMNS.map((column) => (
             <ColumnView key={column} column={column} count={lists[column].length} fades={lifted !== null && !takes(column)} lifting={lifted !== null} onAdd={CAN_ADD[column] ? () => setAdding(CAN_ADD[column]!) : undefined}>
               {lists[column].map((task) => (
-                <DraggableCard
-                  key={task.id}
-                  task={task}
-                  label={label(task)}
-                  locked={locked(task)}
-                  asks={props.questions.includes(task.id)}
-                  lifted={picked?.id === task.id}
-                  dragging={dragging === task.id}
-                  tabbable={tabStop === task.id}
-                  onFocus={() => setFocused(task.id)}
-                  onKeyDown={(event) => keys(event, task)}
-                  onOpen={() => props.onOpen(task.id)}
-                >
-                  <CardBody task={task} members={members} asks={props.questions.includes(task.id)} />
-                </DraggableCard>
+                <div key={task.id} data-flip-id={task.id} className="relative flex-none">
+                  <DraggableCard
+                    task={task}
+                    label={label(task)}
+                    locked={locked(task)}
+                    asks={props.questions.includes(task.id)}
+                    lifted={picked?.id === task.id}
+                    dragging={dragging === task.id}
+                    tabbable={tabStop === task.id}
+                    onFocus={() => setFocused(task.id)}
+                    onKeyDown={(event) => keys(event, task)}
+                    onOpen={() => props.onOpen(task.id)}
+                  >
+                    <CardBody task={task} members={members} asks={props.questions.includes(task.id)} />
+                  </DraggableCard>
+                  <div hidden={dragging === task.id || picked?.id === task.id} className="absolute end-1 top-1">
+                    <TaskActions compact tabIndex={tabStop === task.id ? 0 : -1} task={task} me={props.me} onMove={to => props.onMove({ id: task.id, to })} onCancel={() => props.onCancel(task.id)} />
+                  </div>
+                </div>
               ))}
             </ColumnView>
           ))}
@@ -269,7 +275,6 @@ function DraggableCard(props: { task: TaskListing; label: string; locked: boolea
       aria-description={props.locked ? 'stays in this column' : undefined}
       tabIndex={props.tabbable ? 0 : -1}
       data-card={props.task.id}
-      data-flip-id={props.task.id}
       data-dragging={props.dragging ? '' : undefined}
       data-locked={props.locked ? '' : undefined}
       data-question={props.asks ? '' : undefined}
@@ -294,14 +299,14 @@ function CardBody({ task, members, asks }: { task: TaskListing; members: Member[
   const outcome = task.state === 'completed' ? task.result : task.state === 'failed' ? task.reason : task.state === 'blocked' ? task.hold?.reason : null
   return (
     <>
-      <div className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', asks && 'text-warning-text')}>
+      <div className={cn('flex items-center gap-1.5 pe-9 text-xs text-muted-foreground', asks && 'text-warning-text')}>
         <span className="shrink-0 font-mono">#{task.id}</span>
         {task.labels.ref && <span className="min-w-0 truncate text-foreground" title={task.labels.ref}>{task.labels.ref}</span>}
         <span className="flex-1" />
         <Ago className="shrink-0" at={task.at} title={new Date(task.at).toLocaleString()} />
       </div>
-      {brief.title && <p className="task-title line-clamp-2 text-sm font-medium break-words">{brief.title}</p>}
-      {brief.body.length > 0 && <p className="task-body line-clamp-3 text-xs break-words whitespace-pre-line text-muted-foreground">{brief.body.filter((line) => line !== '').join('\n')}</p>}
+      {brief.title && <p dir="auto" className="task-title line-clamp-2 text-start text-sm font-medium wrap-anywhere">{brief.title}</p>}
+      {brief.body.length > 0 && <p dir="auto" className="task-body line-clamp-3 text-start text-xs wrap-anywhere whitespace-pre-line text-muted-foreground">{brief.body.filter((line) => line !== '').join('\n')}</p>}
       {(with_ || task.hold || task.needs.length > 0 || task.rounds > 0 || outcome || asks) && (
         <div className="flex flex-wrap items-center gap-1">
           {with_ && <Chip><Hand /> <span>{with_}</span></Chip>}

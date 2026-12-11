@@ -7,14 +7,17 @@ import { Refusal } from './act.ts'
 import { hostRunsWork } from './host-record.ts'
 import { clearStall, stopJob } from './job-control.ts'
 import { updateJob } from './job-write.ts'
-import { boardOf, loadJob, type Job } from './jobs.ts'
+import { CONTROL_BUT_NEWLINE, withBrief } from './card-rules.ts'
+import { validWorker } from './trust.ts'
+import { channelRefusal } from './start-refusals.ts'
+import { boardOf, JOB_LABEL, loadJob, type Job } from './jobs.ts'
 import { askIndex, ASKED } from './questions.ts'
 import { APPROVAL } from './routing.ts'
 
 type Env = Record<string, string | undefined>
 
 /** The actions that change work, which app/api/act takes only with the key. */
-export const WORK_ACTS: ReadonlySet<string> = new Set(['jobStop', 'jobRetry', 'checkAccept', 'takeOver'])
+export const WORK_ACTS: ReadonlySet<string> = new Set(['jobAdd', 'jobRestart', 'jobStop', 'jobRetry', 'checkAccept', 'takeOver'])
 
 export const WORK_DOWN = "parade's host isn't running work, so nothing was changed. Start it with pnpm dev, then try again."
 
@@ -42,9 +45,61 @@ export async function workAct(team: Board, ask: Record<string, unknown>, env: En
   if (!hostRunsWork(env)) throw new Refusal('down', WORK_DOWN)
   const job = await jobOf(team, ask.job, env)
   if (ask.do === 'jobStop') return stopJob(job.id, env)
+  if (ask.do === 'jobAdd') {
+    const text = ask.text
+    if (typeof text !== 'string' || !text.trim() || CONTROL_BUT_NEWLINE.test(text)) throw new Refusal('invalid', 'Enter a task without control characters.')
+    const why = await channelRefusal(team, job.channel, env)
+    if (why) throw new Refusal('channel', why)
+    let added: number | undefined
+    try {
+      await updateJob(job.id, async fresh => {
+        open(fresh)
+        const worker = fresh.tasks[0]?.worker
+        if (fresh.board !== job.board || fresh.channel !== job.channel || fresh.access !== 'sandboxed' || !worker || !validWorker(worker) || fresh.tasks.some(t => t.stage !== undefined)) {
+          throw new Refusal('unsupported', 'Only sandboxed work without stages can take an extra task.')
+        }
+        if (fresh.tasks.length !== ask.count) throw new Refusal('changed', 'The task list changed. Review it before adding another task.')
+        // Keep the channel budget unchanged. Publish the approval before the ready event.
+        const created = await team.taskCreate({
+          channel: fresh.channel, text: withBrief(text.trim(), fresh.brief),
+          labels: { [JOB_LABEL]: fresh.id }, hold: { kind: 'starting' },
+        })
+        added = created.task.id
+        fresh.tasks.push({ id: added, worker, check: null, verify: null })
+        if (fresh.outside?.length) fresh.outside.push(added)
+      }, env)
+    } catch (error) {
+      if (added) await team.taskCancel({ id: added }).catch(() => undefined)
+      throw error
+    }
+    if (!added) throw new Refusal('not_found', 'Work no longer available.')
+    try {
+      await team.taskUnblock({ id: added })
+    } catch (error) {
+      const current = await team.task(added)
+      if (current?.state === 'blocked' && current.hold?.kind === 'starting') {
+        await team.taskCancel({ id: added })
+        throw new Refusal('start_failed', `Could not start #${added}. The task was called off.`)
+      }
+      throw error
+    }
+    return { id: added }
+  }
   const id = taskOf(job, ask.task)
   const task = await team.task(id)
   switch (ask.do) {
+    case 'jobRestart': {
+      const updated = await updateJob(job.id, async fresh => {
+        open(fresh)
+        const run = fresh.runs[id]
+        if (fresh.board !== job.board || !run?.pid || run.state !== 'running' || run.run !== ask.run || (await team.task(id))?.state !== 'claimed') {
+          throw new Refusal('changed', 'That run has ended. Check the current task.')
+        }
+        run.restart = true
+      }, env)
+      if (!updated) throw new Refusal('not_found', 'Work no longer available.')
+      return { id, restarting: true }
+    }
     case 'jobRetry': {
       open(job)
       if (job.runs[id]?.stalled) {

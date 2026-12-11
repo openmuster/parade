@@ -12,7 +12,7 @@ import { config } from '../parade.config.ts'
 import { stateDir } from './activity.ts'
 import { GIT, GIT_ENV } from './guard-match.ts'
 import { boardOf, canonical, cardHash, hostRecord, JOB_LABEL, newJobId, saveJob, worktreeRootOf, type Job } from './jobs.ts'
-import { CONTROL, CONTROL_BUT_NEWLINE, DURATION, HOST } from './card-rules.ts'
+import { withBrief, CONTROL, CONTROL_BUT_NEWLINE, DURATION, HOST } from './card-rules.ts'
 import { allowedHosts, GUARDED, verifyCommand } from './run-args.ts'
 import { updateJob } from './job-write.ts'
 import { channelRefusal, muRefusal, secretsAtBase } from './start-refusals.ts'
@@ -62,7 +62,7 @@ function titled(text: string): { title: string; body?: string } | null {
   return text.startsWith(`${title}\n\n`) && body !== '' ? { title: title!, body } : null
 }
 
-const KEYS = ['title', 'channel', 'thread', 'repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'questions', 'outside', 'tasks']
+const KEYS = ['brief', 'title', 'channel', 'thread', 'repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'questions', 'outside', 'tasks']
 
 /**
  * A card, checked field by field. A relative repo is read from `folder`. A card without a budget or a timeout takes
@@ -79,6 +79,7 @@ export function readCardValue(input: unknown, folder: string): Card {
     return CONTROL.test(said) ? refuse(`the card's ${key} has a control character or a line break: the Start sheet shows it as it is`) : said
   }
   if (value.title !== undefined) text('title')
+  if (value.brief !== undefined && (typeof value.brief !== 'string' || !value.brief.trim() || CONTROL_BUT_NEWLINE.test(value.brief))) refuse('The shared brief must be nonempty text without control characters.')
   text('channel')
   if (value.thread !== undefined && !(typeof value.thread === 'number' && Number.isSafeInteger(value.thread) && value.thread > 0)) refuse("the card's thread must be a message id")
   text('repo')
@@ -258,6 +259,7 @@ export function sheetLines(card: Card, sha: string): string[] {
     ...(stages && stages.length > 1 ? [`  A stage before the last can't change guarded files (${GUARDED.join(', ')}): put such changes in the last stage.`] : []),
     '',
     `  Repo: ${card.repo}`,
+    ...(card.brief ? ['  Shared brief for every task', ...card.brief.split('\n').map(line => '    ' + line)] : []),
     ...(stages
       ? stages.flatMap((stage, index) => [
           `  Stage ${index + 1} · ${stage.length === 1 ? '1 task' : `${stage.length} tasks side by side`}, from ${index === 0 ? card.base : `stage ${index} merged`}`,
@@ -298,7 +300,7 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
         stages: stages.map((stage) => stage.map((at) => {
           const task = card.tasks[at]!
           const verify = verifyOf(task)
-          return { ...titled(task.text)!, assignee: task.worker, labels: { [JOB_LABEL]: id }, ...(verify ? { check: { command: verify, attempts: ATTEMPTS } } : {}) }
+          return { ...titled(withBrief(task.text, card.brief))!, assignee: task.worker, labels: { [JOB_LABEL]: id }, ...(verify ? { check: { command: verify, attempts: ATTEMPTS } } : {}) }
         })),
       })
       // In the card's order, each with its stage, from 1.
@@ -317,7 +319,7 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
         const verify = verifyOf(task)
         const created = await board.taskCreate({
           channel: card.channel,
-          text: task.text,
+          text: withBrief(task.text, card.brief),
           labels: { [JOB_LABEL]: id },
           ...(verify ? { check: { command: verify, attempts: ATTEMPTS } } : {}),
           hold,
@@ -326,7 +328,7 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
         held.push(created.task.id)
       }
     }
-    const approved = { board: here, channel: card.channel, ...(card.thread === undefined ? {} : { thread: card.thread }), repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
+    const approved = { board: here, ...(card.brief ? { brief: card.brief } : {}), channel: card.channel, ...(card.thread === undefined ? {} : { thread: card.thread }), repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
     // Text from outside: every task is marked from the start, so the host never trusts its check (lib/run-args.ts).
     saveJob({ id, ...approved, ref: card.base, card: cardHash(approved), approvedAt: new Date().toISOString(), answers: {}, runs: {}, escalated: [], closed: false, ...(card.outside ? { outside: made.map((task) => task.id) } : {}) }, env)
   } catch (error) {

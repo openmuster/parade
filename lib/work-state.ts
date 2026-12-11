@@ -23,6 +23,8 @@ export type WorkTaskState = 'working' | 'lead' | 'needs' | 'checkFailed' | 'stop
 export const URGENCY: readonly WorkTaskState[] = ['needs', 'checkFailed', 'stopped', 'lead', 'working', 'waiting', 'done']
 
 export type WorkTask = {
+  runNumber?: number
+  restarting?: boolean
   id: number
   title: string
   state: WorkTaskState
@@ -50,7 +52,7 @@ export type WorkTask = {
   retry?: 'stall' | 'reopen' | null
 }
 
-export type WorkSummary = { id: string; title: string; channel: string; thread: number | null; closed: boolean; questions: 'lead' | 'owner'; state: WorkTaskState; tasks: WorkTask[] }
+export type WorkSummary = { add?: { worker: string; budget: number; timeout: string; brief?: string }; id: string; title: string; channel: string; thread: number | null; closed: boolean; questions: 'lead' | 'owner'; state: WorkTaskState; tasks: WorkTask[] }
 
 /** What the rail draws of a work. */
 export type WorkBrief = Pick<WorkSummary, 'id' | 'title' | 'state'>
@@ -164,7 +166,7 @@ export function taskState(input: { job: Job; entry: JobTask; task: Task | null; 
   // Claimed: working while its recorded run lives. A run recorded and gone left its claim behind.
   // Its claim lapses with its lease, and the host starts it again then: nothing for Restart to do meanwhile.
   if (run && (run.state === 'exited' || !live)) return { ...base, state: 'stopped', line: lineOf(said.worker) || 'Its run ended', retry: null, ...exit }
-  return { ...base, state: 'working', line: lineOf(said.worker) || (task.verifying ? 'Checking' : 'Working') }
+  return { ...base, ...(run?.state === 'running' ? { runNumber: run.run, restarting: !!run.restart } : {}), state: 'working', line: lineOf(said.worker) || (task.verifying ? 'Checking' : 'Working') }
 }
 
 /** A work's state: its most urgent task's. A work with no tasks is done. */
@@ -246,7 +248,10 @@ async function readWork(team: Board, env: Env, now: number): Promise<WorkSummary
     })
     const root = job.thread !== undefined ? thread(job.thread) : null
     const title = lineOf(root ? titleOf(root.message.text) : first) || job.channel
-    return { id: job.id, title, channel: job.channel, thread: job.thread ?? null, closed: job.closed, questions: job.questions, state: workState(tasks), tasks }
+    const add = !job.closed && job.access === 'sandboxed' && job.tasks[0] && job.tasks.every(t => !t.stage)
+      ? { worker: job.tasks[0].worker, budget: job.budget, timeout: job.timeout, brief: job.brief && redact(job.brief) }
+      : undefined
+    return { add, id: job.id, title, channel: job.channel, thread: job.thread ?? null, closed: job.closed, questions: job.questions, state: workState(tasks), tasks }
   })
 }
 

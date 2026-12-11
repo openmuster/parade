@@ -397,6 +397,25 @@ describe('supervisor', () => {
     expect(logs.some((line) => line.includes(`#${as}`) && line.includes('"lead"'))).toBe(true)
   }, SLOW)
 
+  it('restarts the selected run once without closing the work', async () => {
+    const id = await task('Start over')
+    await preAnswer(id)
+    const j = job([id])
+    mode = 'hold'
+    linger = '30'
+    const s = make()
+    follow(s)
+    await s.start()
+    await until('first worker', () => existsSync(startedFile))
+    const [first] = s.live()
+    linger = '0'
+    await updateJob(j.id, fresh => { fresh.runs[id]!.restart = true }, env)
+    await until('replacement worker', async () => (await stateOf(id)) === 'completed')
+    expect(gone(first!)).toBe(true)
+    expect(count(launches, id)).toBe(2)
+    expect(loadJob(j.id, env)?.runs[id]?.restart).toBeUndefined()
+  }, SLOW)
+
   it('kills a trusted run when outside text lands mid-run, and relaunches it without trust', async () => {
     const id = await checked('trusted until a stranger speaks', 'node -e 0')
     await preAnswer(id)

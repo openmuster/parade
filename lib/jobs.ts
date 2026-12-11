@@ -42,6 +42,7 @@ export type Job = {
    */
   board: string
   channel: string
+  brief?: string
   /** The work thread lead proposed it in (lib/work-thread.ts), when it was started from lead's proposal. */
   thread?: number
   /** Absolute path. */
@@ -69,7 +70,7 @@ export type Job = {
    * Per task, its latest run. `exit` is the code it exited with, when this host saw it; `stalled` means the supervisor
    * gave up relaunching it; `token`, the id of the serve token the run was started with, revoked once no live run holds it.
    */
-  runs: Record<number, { pid: number | null; run: number; state: 'running' | 'exited'; exit?: number; stalled?: true; token?: string }>
+  runs: Record<number, { pid: number | null; run: number; state: 'running' | 'exited'; exit?: number; stalled?: true; restart?: true; token?: string }>
   /** Task ids escalated to the owner. */
   escalated: number[]
   /**
@@ -190,6 +191,7 @@ export function loadJob(id: string, env?: Env): Job | null {
     if (job === null || typeof job !== 'object' || job.id !== id || !Array.isArray(job.tasks) || typeof job.closed !== 'boolean') return null
     // A job that doesn't say which board it is for is no job: its task ids could name any board's tasks.
     if (typeof job.board !== 'string' || job.board === '') return null
+    if (job.brief !== undefined && typeof job.brief !== 'string') return null
     // A task that isn't an object with an id would throw in jobOfTask, which reads every task of every open job.
     if (!job.tasks.every((task) => task !== null && typeof task === 'object' && typeof task.id === 'number')) return null
     // The supervisor compares it with the board's check: anything but a command or null is no job.

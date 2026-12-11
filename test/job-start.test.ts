@@ -11,7 +11,7 @@ import { hostRecord } from '../lib/engine.ts'
 import { boardOf } from '../lib/jobs.ts'
 import { startServe, type Served } from '../lib/serve.ts'
 import { GUARDED } from '../lib/run-args.ts'
-import { issueNonce, NONCE_MS, NONCES_MAX, readCardValue, sheetHash, sheetLines, takeNonce, type Card } from '../lib/job-start.ts'
+import { createJob, issueNonce, NONCE_MS, NONCES_MAX, readCardValue, sheetHash, sheetLines, takeNonce, type Card } from '../lib/job-start.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const MU = join(ROOT, 'node_modules', '.bin', 'mu')
@@ -304,4 +304,26 @@ describe('the nonce', () => {
     expect(sheetHash(filled, sha)).not.toBe(sheetHash(card(), sha))
     expect(filled.repo).toBe(repo)
   })
+})
+
+it('binds the shared brief to the sheet and rejects hidden control characters', () => {
+  const card = readCardValue({ ...fixture(), brief: 'Use UTC\nKeep URLs.' }, root)
+  expect(sheetLines(card, sha).join('\n')).toContain('Use UTC\n    Keep URLs.')
+  expect(sheetHash(card, sha)).not.toBe(sheetHash({ ...card, brief: 'changed' }, sha))
+  expect(() => readCardValue({ ...fixture(), brief: 'bad\u202e' }, root)).toThrow(/brief/)
+})
+
+it.each([true, false])('delivers the shared brief to every task (staged %s)', async staged => {
+  const team = board({ dir: env.MUSTER_DIR! })
+  try {
+    const card = readCardValue({ ...fixture(), brief: 'Use UTC.', tasks: [
+      { text: 'First', worker: 'worker', check: null },
+      { text: 'Second\n\nDetails', worker: 'worker', check: null, ...(staged ? { waitsOn: [0] } : {}) },
+    ] }, root)
+    const result = await createJob(team, card, sha, env)
+    const texts = await Promise.all(result.tasks.map(async id => (await team.readThread({ id })).message.text))
+    expect(texts).toEqual(['First\n\nShared brief\nUse UTC.', 'Second\n\nDetails\n\nShared brief\nUse UTC.'])
+  } finally {
+    team.close()
+  }
 })

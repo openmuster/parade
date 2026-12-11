@@ -18,3 +18,6 @@ export const DURATION = /^\d+[smhd]$/
 
 /** A muster profile's shape: lowercase, no spaces. Which profiles may work is the server's to say (lib/trust.ts validWorker). */
 export const PROFILE = /^[a-z0-9][a-z0-9_-]{0,63}$/
+
+export const withBrief = (text: string, brief?: string) =>
+  brief ? `${text}\n\nShared brief\n${brief}` : text
