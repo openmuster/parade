@@ -47,7 +47,10 @@ import { usePickedAgents } from '@/hooks/use-picked-agents'
 import { useAgents } from '@/hooks/use-agents'
 import { pickedLabel, withAgents } from '@/lib/agent-filter'
 import { UnreadBell, UnreadCount } from '@/components/Unread'
-import { Channels } from '@/components/Channels'
+import { Channels, WorkList } from '@/components/Channels'
+import { NoWorkThread, WorkView } from '@/components/WorkView'
+import type { WorkActions } from '@/components/cards/WorkTaskCard'
+import { useJobs } from '@/hooks/use-jobs'
 import { KeySheet } from '@/components/Keys'
 import { Palette } from '@/components/Palette'
 import { useNarrow } from '@/hooks/use-narrow'
@@ -61,13 +64,17 @@ type Tab = 'chat' | 'preview' | 'canvas'
 const fromUrl = (): View => {
   const query = new URLSearchParams(location.search)
   const thread = Number(query.get('t'))
-  return { channel: query.get('c'), thread: Number.isInteger(thread) && thread > 0 ? thread : null, board: query.get('v') === 'board', pages: pagesOf(query.get('p') ?? 1), list: listOf(query.get('v')), files: query.get('v') === 'files' }
+  const work = query.get('v') === 'work' ? query.get('w') : null
+  return { channel: query.get('c'), thread: Number.isInteger(thread) && thread > 0 ? thread : null, board: query.get('v') === 'board', pages: pagesOf(query.get('p') ?? 1), list: listOf(query.get('v')), files: query.get('v') === 'files', work: work || null }
 }
 const toUrl = (view: View): string => {
   const query = new URLSearchParams()
   if (view.channel) query.set('c', view.channel)
   if (view.thread) query.set('t', String(view.thread))
-  if (view.board) query.set('v', 'board')
+  if (view.work) {
+    query.set('v', 'work')
+    query.set('w', view.work)
+  } else if (view.board) query.set('v', 'board')
   else if (view.files) query.set('v', 'files')
   else if (view.list) query.set('v', view.list)
   if ((view.pages ?? 1) > 1) query.set('p', String(view.pages))
@@ -77,9 +84,9 @@ const toUrl = (view: View): string => {
 /** The board stays under a thread opened from it, in the drawer: it is read with the thread. */
 const showsBoard = (view: View): boolean => view.board
 /** Whether a view is a channel's list of threads, where a jump to a date lands. */
-const listsThreads = (view: View): boolean => view.thread === null && !view.board && !view.list && !view.files
+const listsThreads = (view: View): boolean => view.thread === null && !view.board && !view.list && !view.files && !view.work
 /** Whether two views are of the same place, however far back they read: going further back is not going elsewhere. */
-const samePlace = (a: View | null, b: View): boolean => !!a && a.channel === b.channel && a.thread === b.thread && a.board === b.board && (a.list ?? null) === (b.list ?? null) && !!a.files === !!b.files
+const samePlace = (a: View | null, b: View): boolean => !!a && a.channel === b.channel && a.thread === b.thread && a.board === b.board && (a.list ?? null) === (b.list ?? null) && !!a.files === !!b.files && (a.work ?? null) === (b.work ?? null)
 
 // The key in the link is traded for a cookie once per page load, and everything that reads the board waits
 // for that trade: React runs an effect twice in development, and the second run must not read ahead of it.
@@ -257,6 +264,15 @@ export function App() {
     history.pushState(null, '', toUrl(next))
     setView(next)
   }
+  // A work's view (spec section 7): its work thread beside its tasks. The work list is read only by a page with the key.
+  const working = view?.work ?? null
+  const jobs = useJobs(snapshot?.cursor ?? null, working !== null)
+  const works = jobs.list?.jobs ?? []
+  const work = working ? (works.find((entry) => entry.id === working) ?? null) : null
+  const openWork = (id: string) => {
+    const found = works.find((entry) => entry.id === id)
+    if (found) go({ channel: found.channel, thread: found.thread, board: false, work: found.id })
+  }
   /** Goes to a thread, at one of its replies when given one (`#m<id>`). */
   const goTo = (next: View, reply: number | null) => {
     history.pushState(null, '', toUrl(next) + (reply ? `#m${reply}` : ''))
@@ -286,8 +302,8 @@ export function App() {
     opening()
     go(withThread(view, channel, to, thread))
   }
-  /** Closes the drawer, back to what was under it. */
-  const closeThread = () => view && go(withoutThread(view, channel))
+  /** Closes the drawer, back to what was under it. A work's thread closes the work's view, to its channel. */
+  const closeThread = () => view && go(view.work ? { channel, thread: null, board: false } : withoutThread(view, channel))
   // A list covers the channel: what is under it isn't being looked at, so it isn't marked read. A thread opens over its channel instead.
   const listing = view && view.thread === null ? (view.list ?? null) : null
   // The channel's files cover its list the same way; a thread opened from them opens beside them.
@@ -541,15 +557,73 @@ export function App() {
   // A thread asked for whose read hasn't landed: its drawer is drawn at once, empty, so the channel takes its width
   // at the click. A thread the board doesn't have lands as no thread, and the drawer goes.
   const reading = open === null && !!view?.thread && side === 'thread' && state.view !== keyOf(snapshot)
-  const drawer = (open !== null || reading) && side === 'thread'
+  // A work's view draws its thread and its tasks itself, and nothing of the channel's.
+  const drawer = !working && (open !== null || reading) && side === 'thread'
   // Only the channel, or what covers it: nothing beside, unless a thread is open over it.
-  const wide = (board || !!listing || filing) && !open && !reading
-  const pane = !wide && !drawer
+  const wide = !working && (board || !!listing || filing) && !open && !reading
+  const pane = !working && !wide && !drawer
   // The drawer is never narrower than either side's minimum (lib/split.ts): on a small window it takes from the channel.
-  const columns = wide ? 'grid-cols-[var(--rail)_minmax(0,1fr)]' : drawer ? 'grid-cols-[var(--rail)_minmax(0,var(--thread,1.5fr))_minmax(320px,1fr)]' : 'grid-cols-[var(--rail)_minmax(0,var(--thread,1fr))_minmax(0,1.15fr)]'
+  const columns = working ? 'grid-cols-[var(--rail)_minmax(0,var(--thread,1fr))_minmax(360px,1.1fr)]' : wide ? 'grid-cols-[var(--rail)_minmax(0,1fr)]' : drawer ? 'grid-cols-[var(--rail)_minmax(0,var(--thread,1.5fr))_minmax(320px,1fr)]' : 'grid-cols-[var(--rail)_minmax(0,var(--thread,1fr))_minmax(0,1.15fr)]'
   const showTab = (next: Tab) => {
     setTab(next)
     setSide(next === 'chat' ? 'thread' : 'pane')
+  }
+
+  /** The open thread, in the drawer beside its channel, or on the left of a work's view. */
+  const threadDrawer = (open: NonNullable<typeof snapshot.open>) => (
+    <ThreadDrawer
+      key={open.message.id}
+      open={open}
+      channel={where}
+      cursor={snapshot.cursor}
+      members={members}
+      me={snapshot.me}
+      asked={asked}
+      agents={agentList}
+      canAnswer={!!asked && !answering(state.pending, open.message.id)}
+      restore={restore?.thread === open.message.id ? restore : null}
+      pending={replying}
+      divider={unread.divider}
+      draft={draftKey(me, channel, open.message.id)}
+      show={show}
+      change={act}
+      react={(id, emoji, remove) => void act({ do: 'react', id, emoji, remove })}
+      markUnread={unread.markUnread}
+      work={{
+        cantStart: runsWork ? null : "Starting needs parade's host running work, and this page opened with parade's key.",
+        ask: (text) => act({ do: 'reply', to: open.message.id, text: `@[${me}+${LEAD}] ${text}` }),
+        onStarted: started,
+      }}
+      onSend={(text, attachments) => void send(open.message.id, text, attachments)}
+      onAnswer={(text) => asked && void send(open.message.id, text, [], asked.seq)}
+      onRetry={(entry) => void retry(entry)}
+      onReply={(entry) => void sendAsReply(entry)}
+      onDiscard={discard}
+      onMove={(to) => void moveTask(open.message.id, to)}
+      onCancel={() => void act({ do: 'task-cancel', id: open.message.id })}
+      onPreview={() => showTab('preview')}
+      onClose={closeThread}
+    />
+  )
+  const workActions: Omit<WorkActions, 'off'> = {
+    act: async (body) => {
+      const done = await act<unknown>(body)
+      if (done) toast(body.do === 'jobStop' ? 'Work stopped' : body.do === 'takeOver' ? `#${body.task} is yours to answer` : body.do === 'checkAccept' ? `#${body.task} is accepted` : `#${body.task} runs again`)
+      await jobs.refresh()
+      return done
+    },
+    answer: async (task, text, asked) => {
+      const done = await act<unknown>({ do: 'answer', id: task, text, asked })
+      if (done) toast(`#${task} is answered`)
+      await jobs.refresh()
+      return done
+    },
+    askLead: work?.thread ? (task, text) => act({ do: 'reply', to: work.thread!, text: `@[${me}+${LEAD}] About #${task}: ${text}` }) : null,
+    openTask: (task) => {
+      if (!work) return
+      opening()
+      go({ channel: work.channel, thread: task, board: true })
+    },
   }
 
   return (
@@ -575,9 +649,15 @@ export function App() {
               <SidebarGroup className="[scrollbar-width:none] max-md:order-3 max-md:flex max-md:w-full max-md:flex-row max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:p-0">
                 <SidebarGroupLabel className="max-md:hidden">Channels</SidebarGroupLabel>
                 <NewChannel onCreate={createChannel} className="absolute top-2.5 right-2 max-md:hidden pointer-coarse:top-1 pointer-coarse:right-0.5" />
-                <Channels paths={railChannels} current={listing ? null : channel} unread={unread.channel} onOpen={(path) => go({ channel: path, thread: null, board, files: filing })} />
+                <Channels paths={railChannels} current={listing || working ? null : channel} unread={unread.channel} onOpen={(path) => go({ channel: path, thread: null, board, files: filing })} />
                 <NewChannel onCreate={createChannel} className="size-(--tap) md:hidden" />
               </SidebarGroup>
+              {works.length > 0 && (
+                <SidebarGroup className="py-0 max-md:order-3 max-md:flex max-md:w-full max-md:flex-row max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:p-0">
+                  <SidebarGroupLabel className="max-md:hidden">Work</SidebarGroupLabel>
+                  <WorkList works={works} current={working} onOpen={openWork} />
+                </SidebarGroup>
+              )}
             </SidebarContent>
             {!wide && (
               <Tabs value={tab} onValueChange={(next) => next && showTab(next as Tab)} className="order-4 w-full md:hidden">
@@ -620,7 +700,14 @@ export function App() {
         </section>
       )}
       {/* On a phone the drawer lies over the channel: the channel stays as it was under it, out of reach until it closes. */}
-      <section className={cn(panel, 'stream', listing && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>
+      {working && (
+        <>
+          {open ? threadDrawer(open) : view?.thread ? <ThreadDrawerOpening channel={where} onClose={closeThread} /> : <NoWorkThread channel={work?.channel ?? where} onChannel={() => go({ channel: work?.channel ?? where, thread: null, board: false })} />}
+          <Resizer key="work" label="Resize the work thread and its tasks" onChange={setSplit} />
+          <WorkView id={working} work={work} loaded={jobs.list !== null || jobs.refused} hostDown={jobs.list?.hostDown ?? false} actions={workActions} live={<Live live={state.live} notice={notice} />} />
+        </>
+      )}
+      <section className={cn(panel, 'stream', (listing || working) && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>
         <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
           <div className="min-w-0 flex-1">
             <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">
@@ -694,41 +781,7 @@ export function App() {
       {/* One element after the handle, which measures its neighbours: the drawer, or the pane. */}
       {!wide && <Resizer key={drawer ? 'thread' : 'pane'} label={drawer ? 'Resize the channel and the thread' : 'Resize the channel and the preview'} onChange={setSplit} />}
       {drawer && !open && <ThreadDrawerOpening channel={where} onClose={closeThread} />}
-      {drawer && open && (
-        <ThreadDrawer
-          key={open.message.id}
-          open={open}
-          channel={where}
-          cursor={snapshot.cursor}
-          members={members}
-          me={snapshot.me}
-          asked={asked}
-          agents={agentList}
-          canAnswer={!!asked && !answering(state.pending, open.message.id)}
-          restore={restore?.thread === open.message.id ? restore : null}
-          pending={replying}
-          divider={unread.divider}
-          draft={draftKey(me, channel, open.message.id)}
-          show={show}
-          change={act}
-          react={(id, emoji, remove) => void act({ do: 'react', id, emoji, remove })}
-          markUnread={unread.markUnread}
-          work={{
-            cantStart: runsWork ? null : "Starting needs parade's host running work, and this page opened with parade's key.",
-            ask: (text) => act({ do: 'reply', to: open.message.id, text: `@[${me}+${LEAD}] ${text}` }),
-            onStarted: started,
-          }}
-          onSend={(text, attachments) => void send(open.message.id, text, attachments)}
-          onAnswer={(text) => asked && void send(open.message.id, text, [], asked.seq)}
-          onRetry={(entry) => void retry(entry)}
-          onReply={(entry) => void sendAsReply(entry)}
-          onDiscard={discard}
-          onMove={(to) => void moveTask(open.message.id, to)}
-          onCancel={() => void act({ do: 'task-cancel', id: open.message.id })}
-          onPreview={() => showTab('preview')}
-          onClose={closeThread}
-        />
-      )}
+      {drawer && open && threadDrawer(open)}
       {pane && (
         <section className={cn(panel, 'pane')} aria-label="Preview and canvas">
           <Tabs value={paneTab} onValueChange={(next) => next && setTab(next as Tab)} className="min-h-0 flex-1 gap-0">

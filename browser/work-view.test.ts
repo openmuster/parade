@@ -1,0 +1,222 @@
+// The work view (spec section 7): a work's thread beside its tasks, each in its state with its one main action, and
+// the rail's Work list. The page runs under `next dev` on a board in a temporary folder, as browser/proposal.test.ts
+// runs it. GET /api/jobs and POST /api/act are answered here (Playwright's page.route), so each state can be drawn
+// without running work: test/jobs-list.test.ts and test/job-act.test.ts test the routes themselves.
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { chromium, type Browser, type Page, type Route } from 'playwright'
+import { board, type Board } from '@openmuster/muster'
+import type { WorkList, WorkSummary, WorkTask } from '../lib/work-state.ts'
+
+const ROOT = join(import.meta.dirname, '..')
+
+const freePort = (): Promise<number> =>
+  new Promise((done) => {
+    const probe = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as { port: number }
+      probe.close(() => done(port))
+    })
+  })
+
+let dir: string
+let url: string
+let server: ChildProcess
+let team: Board
+let me: string
+let browser: Browser
+let channel: string
+let root: number
+const problems: string[] = []
+
+const KEY = 'browser-key-0123456789abcdef'
+const JOB = 'job-mz1a2b-abcd'
+
+/** Opens the page at `path`; `before` runs first, to set up its routes before the page asks anything. */
+async function open(path: string, keyed = true, before: (page: Page) => void = () => undefined): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width: 1400, height: 1000 } })
+  if (keyed) await context.addCookies([{ name: 'parade_key', value: KEY, url }])
+  const page = await context.newPage()
+  page.on('close', () => void context.close().catch(() => undefined))
+  page.on('pageerror', (error) => problems.push(error.message))
+  before(page)
+  await page.goto(`${url}${path}`)
+  await page.locator('.live.on:visible').first().waitFor()
+  return page
+}
+
+const since = new Date(Date.now() - 125_000).toISOString()
+const tasks = (): WorkTask[] => [
+  { id: 11, title: 'Read the pager', state: 'working', line: 'Reading src/pager.ts' },
+  { id: 12, title: 'Pick a cap', state: 'lead', line: 'Raise the cap, or ship without marks?', since },
+  {
+    id: 13, title: 'Ship the marks', state: 'needs', line: 'Raise the cap, or ship without marks?', asked: 77,
+    escalation: { question: 'Raise the core wasm cap by 3 KB, or ship without web signer marks?', reason: null, options: [{ label: 'Raise the cap', leadsTo: 'marks on web, merge today' }, { label: 'Marks off on web', leadsTo: 'no cap change' }], pick: 1 },
+  },
+  { id: 14, title: 'Fix the tests', state: 'checkFailed', line: 'FAIL src/pager.test.ts', attempt: 3, attempts: 3, check: 'pnpm test' },
+  { id: 15, title: 'Write the docs', state: 'stopped', line: 'the agent exited 137', exit: 137 },
+  { id: 16, title: 'Then the notes', state: 'waiting', line: 'Waiting on #15' },
+  { id: 17, title: 'Trim the bundle', state: 'done', line: 'Bundle down 2 KB', branch: 'muster/1a2b3c4d/17' },
+]
+const workOf = (over: Partial<WorkSummary> = {}): WorkSummary => ({ id: JOB, title: 'Show who signed each change', channel, thread: root, closed: false, questions: 'lead', state: 'needs', tasks: tasks(), ...over })
+
+/** Answers GET /api/jobs with `list()`, read at each ask, and POST /api/act, keeping what the page sent. */
+function routes(page: Page, list: () => WorkList) {
+  const sent: Record<string, unknown>[] = []
+  const reply = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: body }) })
+  void page.route('**/api/jobs', (route) => reply(route, list()))
+  void page.route('**/api/act', (route) => {
+    sent.push(route.request().postDataJSON() as Record<string, unknown>)
+    return reply(route, {})
+  })
+  return sent
+}
+
+const card = (page: Page, id: number) => page.locator(`li.work-task[data-task="${id}"]`)
+const workPath = () => `/?c=${encodeURIComponent(channel)}&t=${root}&v=work&w=${JOB}`
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'parade-work-view-'))
+  mkdirSync(join(dir, 'state'))
+  url = `http://127.0.0.1:${Number(process.env.PARADE_PORT) || (await freePort())}`
+  team = board({ dir: join(dir, 'board') })
+  me = (await team.whoami()).principal
+  channel = 'dev/signers'
+  root = (await team.post({ channel, text: 'Show who signed each change\n\nWith keys checked against the account directory.' })).id
+  server = spawn(join(ROOT, 'node_modules', '.bin', 'next'), ['dev', '-H', '127.0.0.1', '-p', new URL(url).port], {
+    cwd: ROOT,
+    detached: true,
+    stdio: 'ignore',
+    env: { ...process.env, MUSTER_DIR: join(dir, 'board'), MUSTER_CONFIG: join(dir, 'config'), NEXT_TELEMETRY_DISABLED: '1', PARADE_STATE: join(dir, 'state'), PARADE_KEY: KEY },
+  })
+  for (let tries = 0; tries < 240; tries++) {
+    if (await fetch(`${url}/api/snapshot`).then((response) => response.ok, () => false)) break
+    await new Promise((wait) => setTimeout(wait, 500))
+  }
+  browser = await chromium.launch()
+})
+
+afterAll(async () => {
+  await browser?.close()
+  if (server?.pid) process.kill(-server.pid, 'SIGTERM')
+  team?.close()
+  rmSync(dir, { recursive: true, force: true })
+  expect(problems).toEqual([])
+})
+
+describe('the work view', () => {
+  it('draws the work thread beside its tasks, each state with its look and its one main action', async () => {
+    const page = await open(workPath(), true, (at) => routes(at, () => ({ hostDown: false, jobs: [workOf()] })))
+    await card(page, 11).waitFor()
+    // The work thread, on the left.
+    await page.locator('aside.drawer').getByText('With keys checked against the account directory.').waitFor()
+    expect(await page.getByRole('region', { name: 'Work' }).getByRole('heading').innerText()).toBe('Show who signed each change')
+
+    const buttons = async (id: number) => (await card(page, id).getByRole('group', { name: `What to do with #${id}` }).getByRole('button').allInnerTexts()).map((text) => text.trim())
+    expect(await card(page, 11).getAttribute('data-state')).toBe('working')
+    expect(await card(page, 11).innerText()).toContain('Reading src/pager.ts')
+    expect(await buttons(11)).toEqual(['Stop work'])
+    expect(await card(page, 12).innerText()).toMatch(/lead is deciding \(2m\)/)
+    expect(await buttons(12)).toEqual(['Take over'])
+    expect(await buttons(13)).toEqual([])
+    await card(page, 13).getByRole('group', { name: 'Needs your answer on #13' }).waitFor()
+    expect(await card(page, 14).innerText()).toContain('attempt 3 of 3')
+    expect(await card(page, 14).innerText()).toContain('FAIL src/pager.test.ts')
+    expect(await buttons(14)).toEqual(['Retry', 'Accept anyway'])
+    expect(await card(page, 14).getByRole('button', { name: 'Retry' }).isEnabled()).toBe(true)
+    // Muster fails a task whose check used its attempts: there is no hold for Accept anyway, and it says so.
+    expect(await card(page, 14).getByRole('button', { name: 'Accept anyway' }).isDisabled()).toBe(true)
+    expect(await card(page, 14).locator('.off').innerText()).toMatch(/failed for good/)
+    expect(await card(page, 15).innerText()).toContain('exit 137')
+    expect(await buttons(15)).toEqual(['Restart'])
+    expect(await buttons(16)).toEqual([])
+    expect(await card(page, 16).innerText()).toContain('Waiting on #15')
+    expect(await card(page, 17).locator('code').innerText()).toBe('muster/1a2b3c4d/17')
+
+    // Every card but the one asking keeps the same height, whatever its state.
+    const heights = new Set<number>()
+    for (const id of [11, 12, 14, 15, 16, 17]) heights.add(Math.round((await card(page, id).boundingBox())!.height))
+    expect([...heights]).toHaveLength(1)
+
+    // The rail lists the work with its state.
+    const rail = page.getByRole('navigation').getByRole('button', { name: 'Show who signed each change: Needs you' })
+    expect(await rail.getAttribute('data-state')).toBe('needs')
+    expect(await rail.getAttribute('aria-current')).toBe('true')
+    await page.close()
+  })
+
+  it('shows the escalated question with lead\'s pick, answers it through act, asks lead in the work thread, and acts on the rest', async () => {
+    let sent: Record<string, unknown>[] = []
+    const page = await open(workPath(), true, (at) => (sent = routes(at, () => ({ hostDown: false, jobs: [workOf()] }))))
+    const question = card(page, 13).getByRole('group', { name: 'Needs your answer on #13' })
+    await question.waitFor()
+    expect(await question.innerText()).toContain('Raise the core wasm cap by 3 KB, or ship without web signer marks?')
+    expect(await question.innerText()).toContain('(lead’s pick)')
+    // Lead's pick is picked to start with.
+    await question.getByRole('button', { name: 'Answer B' }).waitFor()
+    await question.getByRole('radio', { name: /Raise the cap/ }).click()
+    await question.getByRole('textbox').fill('Merge it today.')
+    await question.getByRole('textbox').press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter')
+    await expect.poll(() => sent.filter((body) => body.do === 'answer')).toEqual([{ do: 'answer', id: 13, text: 'A. Raise the cap\n\nMerge it today.', asked: 77 }])
+
+    await question.getByRole('textbox').fill('Is B safe for the old signers?')
+    await question.getByRole('button', { name: 'Ask lead' }).click()
+    // In the work thread, naming the task: lead is never woken in a task's thread by a person.
+    await expect.poll(() => sent.filter((body) => body.do === 'reply')).toEqual([{ do: 'reply', to: root, text: `@[${me}+parade-lead] About #13: Is B safe for the old signers?` }])
+
+    await card(page, 12).getByRole('button', { name: 'Take over' }).click()
+    await card(page, 14).getByRole('button', { name: 'Retry' }).click()
+    await card(page, 15).getByRole('button', { name: 'Restart' }).click()
+    // Stop is the whole work's, and asks once more.
+    await card(page, 11).getByRole('button', { name: 'Stop work' }).click()
+    await card(page, 11).getByRole('button', { name: 'Stop all 7 tasks' }).click()
+    await expect.poll(() => sent.filter((body) => body.do !== 'answer' && body.do !== 'reply')).toEqual([
+      { do: 'takeOver', job: JOB, task: 12 },
+      { do: 'jobRetry', job: JOB, task: 14 },
+      { do: 'jobRetry', job: JOB, task: 15 },
+      { do: 'jobStop', job: JOB },
+    ])
+    await page.close()
+  })
+
+  it('with the host down, says so in a banner, and every action is off with the reason, the cards where they were', async () => {
+    let down = false
+    let sent: Record<string, unknown>[] = []
+    const page = await open(workPath(), true, (at) => (sent = routes(at, () => ({ hostDown: down, jobs: [workOf()] }))))
+    await card(page, 11).waitFor()
+    const before = await Promise.all([11, 13, 17].map(async (id) => (await card(page, id).boundingBox())!.y))
+    down = true
+    // The view reads the list again on a timer: a host stopping is no board event.
+    const banner = page.getByRole('alert').filter({ hasText: "parade's host isn't running" })
+    await banner.waitFor({ timeout: 15_000 })
+    const after = await Promise.all([11, 13, 17].map(async (id) => (await card(page, id).boundingBox())!.y))
+    expect(after).toEqual(before)
+    for (const id of [11, 12, 13, 14, 15]) {
+      const all = card(page, id).getByRole('button', { name: /Stop work|Take over|Answer|Ask lead|Retry|Accept anyway|Restart/ })
+      for (const button of await all.all()) expect(await button.isDisabled(), `#${id} ${await button.innerText()}`).toBe(true)
+      expect(await card(page, id).locator('.off').innerText()).toContain("parade's host isn't running")
+    }
+    await card(page, 13).getByRole('textbox').fill('B')
+    expect(await card(page, 13).getByRole('button', { name: /^Answer/ }).isDisabled()).toBe(true)
+    expect(sent).toEqual([])
+    await page.close()
+  })
+
+  it('opens a work from the rail, and shows no Work list to a page without the key', async () => {
+    const page = await open(`/?c=${encodeURIComponent(channel)}`, true, (at) => routes(at, () => ({ hostDown: false, jobs: [workOf({ state: 'working', tasks: tasks().slice(0, 1) })] })))
+    await page.getByRole('navigation').getByRole('button', { name: 'Show who signed each change: Working' }).click()
+    await card(page, 11).waitFor()
+    expect(new URL(page.url()).searchParams.get('w')).toBe(JOB)
+    await page.close()
+
+    // The real route: no key, no list.
+    const keyless = await open(`/?c=${encodeURIComponent(channel)}`, false)
+    await keyless.waitForTimeout(1500)
+    expect(await keyless.getByRole('navigation').getByRole('list', { name: 'Work' }).count()).toBe(0)
+    expect(await keyless.locator('[data-work]').count()).toBe(0)
+    await keyless.close()
+  })
+})
