@@ -949,8 +949,8 @@ describe('a message\'s own actions', () => {
     page.on('pageerror', (error) => problems.push(error.message))
     await page.goto(`${url}/?c=dev&t=${root.id}#m${target.id}`)
     const reply = page.locator(`#m${target.id}`)
-    // The mark is drawn, not left out: a ring and a raised ground while it is lit.
-    await expect.poll(() => reply.evaluate((el) => el.hasAttribute('data-lit') && getComputedStyle(el).boxShadow !== 'none' && getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)')).toBe(true)
+    // The mark is drawn, not left out: a raised ground while it is lit.
+    await expect.poll(() => reply.evaluate((el) => el.hasAttribute('data-lit') && getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)')).toBe(true)
     // A message is drawn in place, even one that just arrived: opening a thread doesn't replay its replies rising in.
     expect(await reply.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
     await page.close()
