@@ -343,8 +343,9 @@ function NewTask(props: { open: boolean; backlog: boolean; channel: string; onCl
                 onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void make(props.backlog) } }}
                 placeholder="Fix the login redirect"
                 className="min-h-24"
+                aria-describedby={`${id}-hint`}
               />
-              <FieldDescription>Naming an agent with @ brings it in at once, as it does in a thread, even when the task is parked.</FieldDescription>
+              <FieldDescription id={`${id}-hint`}>Naming an agent with @ brings it in at once, as it does in a thread, even when the task is parked.</FieldDescription>
             </Field>
           </FieldGroup>
         </form>

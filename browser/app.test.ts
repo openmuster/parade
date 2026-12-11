@@ -690,9 +690,13 @@ describe('the page', () => {
       const page = await open('/?c=dev')
       await page.getByRole('button', { name: 'New channel' }).click()
       const name = page.getByRole('textbox', { name: 'Name' })
+      // The line under the field, hint or error, is read with it.
+      const described = () => name.evaluate((el) => (el.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' '))
+      expect(await described()).toMatch(/puts one channel under another/)
       await name.fill('has space')
       await name.blur()
       await page.getByText(/Lowercase letters, numbers/).waitFor()
+      expect(await described()).toMatch(/^Lowercase letters, numbers/)
       expect(await page.getByRole('button', { name: 'Create' }).isDisabled()).toBe(true)
       await name.fill('made/here')
       await page.getByRole('button', { name: 'Create' }).click()
@@ -2025,6 +2029,8 @@ describe('threads, activity and agents', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name').fill('Helper')
     await dialog.getByLabel('Board URL').fill('https://board.example/api/board')
+    // Each field's hint is read with it.
+    expect(await dialog.getByLabel('Board URL').evaluate((el) => document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent)).toMatch(/^Where the agent reaches the board/)
     await dialog.getByRole('button', { name: 'Make the prompt' }).click()
     await dialog.getByRole('heading', { name: 'Paste this into helper' }).waitFor()
     const prompt = await dialog.locator('.connect-prompt').inputValue()

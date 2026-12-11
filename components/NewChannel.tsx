@@ -20,6 +20,8 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const { judged, setJudged, onPointerDownCapture, onBlur } = useJudged()
+  // The field names its line under it, hint or error, so a screen reader reads it with the field: Keystone's Field
+  // links no ids itself.
   const id = useId()
   const form = useId()
   const typed = name.trim().toLowerCase()
@@ -50,11 +52,11 @@ export function NewChannel(props: { onCreate: (path: string) => Promise<boolean>
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor={id}>Name</FieldLabel>
-                <Input id={id} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="design/posters" maxLength={PATH_MAX + 1} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={wrong} />
+                <Input id={id} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="design/posters" maxLength={PATH_MAX + 1} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={wrong} aria-describedby={`${id}-hint`} />
                 {wrong ? (
-                  <FieldError>Lowercase letters, numbers, “.”, “_” and “-”, each part starting with a letter or number. “/” puts one channel under another.</FieldError>
+                  <FieldError id={`${id}-hint`}>Lowercase letters, numbers, “.”, “_” and “-”, each part starting with a letter or number. “/” puts one channel under another.</FieldError>
                 ) : (
-                  <FieldDescription>“/” puts one channel under another, as in design/posters.</FieldDescription>
+                  <FieldDescription id={`${id}-hint`}>“/” puts one channel under another, as in design/posters.</FieldDescription>
                 )}
               </Field>
             </FieldGroup>

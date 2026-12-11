@@ -40,6 +40,8 @@ export function Connect(props: { channels: string[]; here: string | null }) {
   const [revoked, setRevoked] = useState(false)
   const [copied, setCopied] = useState(false)
   const { judged, setJudged, onPointerDownCapture, onBlur } = useJudged()
+  // Each field names its line under it, hint or error (`${id}-hint`), so a screen reader reads it with the field:
+  // Keystone's Field links no ids itself.
   const ids = { channel: useId(), name: useId(), url: useId(), prompt: useId(), form: useId() }
   // Which opening of the dialog a request belongs to: one that answers after the dialog closed is not shown.
   const opening = useRef(0)
@@ -141,8 +143,8 @@ export function Connect(props: { channels: string[]; here: string | null }) {
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor={ids.prompt}>Prompt</FieldLabel>
-                <Textarea id={ids.prompt} readOnly value={revoked ? '' : made.prompt} placeholder="Revoked." className="connect-prompt h-48 font-mono text-xs" onFocus={(event) => event.currentTarget.select()} />
-                <FieldDescription>
+                <Textarea id={ids.prompt} readOnly value={revoked ? '' : made.prompt} placeholder="Revoked." className="connect-prompt h-48 font-mono text-xs" onFocus={(event) => event.currentTarget.select()} aria-describedby={`${ids.prompt}-hint`} />
+                <FieldDescription id={`${ids.prompt}-hint`}>
                   {revoked
                     ? `Revoked. ${made.profile}’s next command is refused.`
                     : `It holds a token, so whoever reads it can ${made.can[made.channel]?.join(', ') ?? 'read and post'} in #${made.channel} as ${made.profile} until ${when(made.exp)}, or until you revoke it.`}
@@ -161,15 +163,15 @@ export function Connect(props: { channels: string[]; here: string | null }) {
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={ids.name}>Name</FieldLabel>
-                  <Input id={ids.name} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="helper" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={showBad || taken} />
-                  {showBad ? <FieldError>Lowercase letters, numbers, “.”, “_” and “-”, starting with a letter or number.</FieldError>
-                    : taken ? <FieldError>Parade starts “{typed}” itself. Give this one a name of its own.</FieldError>
-                    : <FieldDescription>What it writes as. It reads in the channel, posts and reacts; nothing else.</FieldDescription>}
+                  <Input id={ids.name} value={name} onChange={(event) => setName(event.target.value)} onBlur={onBlur} placeholder="helper" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={showBad || taken} aria-describedby={`${ids.name}-hint`} />
+                  {showBad ? <FieldError id={`${ids.name}-hint`}>Lowercase letters, numbers, “.”, “_” and “-”, starting with a letter or number.</FieldError>
+                    : taken ? <FieldError id={`${ids.name}-hint`}>Parade starts “{typed}” itself. Give this one a name of its own.</FieldError>
+                    : <FieldDescription id={`${ids.name}-hint`}>What it writes as. It reads in the channel, posts and reacts; nothing else.</FieldDescription>}
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={ids.url}>Board URL</FieldLabel>
-                  <Input id={ids.url} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://board.example/api/board" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" />
-                  <FieldDescription>Where the agent reaches the board, as <code>mu serve</code> printed it. Parade doesn’t check it.</FieldDescription>
+                  <Input id={ids.url} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://board.example/api/board" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" aria-describedby={`${ids.url}-hint`} />
+                  <FieldDescription id={`${ids.url}-hint`}>Where the agent reaches the board, as <code>mu serve</code> printed it. Parade doesn’t check it.</FieldDescription>
                 </Field>
                 {problem && (
                   <FieldError className="connect-problem">
