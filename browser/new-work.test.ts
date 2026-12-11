@@ -141,6 +141,26 @@ describe('new-work', () => {
     await page.close()
   })
 
+  it('reviews a fresh sheet before starting with a shared brief', async () => {
+    hostRuns(true)
+    const page = await open('/?c=dev&v=board')
+    const sent = jobRoutes(page)
+    await describeWork(page)
+    await page.keyboard.press('ControlOrMeta+Enter')
+    const sheet = startSheet(page)
+    const start = sheet.getByRole('button', { name: 'Start 1 task' })
+    await expect.poll(() => start.isEnabled()).toBe(true)
+    await sheet.getByRole('button', { name: 'Add shared brief' }).click()
+    await sheet.getByLabel('Shared brief').fill('Use UTC.')
+    expect(await start.isDisabled()).toBe(true)
+    await sheet.getByRole('button', { name: 'Update sheet' }).click()
+    await expect.poll(() => sent.sheet.length).toBe(2)
+    expect(sent.sheet[1]?.card).toMatchObject({ brief: 'Use UTC.' })
+    await start.click()
+    await expect.poll(() => sent.start).toEqual([{ nonce: 'nonce-2', card: sent.sheet[1]!.card, fullAccepted: false }])
+    await page.close()
+  })
+
   it('guesses the type, then ⌘Enter opens the Start sheet the server sent, and Start posts its nonce', async () => {
     hostRuns(true)
     const page = await open('/?c=dev&v=board')

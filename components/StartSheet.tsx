@@ -12,6 +12,7 @@ import { Checkbox } from '@keystoneui/react/checkbox'
 import { Kbd } from '@keystoneui/react/kbd'
 import { Label } from '@keystoneui/react/label'
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
+import { Textarea } from '@keystoneui/react/textarea'
 import { Spinner } from '@keystoneui/react/spinner'
 
 /** What POST /api/jobs/sheet answers: the CLI's lines, whether it is full access, and the one-time nonce Start takes. */
@@ -26,7 +27,10 @@ export type Started = { id: string; tasks: number[]; channel: string }
  * shows the server's words as they are and brings a fresh sheet: a nonce is spent by the try. Open while `card` is set.
  */
 export function StartSheet(props: { card: WorkCard | null; onStarted: (started: Started) => void; onClose: () => void }) {
-  const { card } = props
+  const [brief, setBrief] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const card = props.card && brief !== null ? { ...props.card, brief: brief || undefined } : props.card
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [problem, setProblem] = useState('')
   const [accepted, setAccepted] = useState(false)
@@ -60,6 +64,8 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
   // A closed sheet keeps nothing: the next one starts from its own answer.
   useEffect(() => {
     if (key) return
+    setBrief(null)
+    setEditing(false)
     latest.current++
     shownFor.current = null
     setSheet(null)
@@ -69,7 +75,7 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
   }, [key])
 
   const n = card?.tasks.length ?? 0
-  const ready = !!card && !!sheet && !starting && (!sheet.full || accepted)
+  const ready = !!card && !!sheet && !editing && shownFor.current === key && !starting && (!sheet.full || accepted)
   const start = async () => {
     if (!ready || !card || !sheet) return
     setStarting(true)
@@ -93,7 +99,7 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
   // access taking two (two lines sandboxed, one long one that wraps with full access). On a
   // phone they wrap past any count, so the region keeps a fixed 40dvh from the start: tall enough for a
   // one-task sheet's wrapped lines, and short enough that a refused Start's words still fit on the screen.
-  const room = card ? 7 + (card.outside ? 1 : 0) + (card.tasks.some((task) => task.check) ? 1 : 0) + card.tasks.reduce((sum, task) => sum + (task.text.includes('\n') ? task.text.split('\n').length + 1 : 1), 0) : 0
+  const room = card ? 7 + (card.brief ? card.brief.split('\n').length + 1 : 0) + (card.outside ? 1 : 0) + (card.tasks.some((task) => task.check) ? 1 : 0) + card.tasks.reduce((sum, task) => sum + (task.text.includes('\n') ? task.text.split('\n').length + 1 : 1), 0) : 0
   return (
     <Modal open={card !== null} onOpenChange={(open) => { if (!open) props.onClose() }}>
       <ModalContent
@@ -115,6 +121,25 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
             <AlertTitle>Full access: no sandbox</AlertTitle>
             <AlertDescription>The agents can do whatever you can on this Mac: your files, keys and network.</AlertDescription>
           </Alert>
+        )}
+        {editing ? (
+          <div className="grid gap-2">
+            <Textarea aria-label="Shared brief" dir="auto" placeholder="What should every worker know?" value={draft} onChange={event => setDraft(event.target.value)} />
+            <div className="flex gap-2">
+              <Button onClick={() => {
+                if (draft.trim() !== (card?.brief ?? '')) {
+                  setSheet(null)
+                  setBrief(draft.trim())
+                }
+                setEditing(false)
+              }}>Update sheet</Button>
+              <Button variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="outline" disabled={starting} onClick={() => { setDraft(card?.brief ?? ''); setEditing(true) }}>
+            {card?.brief ? 'Edit shared brief' : 'Add shared brief'}
+          </Button>
         )}
         <div
           id={lines}
