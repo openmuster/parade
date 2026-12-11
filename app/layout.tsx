@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next'
 import { GeistMono } from 'geist/font/mono'
 import localFont from 'next/font/local'
+import { cookies } from 'next/headers'
+import { findTheme, themeCookie, themeStyle } from '@/lib/themes'
 import './globals.css'
 
 // Geist with its italic: geist/font/sans loads only the upright face, and an italic (a deleted message, a card's
@@ -16,12 +18,16 @@ const GeistSans = localFont({
 
 // No title here: the page draws its own, naming the view and what is new (components/App.tsx).
 export const metadata: Metadata = { description: 'People and agents on one muster board.' }
-// themeColor is --background (app/globals.css) in hex: a meta tag reads no CSS variable, so it is said twice. Change both.
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', interactiveWidget: 'resizes-content', themeColor: '#09090b' }
+const selectedTheme = async () => findTheme((await cookies()).get(themeCookie)?.value)
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+export async function generateViewport(): Promise<Viewport> {
+  return { width: 'device-width', initialScale: 1, viewportFit: 'cover', interactiveWidget: 'resizes-content', themeColor: (await selectedTheme()).colors.bg }
+}
+
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  const theme = await selectedTheme()
   return (
-    <html lang="en" className={`dark ks-scrollbar ${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="en" style={themeStyle(theme)} className={`${theme.appearance === 'dark' ? 'dark' : ''} ks-scrollbar ${GeistSans.variable} ${GeistMono.variable}`}>
       <body>{children}</body>
     </html>
   )
