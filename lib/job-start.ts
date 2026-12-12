@@ -189,9 +189,19 @@ async function hostBoard(env: Env): Promise<string | null> {
   try {
     const record = JSON.parse(readFileSync(hostRecord(env), 'utf8')) as { pid?: unknown; url?: unknown; board?: unknown }
     if (typeof record.pid !== 'number' || !(record.pid > 0) || typeof record.url !== 'string' || !record.url.startsWith('http://127.0.0.1:') || typeof record.board !== 'string') return null
-    process.kill(record.pid, 0)
-    await fetch(record.url, { signal: AbortSignal.timeout(3_000) })
-    return record.board
+    // A busy local server can reset an idle connection. Retry only the read-only
+    // probe, never the owner's Start request or a worker action.
+    for (const timeout of [3_000, 6_000]) {
+      process.kill(record.pid, 0)
+      try {
+        const response = await fetch(record.url, { signal: AbortSignal.timeout(timeout) })
+        await response.body?.cancel().catch(() => {})
+        return record.board
+      } catch {
+        // Check the process again before trying a fresh connection.
+      }
+    }
+    return null
   } catch {
     return null
   }
