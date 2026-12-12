@@ -40,6 +40,8 @@ export function previewFor(label: string | undefined, page: Page): string | null
   // The agents' folders: this machine's, at their port. The label names a folder; the page adds the capability.
   const work = page.work
   const atWork = work && url.protocol === 'http:' && url.port === String(work.port) && (loopback(url.hostname) || url.hostname.toLowerCase() === page.hostname.toLowerCase())
+  // The signed-in browser must send its host-only cookie to this separate port.
+  if (atWork) url.hostname = page.hostname
   if (atWork && !url.pathname.startsWith(`/${work.cap}/`)) url.pathname = `/${work.cap}${url.pathname}`
   return url.href
 }
@@ -50,6 +52,15 @@ export function shown(messages: Message[], page: Page): Shown {
   for (const message of [...live].reverse()) {
     const url = previewFor(message.labels.preview, page)
     if (url) return { kind: 'url', url, from: message.id }
+  }
+  // Never probe ports. A local agent can announce a URL, and only the owner opens it.
+  for (const message of [...live].reverse()) {
+    if (!message.by?.profile || message.untrusted) continue
+    const matches=message.text?.match(/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d{2,5}(?:\/[^\s<>"'`)]*)?/gi)
+    for (const raw of matches?.reverse()??[]) {
+      const url=previewFor(raw.replace(/[.,;]+$/,''),page)
+      if(url)return {kind:'url',url,from:message.id}
+    }
   }
   for (const message of [...live].reverse()) {
     const file = [...message.attachments].reverse().find((entry) => looksLikePicture(entry.type))

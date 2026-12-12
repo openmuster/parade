@@ -54,7 +54,7 @@ function underCap(path: string, cap: string): string | null {
   return given.length === want.length && timingSafeEqual(given, want) ? path.slice(at) : null
 }
 
-export function serveWork(options: { root: string; port: number; host: string; cap: string }): Server {
+export function serveWork(options: { root: string; port: number; host: string; cap: string; env?:Record<string,string|undefined> }): Server {
   const server = createServer((request, response) => {
     // A page here never tells the next site its address, which holds the capability.
     response.setHeader('referrer-policy', 'no-referrer')
@@ -65,7 +65,7 @@ export function serveWork(options: { root: string; port: number; host: string; c
     const headers = new Headers()
     for (const [name, value] of Object.entries(request.headers)) if (typeof value === 'string') headers.set(name, value)
     // The same question parade's own routes ask: this machine, or a named host with the key.
-    const no = refused(new Request('http://work/', { headers }))
+    const no = refused(new Request('http://work/', { headers }), {}, options.env)
     if (no) return void response.writeHead(no.status, { 'content-type': 'text/plain' }).end('Not for you.')
     if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405).end()
     const file = fileFor(options.root, rest)

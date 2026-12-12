@@ -63,8 +63,6 @@ export function Board(props: {
   onMove: (move: Moved) => void
   onOpen: (id: number) => void
   onCreate: (text: string, backlog: boolean) => Promise<boolean>
-  /** Set while parade's host runs work: the header's button opens New work instead of New task. */
-  onNewWork?: () => void
 }) {
   const { tasks, me, members, moving } = props
   const [adding, setAdding] = useState<'ready' | 'backlog' | null>(null)
@@ -169,11 +167,7 @@ export function Board(props: {
           {props.more && ' · the latest 200'}
         </span>
         <span className="flex-1" />
-        {props.onNewWork ? (
-          <Button size="sm" onClick={props.onNewWork}><Plus data-icon="inline-start" /> New work</Button>
-        ) : (
-          <Button size="sm" onClick={() => setAdding('ready')}><Plus data-icon="inline-start" /> New task</Button>
-        )}
+        <Button size="sm" variant="outline" onClick={() => setAdding('ready')}>New task</Button>
       </div>
       <DndContext
         sensors={sensors}
@@ -236,7 +230,7 @@ function ColumnView(props: { column: Column; count: number; fades: boolean; lift
       ref={setNodeRef}
       aria-labelledby={id}
       className={cn(
-        'flex min-w-0 flex-[1_0_212px] flex-col rounded-xl bg-panel ring-1 ring-border transition-[opacity,box-shadow,background-color] duration-(--duration-base) ease-(--ease-ks-out) max-md:flex-[0_0_272px]',
+        'flex min-w-0 flex-[1_0_180px] flex-col rounded-xl bg-panel ring-1 ring-border transition-[opacity,box-shadow,background-color] duration-(--duration-base) ease-(--ease-ks-out) max-md:flex-[0_0_272px]',
         props.fades && 'opacity-40',
         isOver && !props.fades && 'bg-accent/60 ring-line-strong',
       )}

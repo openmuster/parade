@@ -70,18 +70,12 @@ export type Snapshot = {
  */
 export async function snapshot(team: Board, view: View = {}, env: Record<string, string | undefined> = process.env): Promise<Snapshot> {
   const cursor = await team.head()
-  const { principal } = await team.whoami()
-  const all = members(principal, (await team.actors()).actors)
-  const { channels } = await team.channels()
-  let open: Snapshot['open'] = null
-  if (view.thread) {
-    try {
-      const read = await team.readThread({ id: view.thread })
-      open = { message: read.message, replies: read.replies, task: shownTask(read.task) }
-    } catch {
-      open = null
-    }
-  }
+  const [{ principal }, actors, { channels }, read] = await Promise.all([
+    team.whoami(), team.actors(), team.channels(),
+    view.thread ? team.readThread({ id: view.thread }).catch(() => null) : null,
+  ])
+  const all = members(principal, actors.actors)
+  const open = read ? { message: read.message, replies: read.replies, task: shownTask(read.task) } : null
   const channel = open?.message.channel ?? view.channel ?? channels[0]?.path ?? null
   const pages = pagesOf(view.pages ?? 1)
   const { threads, older, before } = channel && channels.some((entry) => entry.path === channel) ? await threadsOf(team, channel, pages) : { threads: [], older: false, before: null }

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { board, type Board, type BoardEvent } from '@openmuster/muster'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearStall } from '../lib/job-control.ts'
 import { updateJob } from '../lib/job-write.ts'
 import { applyLead } from '../lib/lead.ts'
 import { APPROVAL } from '../lib/routing.ts'
@@ -296,6 +297,20 @@ describe('supervisor', () => {
     expect(await Promise.all(ids.map(stateOf))).toEqual(['completed', 'completed'])
   }, SLOW)
 
+  it('holds a paused job through startup and sweeps, then resumes once', async () => {
+    const id = await task('paused')
+    const saved = job([id], { paused: true })
+    const starts: { argv: string[]; env: Record<string, string> }[] = []
+    sup = supervisor({ team, served, spawn: capture(starts), env, worktreeRoot, guard: GUARD, sweepMs: 100 })
+    await sup.start()
+    await sleep(300)
+    expect(starts).toEqual([])
+    await updateJob(saved.id, j => { j.paused = false }, env)
+    await until('launch after resume', () => starts.length > 0)
+    await sleep(200)
+    expect(starts.map(start => start.argv[1])).toEqual([String(id)])
+  }, SLOW)
+
   it('launches a task once, however many ready events race with start()', async () => {
     const id = await task('raced')
     await preAnswer(id)
@@ -472,6 +487,45 @@ describe('supervisor', () => {
     job([id])
     await until('completion', async () => (await stateOf(id)) === 'completed', 20_000)
     expect(count(launches, id)).toBe(1)
+  }, SLOW)
+
+  it('queues a five-task mixed swarm behind two worker slots and preserves approved checks', async () => {
+    const ids = []
+    for (let i = 0; i < 5; i++) ids.push(await checked('task ' + i, 'true'))
+    job(ids, { provider: 'codex', access: 'sandboxed', tasks: ids.map(id => withCheck(id, 'true')) })
+    const starts: string[][] = []
+    const exits: ((code: number) => void)[] = []
+    const spawn: Spawn = argv => {
+      starts.push([...argv])
+      return { pid: 0, exited: new Promise<number>(resolve => exits.push(resolve)) }
+    }
+    sup = supervisor({ team, served, env, worktreeRoot, guard: GUARD, maxRuns: 2, spawn, sweepMs: 60000 })
+    await sup.start()
+    await until('first pair', () => starts.length === 2)
+    for (let i = 0; i < 3; i++) {
+      exits[i]!(1)
+      await until('next queued worker', () => starts.length === i + 3)
+    }
+    expect(new Set(starts.map(args => Number(args[1])))).toEqual(new Set(ids))
+    for (const args of starts) {
+      expect(args[args.indexOf('--agent') + 1]).toBe('codex')
+      expect(args).toContain('--sandbox')
+      expect(args).toContain('--trust-check')
+    }
+  }, SLOW)
+
+  it('persists the Codex launch limit across host restarts until an owner retry', async () => {
+    const id = await task('limited')
+    const j = job([id], { provider: 'codex', access: 'sandboxed', runs: { [id]: { run: 3, state: 'exited', pid: null } } })
+    const spawn = vi.fn(() => ({ pid: 0, exited: Promise.resolve(1) }))
+    sup = supervisor({ team, served, env, worktreeRoot, guard: GUARD, spawn, sweepMs: 100 })
+    await sup.start()
+    await until('launch limit', () => loadJob(j.id,env)?.runs[id]?.stalled === true, 3000)
+    expect(spawn).not.toHaveBeenCalled()
+    await clearStall(j.id,id,env)
+    await until('approved retry', () => spawn.mock.calls.length > 0, 3000)
+    await until('limit again', () => loadJob(j.id,env)?.runs[id]?.stalled === true, 3000)
+    expect(spawn).toHaveBeenCalledTimes(1)
   }, SLOW)
 
   it('a ready signal that lands while a run is being finished starts no run past the stall', async () => {

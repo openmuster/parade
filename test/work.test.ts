@@ -49,3 +49,15 @@ describe('the agents\' folders (R23)', () => {
     expect(await page.text()).toBe('<p>hello</p>')
   })
 })
+
+it('uses the signed-in page environment when the launcher itself has no key',async()=>{
+ const preview=serveWork({root,port:0,host:'127.0.0.1',cap:workCap(KEY),env:{PARADE_KEY_LOCAL:'1',PARADE_KEY:KEY}})
+ await new Promise<void>(resolve=>preview.once('listening',resolve))
+ try{
+  const path='http://127.0.0.1:'+(preview.address() as AddressInfo).port+'/'+workCap(KEY)+'/claude/'
+  expect((await fetch(path)).status).toBe(401)
+  const response=await fetch(path,{headers:{cookie:'parade_key='+KEY}})
+  expect(response.status).toBe(200)
+  expect(await response.text()).toContain('hello')
+ }finally{preview.close()}
+})

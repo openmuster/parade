@@ -1,6 +1,7 @@
 // A job is the record of what the owner approved: which tasks, in which repo, with what access, budget and
 // time. Everything that later starts a worker reads this record and never the thread, so a worker can only
 // be given what was on the card the owner saw. One small file per job, in the state folder.
+import { workspace } from './workspace.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -33,7 +34,10 @@ export type MergedStage = { branch: string; tip: string }
 /** The integration branch a Plan's stage is merged into. */
 export const stageBranch = (job: string, stage: number): string => `parade/${job}/stage-${stage}`
 
+export type Dispatch = {paths?:string[];machine:string;name:string;key:string;token:string;until:number;deadline:number;error?:string;tip?:string}
 export type Job = {
+  dispatch?:Record<number,Dispatch>
+
   /** `job-<base36 time>-<4 random>`. */
   id: string
   /**
@@ -70,7 +74,7 @@ export type Job = {
    * Per task, its latest run. `exit` is the code it exited with, when this host saw it; `stalled` means the supervisor
    * gave up relaunching it; `token`, the id of the serve token the run was started with, revoked once no live run holds it.
    */
-  runs: Record<number, { pid: number | null; run: number; state: 'running' | 'exited'; exit?: number; stalled?: true; restart?: true; token?: string }>
+  runs: Record<number, { pid: number | null; run: number; state: 'running' | 'exited'; exit?: number; stalled?: true; restart?: true; retryGranted?: true; token?: string }>
   /** Task ids escalated to the owner. */
   escalated: number[]
   /**
@@ -88,6 +92,13 @@ export type Job = {
   branches?: Record<number, { branch: string; tip: string }>
   /** A Plan's stages merged so far, by stage number: the next stage starts from the branch. */
   stages?: Record<number, MergedStage>
+  model?: string
+  provider?: 'codex'
+  crew?: import('./roster-plan.ts').Crew
+  ownerApproval?: boolean
+  swarmReview?: { tree?:string; merged?:string; digest: string; pass: boolean; findings: string; approvedAt?: string }
+  reviews?: Record<number, { tip: string; decision: 'merge' | 'discard' }>
+  paused?: boolean
   closed: boolean
 }
 
@@ -107,6 +118,8 @@ const DEFAULTS_READ = 50
  */
 export function workDefaults(channel: string, env?: Env): WorkDefaults {
   const own: WorkDefaults = { repo: null, base: 'main', access: 'sandboxed', hosts: [...config.work.hosts], budget: config.work.budget, timeout: config.work.timeout, worker: config.work.workers[0]! }
+  const prefs = workspace(env)
+  if (prefs) Object.assign(own, { budget: prefs.budget, timeout: prefs.timeout })
   const dir = join(stateDir(env), 'jobs')
   if (!existsSync(dir)) return own
   let latest: Job | null = null
@@ -121,7 +134,7 @@ export function workDefaults(channel: string, env?: Env): WorkDefaults {
     return own
   }
   if (!latest) return own
-  return { ...own, repo: latest.repo, base: latest.ref ?? own.base, hosts: latest.hosts, budget: latest.budget, timeout: latest.timeout }
+  return { ...own, repo: latest.repo, base: latest.ref ?? own.base, hosts: latest.hosts, budget: prefs?.budget ?? latest.budget, timeout: prefs?.timeout ?? latest.timeout }
 }
 
 /** Where each task's clone goes: PARADE_WORKTREES, or ~/scratch/parade/worktrees. */

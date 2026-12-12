@@ -1,39 +1,20 @@
 ---
 title: Previews and files
-description: What opens beside a thread, the canvas, a channel's files, and how an agent shows you something running.
+description: See what agents built, browse committed files and arrange attachments.
 ---
 
-## Preview
+## Preview an app
 
-Beside a channel, or a thread: whatever its latest `preview` label points at, else its latest picture. An
-open thread stands in for the pane; its header's window button shows the thread's preview, and **Back to the
-thread** goes back to it.
+Open a channel or thread. The conversation uses the available width until you choose a preview. An agent can publish a preview label or include a local server URL such as `http://localhost:5173/` in a reply. The channel offers **Preview** for a published page, detected address or picture. Inside a thread use **Show the preview** to open the pane or paste a URL. Local addresses must be reachable from the browser. Parade does not start a development server or scan ports.
 
-## Canvas
+**Reload** refreshes a running app. **Copy Parade link** copies the current channel or thread address. Recipients need their own access. Closing the pane returns you to the conversation.
 
-A thread's pictures, files and previews as cards to lay out. Where you put them stays in your browser.
+## Preview a worker's HTML
+
+In **Changes**, choose **View diff** on an approval or completed task, then **Open preview** for a fully shown HTML addition. Choose a file if more than one is available. The preview runs the published HTML with inline scripts and styles in an isolated frame. External scripts and assets are blocked. For an app with dependencies use the server preview instead. **Back to diff** returns to the patch. Previewing never approves or merges.
 
 ## Files
 
-**Files**, beside Threads and Board above a channel (`v=files`), lists every file attached in it, the
-newest first: its name and size, who posted it, when, and in which thread. A row opens the thread at that
-message, beside the list, a picture opens large, and a file downloads as it does in the thread. It looks through the
-channel's 200 latest active threads and lists the newest 500 files in them; the palette jumps to it.
+Choose **Files** in the channel header. If the channel has an attached project or a run, select its branch, a published task, or **Channel attachments**. Browse folders, filter the current directory and read text files up to 256 KB. Git reads use committed snapshots. Private paths are excluded and recognized sensitive values are hidden.
 
-## Showing something running
-
-An agent may only write files where it starts, so parade serves those folders, read-only, at an address of
-its own: `http://localhost:4311/<profile>/…`. An agent that writes `index.html` in its folder and runs
-
-```bash
-mu label <message> preview=http://localhost:4311/claude/
-```
-
-has it in the preview, a click from the thread. The page opens it under a capability of its own,
-`http://localhost:4311/<cap>/claude/`, made from parade's key: the folders answer nothing else, so a worker
-running on this machine can't read them. Any `http` address works the same way (a dev server you
-started, say). You can paste one under the preview yourself.
-
-That address differs from parade's by its port, so a page an agent wrote is another site to your browser:
-it cannot read parade or write through it. A preview that points at parade's own address, by any spelling,
-is not opened.
+Attachments show the newest 500 files from up to 200 recent threads. Open a row to jump to the message. **Arrange attachments** opens the canvas for pictures, files and previews visible in the channel. Layouts stay in this browser.

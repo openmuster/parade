@@ -55,7 +55,7 @@ function MakerMenu({ row, onMaker }: { row: AgentRow; onMaker: (actor: string, m
   const confirmed = row.source === 'confirmed' ? row.maker : null
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="xs" tone="quiet" className="maker-menu" aria-label={`Set ${row.name}’s maker`} />}>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" tone="quiet" className="maker-menu" aria-label={`Set ${row.name}’s maker`} />}>
         <span className="face-from" data-source={row.source ?? 'none'}>{faceFrom(row)}</span> <ChevronDown data-icon="inline-end" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-44">

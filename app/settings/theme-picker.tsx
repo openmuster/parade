@@ -20,8 +20,8 @@ export function ThemePicker({ initial }: { initial: string }) {
   }
 
   return <div className="space-y-8">
-    {['dark', 'light'].map(mode => <fieldset key={mode}>
-      <legend className="mb-3 text-lg font-semibold">{mode === 'dark' ? 'Dark themes' : 'Light themes'}</legend>
+    {['dark', 'light'].map(mode => <fieldset key={mode} className="min-w-0">
+      <legend className="mb-3 text-sm font-medium">{mode === 'dark' ? 'Dark themes' : 'Light themes'}</legend>
       <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 lg:grid-cols-5">
         {themes.filter(theme => theme.appearance === mode).map(theme => <label key={theme.id} className="relative min-w-0 cursor-pointer">
           <input type="radio" name="theme" value={theme.id} checked={selected === theme.id} onChange={() => select(theme)} className="peer sr-only" />
@@ -30,9 +30,12 @@ export function ThemePicker({ initial }: { initial: string }) {
               <span className="text-xl font-medium">Aa</span>
               <span className="rounded px-2 py-1 font-mono text-xs" style={{ backgroundColor: theme.colors.raised, color: theme.colors.accent }}>~/</span>
             </span>
-            <span className="mt-3 flex">{theme.ansi.slice(0, 8).map((color, i) => <span key={i} className="size-3 rounded-full sm:size-3.5" style={{ backgroundColor: color }} />)}</span>
+            <span className="mt-3 flex">{theme.ansi.slice(0, 8).map((color, i) => <span key={i} className="aspect-square max-w-3 flex-1 rounded-full sm:max-w-3.5" style={{ backgroundColor: color }} />)}</span>
           </span>
-          <span className="mt-2 flex items-center justify-between gap-1 px-1 text-sm">{theme.name}{selected === theme.id && <Check size={15} aria-hidden className="shrink-0" />}</span>
+          <span className="mt-2 flex items-center justify-between gap-1 px-1 text-sm">
+            <span className="truncate" title={theme.name}>{theme.name}</span>
+            <Check size={15} aria-hidden className={selected === theme.id ? 'shrink-0' : 'invisible shrink-0'} />
+          </span>
         </label>)}
       </div>
     </fieldset>)}

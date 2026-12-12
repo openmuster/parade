@@ -28,8 +28,13 @@ export type WorkTask = {
   id: number
   title: string
   state: WorkTaskState
+  worker?: string
+  approved?: boolean
+  claimedAt?: string
+  claimUntil?: string
   /** One line, redacted: the worker's latest, the question, the check's output, the failure or the result. */
   line: string
+  report?: string
   /** Check failed: which attempt failed last, of how many, and the command the owner approved. */
   attempt?: number
   attempts?: number
@@ -52,10 +57,10 @@ export type WorkTask = {
   retry?: 'stall' | 'reopen' | null
 }
 
-export type WorkSummary = { add?: { worker: string; budget: number; timeout: string; brief?: string }; id: string; title: string; channel: string; thread: number | null; closed: boolean; questions: 'lead' | 'owner'; state: WorkTaskState; tasks: WorkTask[] }
+export type WorkSummary = { add?: { worker: string; budget: number; timeout: string; brief?: string }; combinedPending?:boolean; provider?: Job['provider']; access?: Job['access']; paused?: boolean; approvedAt?: string; budget?: number; spent?: number; id: string; title: string; channel: string; thread: number | null; closed: boolean; questions: 'lead' | 'owner'; state: WorkTaskState; tasks: WorkTask[] }
 
 /** What the rail draws of a work. */
-export type WorkBrief = Pick<WorkSummary, 'id' | 'title' | 'state'>
+export type WorkBrief = Pick<WorkSummary, 'id' | 'title' | 'state' | 'thread'> & {channel?:string; alerts?:string[]; pendingDiffs?:number[]; attention?:number; active?:boolean}
 
 /** `hostDown`: no host runs approved work, so nothing starts or stops by itself, and the page's work actions are off. */
 export type WorkAll = { hostDown: boolean; jobs: WorkSummary[] }
@@ -86,6 +91,8 @@ export function excerptOf(report: string): string {
 /** What a task's thread says, read once, for the line. Only the worker's words and the owner's own (the host's posts). */
 export type Said = {
   /** The worker's latest message. */
+  approved?: boolean
+  refusal?: string
   worker: string | null
   /** The runner's latest report of a failing check. */
   report: string | null
@@ -104,16 +111,28 @@ const redactedEscalation = (escalation: Escalation): Escalation => ({
 })
 
 /** `askedAt`: when the question the task waits on now was asked; an escalation posted before it was for an earlier one. */
-export function saidOf(messages: Message[], worker: string, owner: string, id: number, askedAt: string | null = null): Said {
+export function saidOf(messages: Message[], worker: string, owner: string, id: number, askedAt: string | null = null, claimedAt?: string): Said {
   const said: Said = { ...NOTHING_SAID }
   for (const message of messages) {
     if (message.deleted) continue
     const mine = message.by.principal === owner
     if (mine && message.by.profile === worker) {
+      // Muster can post this diagnostic before claiming and deduplicates it across retries.
+      if (message.labels?.refused === 'sandbox_unavailable') said.refusal = 'Last reported issue: the worker couldn’t start its sandbox.'
       if (REPORT.test(message.text)) said.report = message.text
-      else said.worker = message.text
+      else if (!claimedAt || message.at >= claimedAt) {
+        const refused = /^mu run refused to start on this task \(([^)]+)\)/.exec(message.text)
+        if (refused) {
+          said.worker = refused[1] === 'sandbox_unavailable'
+            ? 'The worker couldn’t start its sandbox. No changes were made by this run.'
+            : 'The worker couldn’t start. Open the task thread for details.'
+        } else if (!/^The worktree of .* is kept on the runner|^\s*(?:mu |git |\$ |Show with:)/i.test(message.text)) {
+          said.worker = message.text
+        }
+      }
     }
     if (mine && message.by.profile === null && (askedAt === null || message.at >= askedAt)) {
+      if (askedAt && /^approved[.!]?($|\s)/i.test(message.text.trim())) said.approved = true
       const found = parseEscalation(message.text, id)
       if (found) said.escalation = redactedEscalation(found)
     }
@@ -127,17 +146,19 @@ export function saidOf(messages: Message[], worker: string, owner: string, id: n
  * in a block exits 1, which is no crash), and goes to lead or the owner as the routing rule says; a stall, a task
  * waiting on others or not yet started; and a claimed task works while the run recorded for it lives.
  */
-export function taskState(input: { job: Job; entry: JobTask; task: Task | null; title: string; ask: Ask | null; live: boolean; said: Said; served: string | null; now: number }): WorkTask {
+export function taskState(input: { job: Job; entry: JobTask; task: Task | null; title: string; ask: Ask | null; claimedAt?: string; live: boolean; said: Said; served: string | null; now: number }): WorkTask {
   const { job, entry, task, title, ask, live, said, now } = input
   const id = entry.id
   const run = job.runs[id]
-  const base = { id, title }
+  const dispatch=job.dispatch?.[id]
+  const seat=job.crew?.seats[job.tasks.indexOf(entry)]
+  const base = { id, title: dispatch ? title+' · '+dispatch.name+(dispatch.tip&&seat?.command?' · ✓ '+seat.command:'') : title }
   const exit = run?.exit !== undefined ? { exit: run.exit } : {}
   if (!task) return { ...base, state: 'stopped', line: `#${id} isn't on the board` }
   if (task.state === 'completed') {
     // The branch the host recorded, else the one the serve's address names, else none: a thread never names it.
     const branch = job.branches?.[id]?.branch ?? (input.served ? taskBranch(input.served, id) : null)
-    return { ...base, state: 'done', line: lineOf(task.result) || 'Done', ...(branch ? { branch } : {}) }
+    return { ...base, state: 'done', line: lineOf(task.result) || 'Done', ...(task.result ? {report:redact(task.result)} : {}), ...(branch ? { branch } : {}) }
   }
   if (task.state === 'canceled') return { ...base, state: 'stopped', line: 'Canceled', retry: null }
   if (task.state === 'failed') {
@@ -160,13 +181,21 @@ export function taskState(input: { job: Job; entry: JobTask; task: Task | null; 
     if (actorKind(ask.by) === 'agent' && routeOf({ kind, job, taskId: id, askedAt: ask.at, now }) === 'lead') return { ...base, state: 'lead', line: reason || 'lead is deciding', since: ask.at }
     return { ...base, state: 'needs', line: reason || lineOf(said.worker) || (kind === APPROVAL ? 'Waits for your approval' : 'Asks you something'), asked: ask.seq, escalation: said.escalation, ...(kind === APPROVAL ? { hold: kind } : {}) }
   }
-  if (run?.stalled) return { ...base, state: 'stopped', line: 'Its runs kept ending with nothing done: the host stopped starting it', stalled: true, retry: 'stall', ...exit }
+  if (run?.stalled) return { ...base, state: 'stopped', line: job.provider ? 'Codex launch limit reached. Restart authorizes one more launch.' : 'Its runs kept ending with nothing done: the host stopped starting it', stalled: true, retry: 'stall', ...exit }
   if (task.state === 'waiting') return { ...base, state: 'waiting', line: `Waiting on ${task.needs.map((need) => `#${need}`).join(', ')}` }
-  if (task.state === 'ready') return live ? { ...base, state: 'working', line: 'Starting' } : { ...base, state: 'waiting', line: "Ready: parade's host starts it" }
+  const approved = ask?.kind === APPROVAL && said.approved ? { approved: true } : {}
+  if (dispatch && (dispatch.error || dispatch.until<now)) return {...base,state:'needs',line:(dispatch.error||'Worker disconnected')+' · Reassign in Settings → Machines',hold:'remote'}
+  if (task.state === 'ready') {
+    if(seat?.machine)return {...base,state:'waiting',line:job.paused?'Queue paused':seat.after&&seat.after>now?'Scheduled for '+new Date(seat.after).toLocaleString():'Waiting for a paired '+seat.engine+' worker'}
+    if (live) return { ...base, ...approved, state: 'working', worker: entry.worker, line: approved.approved ? 'Resuming after review' : 'Starting worker' }
+    return { ...base, ...approved, state: 'waiting', line: job.paused ? 'Paused until you resume' : 'Waiting for a worker' }
+  }
   // Claimed: working while its recorded run lives. A run recorded and gone left its claim behind.
   // Its claim lapses with its lease, and the host starts it again then: nothing for Restart to do meanwhile.
-  if (run && (run.state === 'exited' || !live)) return { ...base, state: 'stopped', line: lineOf(said.worker) || 'Its run ended', retry: null, ...exit }
-  return { ...base, ...(run?.state === 'running' ? { runNumber: run.run, restarting: !!run.restart } : {}), state: 'working', line: lineOf(said.worker) || (task.verifying ? 'Checking' : 'Working') }
+  if (run && (run.state === 'exited' || !live)) return { ...base, state: 'stopped', line: lineOf(said.worker) || said.refusal || 'Run ended. Open the task thread for details.', claimUntil: task.claim?.until, retry: null, ...exit }
+  const progress = task.verifying ? (task.check ? 'Running checks' : 'Importing changes')
+    : lineOf(said.worker) || (approved.approved ? 'Finalizing the reviewed changes' : 'Task claimed')
+  return { ...base, ...approved, ...(run?.state === 'running' ? { runNumber: run.run, restarting: !!run.restart } : {}), state: 'working', worker: entry.worker, claimedAt: input.claimedAt, line: progress }
 }
 
 /** A work's state: its most urgent task's. A work with no tasks is done. */
@@ -224,6 +253,7 @@ async function readWork(team: Board, env: Env, now: number): Promise<WorkSummary
   if (jobs.length === 0) return []
   const owner = (await team.whoami()).principal
   const served = hostUrl(env)
+  const costs = await team.budgets().then(result => new Map(result.budgets.map(b => [b.channel, b.spent]))).catch(() => new Map<string, number>())
   const index = await askIndex(team)
   const read = (id: number) => team.readThread({ id }).catch(() => null)
   const running = jobs.flatMap((job) => job.tasks.flatMap(({ id }) => {
@@ -243,15 +273,15 @@ async function readWork(team: Board, env: Env, now: number): Promise<WorkSummary
       first ??= titleOf(text)
       const run = job.runs[entry.id]
       const ask = index.asked.get(entry.id) ?? null
-      const said = found ? saidOf([found.message, ...found.replies], entry.worker, owner, entry.id, ask?.at ?? null) : NOTHING_SAID
-      return taskState({ job, entry, task: found?.task ?? null, title: lineOf(titleOf(text)) || `#${entry.id}`, ask, live: run?.pid != null && live.has(`${run.pid}:${entry.id}`), said, served, now })
+      const said = found ? saidOf([found.message, ...found.replies], entry.worker, owner, entry.id, ask?.at ?? null, index.claimed.get(entry.id)) : NOTHING_SAID
+      return taskState({ job, entry, claimedAt: index.claimed.get(entry.id), task: found?.task ?? null, title: lineOf(titleOf(text)) || `#${entry.id}`, ask, live: run?.pid != null && live.has(`${run.pid}:${entry.id}`), said, served, now })
     })
     const root = job.thread !== undefined ? thread(job.thread) : null
     const title = lineOf(root ? titleOf(root.message.text) : first) || job.channel
-    const add = !job.closed && job.access === 'sandboxed' && job.tasks[0] && job.tasks.every(t => !t.stage)
+    const add = !job.provider && !job.closed && job.access === 'sandboxed' && job.tasks[0] && job.tasks.every(t => !t.stage)
       ? { worker: job.tasks[0].worker, budget: job.budget, timeout: job.timeout, brief: job.brief && redact(job.brief) }
       : undefined
-    return { add, id: job.id, title, channel: job.channel, thread: job.thread ?? null, closed: job.closed, questions: job.questions, state: workState(tasks), tasks }
+    return { add, combinedPending: !!job.provider && !job.swarmReview?.approvedAt && tasks.every(t=>t.state==='done'), provider: job.provider, access: job.access, paused: !!job.paused && !job.closed, approvedAt: job.approvedAt, budget: job.budget * job.tasks.length, spent: costs.get(job.channel), id: job.id, title, channel: job.channel, thread: job.thread ?? job.tasks[0]?.id ?? null, closed: job.closed, questions: job.questions, state: workState(tasks), tasks }
   })
 }
 
@@ -288,7 +318,18 @@ export async function workList(team: Board, env: Env = process.env, now: number 
 }
 
 /** The rail's list. */
-export const briefsOf = (all: WorkAll): WorkList => ({ hostDown: all.hostDown, jobs: all.jobs.map(({ id, title, state }) => ({ id, title, state })) })
+export const briefsOf = (all: WorkAll): WorkList => ({hostDown:all.hostDown,jobs:all.jobs.map(work=>{
+  const {id,title,state,thread,channel,tasks,spent,budget}=work
+  const alerts:string[]=[]
+  const pendingDiffs=tasks.filter(t=>t.state==='needs' && t.hold===APPROVAL).map(t=>t.id)
+  if(work.combinedPending) alerts.push('Combined review')
+  if(!work.closed && !work.provider && budget && spent && spent>=budget*0.8) alerts.push('Budget '+Math.floor(100*spent/budget)+'% used')
+  if(tasks.some(t=>t.state==='checkFailed')) alerts.push('Check failed')
+  if(tasks.some(t=>t.state==='stopped' && t.retry)) alerts.push('Worker stopped')
+  if(tasks.some(t=>t.state==='needs' && !t.asked)) alerts.push('Intervention required')
+  return {id,title,state,thread,channel,attention:tasks.filter(t=>t.state==='needs'&&t.asked!==undefined).length,
+    active:tasks.some(t=>t.state==='working'||t.state==='lead'),...(alerts.length?{alerts}:{}),...(pendingDiffs.length?{pendingDiffs}:{})}
+})})
 
 /** One work, in full. */
 export const detailOf = (all: WorkAll, id: string): WorkDetail => ({ hostDown: all.hostDown, job: all.jobs.find((job) => job.id === id) ?? null })

@@ -213,9 +213,9 @@ it('adds one sandboxed task with the shared brief and rejects a duplicate submis
   expect((await act(body)).error?.reason).toBe('changed')
 })
 
-it('rejects additions to full access, staged or closed work', async () => {
+it('rejects additions to full access, fixed roster, staged or closed work', async () => {
   const id = await task()
-  for (const over of [{ access: 'full' as const }, { tasks: [{ id, stage: 1, worker: 'worker', check: null }] }, { closed: true }]) {
+  for (const over of [{ access: 'full' as const }, { provider: 'codex' as const }, { tasks: [{ id, stage: 1, worker: 'worker', check: null }] }, { closed: true }]) {
     const saved = job([id], over)
     expect((await act({ do: 'jobAdd', job: saved.id, count: 1, text: 'Extra' })).error).toBeDefined()
     expect(loadJob(saved.id)!.tasks).toHaveLength(1)
@@ -232,4 +232,15 @@ it('takes back only the selected run of a claimed task', async () => {
   expect(loadJob(saved.id)!.runs[id]?.restart).toBeUndefined()
   expect((await act(body)).status).toBe(200)
   expect(loadJob(saved.id)!.runs[id]?.restart).toBe(true)
+})
+
+it('pauses only keyed, open work on this board and resumes without closing it', async () => {
+  const j = job([await task()])
+  const pause = { do: 'jobPause', job: j.id }
+  expect((await act(pause, false)).status).toBe(401)
+  expect((await act(pause)).ok).toEqual({ paused: true })
+  expect(loadJob(j.id)).toMatchObject({ paused: true, closed: false })
+  expect((await act({ ...pause, do: 'jobResume' })).ok).toEqual({ paused: false })
+  saveJob({ ...j, closed: true })
+  expect((await act(pause)).error?.reason).toBe('closed')
 })

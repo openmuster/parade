@@ -37,6 +37,7 @@
 // branch of the owner's) holds every ready task of stage n+1 for the owner as `needs_input`, escalated so lead never
 // takes it, with the reason in the hold: no agent resolves it, and nothing of stage n+1 runs. The owner's answer
 // launches the task again, which merges again; once it merges, the rest of the stage held with it is let go.
+import { CODEX_LAUNCHES } from './card-rules.ts'
 import { type ChildProcess, execFile, execFileSync, spawn as spawnChild } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, readdirSync } from 'node:fs'
 import { constants } from 'node:os'
@@ -49,6 +50,7 @@ import { boardOf, jobOfTask, jobsDir, loadJob, openJobs, pruneLogs, stageBranch,
 import { unnamed } from './lead.ts'
 import { APPROVAL } from './routing.ts'
 import { runArgs } from './run-args.ts'
+import { workspace } from './workspace.ts'
 import { mergeStage, SAFE } from './stages.ts'
 import { tokenId, workerEnv, type Served } from './serve.ts'
 import { eventOutsideInTask, threadOutside, validWorker } from './trust.ts'
@@ -213,6 +215,7 @@ export function supervisor(opts: {
   const flagging = new Map<string, Promise<boolean>>()
   /** Open jobs that stay open until a completed task's look settles: the sweep looks again. */
   const unflagged = new Set<string>()
+  const paused = new Set<string>()
   /** A Plan's stage merges under way, by job and stage, so the tasks of the next stage wait on one merge. */
   const merging = new Map<string, Promise<boolean>>()
   const pending = new Set<Promise<unknown>>()
@@ -237,7 +240,8 @@ export function supervisor(opts: {
   }
 
   const pump = (): void => {
-    while (!stopped && queue.length > 0 && running.size < max) {
+    const limit = workspace(env)?.maxRuns ?? max
+    while (!stopped && queue.length > 0 && running.size < limit) {
       const id = queue.shift()!
       running.set(id, null)
       track(launch(id))
@@ -673,7 +677,8 @@ export function supervisor(opts: {
     const box: { run?: { pid: number; exited: Promise<number> }; number: number; job: string; refuse?: true } = { number: 0, job: '' }
     try {
       const job = jobOf(id)
-      if (!job) return drop(id)
+      if (job?.paused) paused.add(job.id)
+      if (!job || job.paused || job.crew?.seats[job.tasks.findIndex(t=>t.id===id)]?.machine) return drop(id)
       box.job = job.id
       const read = await team.task(id)
       const state = read?.state
@@ -711,12 +716,20 @@ export function supervisor(opts: {
       await updateJob(job.id, (fresh) => {
         const entry = fresh.tasks.find((t) => t.id === id)
         // stop() may have come while this write waited its turn.
-        if (stopped || fresh.closed || !entry) return
+        if (fresh.paused) paused.add(fresh.id)
+        if (stopped || fresh.closed || fresh.paused || !entry) return
         if (fresh.runs[id]?.stalled) {
           stalled.add(id)
           return
         }
-        box.number = (fresh.runs[id]?.run ?? 0) + 1
+        // Persist the ceiling across host restarts. Replacing the record on spawn consumes one owner retry.
+        const last = fresh.runs[id]
+        if (fresh.provider === 'codex' && last && last.run >= CODEX_LAUNCHES && !last.retryGranted) {
+          last.stalled = true
+          stalled.add(id)
+          return
+        }
+        box.number = (last?.run ?? 0) + 1
         // The flag is read again here: outside text may have been recorded since.
         const isOutside = outside || (fresh.outside ?? []).includes(id)
         if (fresh.access === 'full' && isOutside) {
@@ -949,6 +962,7 @@ export function supervisor(opts: {
       await closeIfDone(job)
     }
     for (const job of openJobs(here, env)) {
+      if (job.paused) { paused.add(job.id); continue }
       for (const { id } of job.tasks) {
         if (stopped) return
         // `pnpm job retry` clears a stall in the record and nothing else: the task is taken up again from here.
@@ -1020,6 +1034,7 @@ export function supervisor(opts: {
         if (!loadJob(name.slice(0, -'.json'.length), env)) log(`supervisor: ${name} can't be read as a job, so nothing in it is run`)
       }
       const jobs = openJobs(here, env)
+      for (const job of jobs) if (job.paused) paused.add(job.id)
       // First, before any await: which recorded runs still live. They take their slots and are watched, never relaunched.
       const gone = new Map<string, Map<number, number | null>>()
       for (const job of jobs) {
@@ -1057,11 +1072,23 @@ export function supervisor(opts: {
       if (!stopped && !sweep) {
         // One sweep at a time: a slow board must not pile them up.
         let sweeping = false
+        const interval = opts.sweepMs ?? SWEEP_MS
+        let next = Date.now() + interval
         sweep = setInterval(() => {
           if (sweeping) return
+          // Only re-read held jobs between regular sweeps. Resume never waits two minutes.
+          let resumed = false
+          for (const id of paused) {
+            const job = loadJob(id, env)
+            if (job?.paused && !job.closed) continue
+            paused.delete(id)
+            if (job && !job.closed) resumed = true
+          }
+          if (!resumed && Date.now() < next) return
+          next = Date.now() + interval
           sweeping = true
           track(sweepOnce().finally(() => (sweeping = false)))
-        }, opts.sweepMs ?? SWEEP_MS)
+        }, Math.min(interval, 1500))
         sweep.unref()
       }
     },

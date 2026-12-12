@@ -1,5 +1,13 @@
 import type { Board } from '@openmuster/muster'
 
+/** An absent cursor starts at the current head. Only an explicit zero asks for the whole log. */
+export function feedCursor(request: Request): number | null {
+  const raw = request.headers.get('last-event-id') ?? new URL(request.url).searchParams.get('after')
+  if (!raw?.trim()) return null
+  const from = Number(raw)
+  return Number.isSafeInteger(from) && from >= 0 ? from : null
+}
+
 /**
  * The board's news as server-sent events, for one page: a line each time something landed, carrying only
  * the new cursor (the page then reads a fresh snapshot, so it never trusts a partial picture). `id:` is the

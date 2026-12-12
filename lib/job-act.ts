@@ -17,9 +17,9 @@ import { APPROVAL } from './routing.ts'
 type Env = Record<string, string | undefined>
 
 /** The actions that change work, which app/api/act takes only with the key. */
-export const WORK_ACTS: ReadonlySet<string> = new Set(['jobAdd', 'jobRestart', 'jobStop', 'jobRetry', 'checkAccept', 'takeOver'])
+export const WORK_ACTS: ReadonlySet<string> = new Set(['jobPause', 'jobResume', 'jobAdd', 'jobRestart', 'jobStop', 'jobRetry', 'checkAccept', 'takeOver'])
 
-export const WORK_DOWN = "parade's host isn't running work, so nothing was changed. Start it with pnpm dev, then try again."
+export const WORK_DOWN = "parade's host isn't running work, so nothing was changed. Reconnect in agent settings, then try again."
 
 /** The hold `checkAccept` releases: a check that failed, held for the owner to accept or not. */
 export const CHECK_HOLD = 'verify_failed'
@@ -44,6 +44,15 @@ const open = (job: Job): void => {
 export async function workAct(team: Board, ask: Record<string, unknown>, env: Env): Promise<unknown> {
   if (!hostRunsWork(env)) throw new Refusal('down', WORK_DOWN)
   const job = await jobOf(team, ask.job, env)
+  if (ask.do === 'jobPause' || ask.do === 'jobResume') {
+    const paused = ask.do === 'jobPause'
+    const saved = await updateJob(job.id, fresh => {
+      open(fresh)
+      fresh.paused = paused
+    }, env)
+    if (!saved) throw new Refusal('not_found', 'Work no longer available.')
+    return { paused }
+  }
   if (ask.do === 'jobStop') return stopJob(job.id, env)
   if (ask.do === 'jobAdd') {
     const text = ask.text
@@ -55,8 +64,8 @@ export async function workAct(team: Board, ask: Record<string, unknown>, env: En
       await updateJob(job.id, async fresh => {
         open(fresh)
         const worker = fresh.tasks[0]?.worker
-        if (fresh.board !== job.board || fresh.channel !== job.channel || fresh.access !== 'sandboxed' || !worker || !validWorker(worker) || fresh.tasks.some(t => t.stage !== undefined)) {
-          throw new Refusal('unsupported', 'Only sandboxed work without stages can take an extra task.')
+        if (fresh.board !== job.board || fresh.channel !== job.channel || fresh.access !== 'sandboxed' || fresh.provider || !worker || !validWorker(worker) || fresh.tasks.some(t => t.stage !== undefined)) {
+          throw new Refusal('unsupported', 'Only standard sandboxed work without stages can take an extra task.')
         }
         if (fresh.tasks.length !== ask.count) throw new Refusal('changed', 'The task list changed. Review it before adding another task.')
         // Keep the channel budget unchanged. Publish the approval before the ready event.

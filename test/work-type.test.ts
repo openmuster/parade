@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { channelPath } from '../lib/channel.ts'
-import { checkOf, guessType, nextType, runHere, startable, typed, workSlug } from '../lib/work-type.ts'
+import { guessType, runHere, startable, typed, workSlug } from '../lib/work-type.ts'
 
 describe('guessType', () => {
   it.each([
     ['Fix the login redirect', 'task'],
-    ['Make `pnpm check` pass', 'goal'],
+    ['Make `pnpm check` pass', 'task'],
+    ['Update `README.md`', 'task'],
+    ['/swarm Fix login', 'plan'],
+    ['/agent Add X and update Y', 'task'],
     ['Add X\nAdd Y', 'plan'],
     ['add X and update Y', 'plan'],
     ['/goal fix it', 'goal'],
@@ -33,22 +36,6 @@ describe('typed', () => {
   it('strips a type prefix from the text and keeps the rest as it is', () => {
     expect(typed('/goal  fix it\nmore')).toEqual({ type: 'goal', text: 'fix it\nmore' })
     expect(typed('fix it')).toEqual({ type: null, text: 'fix it' })
-  })
-})
-
-describe('checkOf', () => {
-  it('takes the first backticked command', () => {
-    expect(checkOf('Make `pnpm check` pass, then `pnpm build`')).toBe('pnpm check')
-    expect(checkOf('Make it pass')).toBe(null)
-    expect(checkOf('Make `` pass')).toBe(null)
-  })
-})
-
-describe('nextType', () => {
-  it('cycles Task, Goal, Plan', () => {
-    expect(nextType('task')).toBe('goal')
-    expect(nextType('goal')).toBe('plan')
-    expect(nextType('plan')).toBe('task')
   })
 })
 
@@ -90,7 +77,7 @@ describe('startable', () => {
 
   it('says why it cannot start yet', () => {
     expect(startable({ text: '  ', type: 'task', check: '', channel: 'dev', settings: defaults })).toEqual({ why: 'Describe the work first.' })
-    expect(startable({ text: 'x', type: 'plan', check: '', channel: 'dev', settings: defaults })).toEqual({ why: 'A Plan needs lead’s proposal. Press Tab for a Task or a Goal to start it now.' })
+    expect(startable({ text: 'x', type: 'plan', check: '', channel: 'dev', settings: defaults })).toEqual({ why: 'Create a plan for review before starting a swarm.' })
     expect(startable({ text: 'x', type: 'goal', check: ' ', channel: 'dev', settings: defaults })).toEqual({ why: 'A Goal needs a check: the command that passes once it is done.' })
     expect(startable({ text: 'x', type: 'task', check: '', channel: 'dev', settings: { ...defaults, repo: null } })).toEqual({ why: 'Pick a repo: its full path.' })
     expect(startable({ text: 'x', type: 'task', check: '', channel: 'dev', settings: { ...defaults, repo: 'repo' } })).toEqual({ why: 'Pick a repo: its full path.' })

@@ -20,7 +20,7 @@ export const jobError = (status: number, reason: string, message: string): Respo
 export function jobFailed(error: unknown): Response {
   if (error instanceof TooManyNonces) return jobError(429, 'busy', error.message)
   if (error instanceof Refused) {
-    if (error.message === DOWN) return jobError(503, 'down', DOWN)
+    if (error.message === DOWN) return jobError(503, 'down', 'The local host isn’t responding. Open Settings to check the connection, then try again.')
     const said = error instanceof JobLeft ? error.page : error.message.endsWith(OTHER_BOARD_CLI) ? `${error.message.slice(0, -OTHER_BOARD_CLI.length)}${OTHER_BOARD_PAGE}` : error.message
     return jobError(400, 'refused', said)
   }

@@ -45,6 +45,7 @@ async function open(path: string): Promise<Page> {
   const page = await context.newPage()
   page.on('close', () => void context.close().catch(() => undefined))
   page.on('pageerror', (error) => problems.push(error.message))
+  await page.route('**/api/projects?*', route => route.fulfill({ json: { ok: { repo: join(dir, 'repo'), base: 'main', branches: ['main'], scripts: [], recent: [], children: [] } } }))
   await page.goto(`${url}${path}`)
   await page.locator('.live.on:visible').first().waitFor()
   return page
@@ -334,9 +335,9 @@ describe('lead in the agents list', () => {
 })
 
 describe('New work\'s Enter', () => {
-  it('sends the description to lead, Shift+Enter is a new line, and opens the work thread', async () => {
+  it.each(['board', 'chat'])('sends a multiline proposal from %s to lead and opens the work thread', async source => {
     hostRuns(true)
-    const page = await open('/?c=dev&v=board')
+    const page = await open(source === 'board' ? '/?c=dev&v=board' : '/?c=dev')
     const channel = `dev/work-${++made}`
     const root = await team.post({ channel, text: 'Fix the login redirect\nand its test' })
     const sent: Record<string, unknown>[] = []
@@ -345,7 +346,7 @@ describe('New work\'s Enter', () => {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: { channel, thread: root.id } }) })
     })
     await page.getByRole('button', { name: 'New work' }).click()
-    const composer = page.getByRole('dialog', { name: 'New work in #dev' })
+    const composer = page.getByRole(source === 'board' ? 'dialog' : 'region', { name: 'New work in #dev' })
     const box = composer.getByLabel('Describe the work')
     await box.fill('Fix the login redirect')
     await box.press('Shift+Enter')
@@ -355,7 +356,7 @@ describe('New work\'s Enter', () => {
     await page.getByLabel('Repo, a full path').fill(join(dir, 'repo'))
     await page.getByLabel('Repo, a full path').press('Enter')
     await box.focus()
-    await box.press('Enter')
+    await composer.getByRole('button', { name: 'Create plan' }).click()
     await expect.poll(() => sent).toEqual([{ channel: 'dev', text: 'Fix the login redirect\nand its test', type: 'plan', settings: { repo: join(dir, 'repo'), base: 'main', access: 'sandboxed', hosts: ['registry.npmjs.org'], budget: 5, timeout: '45m', worker: 'worker' } }])
     await composer.waitFor({ state: 'hidden' })
     await expect.poll(() => new URL(page.url()).searchParams.get('t')).toBe(String(root.id))
@@ -370,7 +371,7 @@ describe('New work\'s Enter', () => {
     await page.getByRole('button', { name: 'New work' }).click()
     const composer = page.getByRole('dialog', { name: 'New work in #dev' })
     await composer.getByLabel('Describe the work').fill('Fix the login redirect')
-    await composer.getByLabel('Describe the work').press('Enter')
+    await composer.getByRole('button', { name: 'Ask lead to plan' }).click()
     await composer.getByText('Pick a repo: its full path').waitFor()
     expect(await composer.getByLabel('Describe the work').inputValue()).toBe('Fix the login redirect')
     await page.close()

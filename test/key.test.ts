@@ -17,3 +17,19 @@ describe('pnpm dev asks for the key on this machine only when the host runs appr
     expect(pageEnv({ PARADE_KEY: 'k' })).toMatchObject({ PARADE_KEY: 'k', PARADE_KEY_LOCAL: '1' })
   })
 })
+
+it('keeps login-service access private across restarts and gives Finder recovery instructions', async () => {
+  const { refused } = await import('../lib/guard.ts')
+  const env = { PARADE_STATE: process.env.PARADE_STATE, PARADE_SERVICE: 'login' }
+  const first = pageEnv(env)
+  const next = pageEnv(env)
+  expect(next.PARADE_KEY).toBe(first.PARADE_KEY)
+  const url = 'http://127.0.0.1:4310/api/snapshot'
+  const host = '127.0.0.1:4310'
+  const denial = refused(new Request(url, { headers: { host } }), {}, next)
+  expect(denial?.status).toBe(401)
+  const message = await denial!.text()
+  expect(message).toContain('Open Parade.webloc')
+  expect(message).not.toContain(first.PARADE_KEY)
+  expect(refused(new Request(url, { headers: { host, cookie: 'parade_key=' + first.PARADE_KEY } }), {}, next)).toBeNull()
+})

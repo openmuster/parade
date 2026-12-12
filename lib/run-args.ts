@@ -37,14 +37,19 @@ export const trusted = (task: JobTask, opts: { outside: boolean; onBoard: string
  * starts from the job's base commit. A later stage with no stage before recorded throws: it has nothing to start from.
  */
 export function runArgs(job: Job, task: JobTask, opts: { outside: boolean; onBoard: string | null | undefined; guard: string; worktreeRoot: string }): string[] {
+  const seat = job.crew?.seats[job.tasks.findIndex(t=>t.id===task.id)]
+  if (job.crew && (!seat || (task.check && seat.permission!=='verify'))) throw new Error('Invalid worker role')
+  const engine = seat?.engine ?? job.provider ?? 'claude'
+  const model = seat?.model ?? (job.provider ? undefined : job.model)
   const sandboxed = job.access === 'sandboxed'
+  if (job.provider && (!sandboxed || opts.outside || job.hosts.length)) throw new Error('Invalid mixed swarm access')
   const stage = task.stage ?? 1
   const before = stage > 1 ? job.stages?.[stage - 1] : undefined
   if (stage > 1 && !before) throw new Error(`stage ${stage - 1} isn't merged, so #${task.id} of stage ${stage} has nothing to start from`)
   return [
-    'run', String(task.id), '--as', task.worker, '--agent', 'claude', '--task-worktree', '--cwd', job.repo, '--base', before ? before.tip : job.base,
+    'run', String(task.id), '--as', task.worker, '--agent', engine, ...(model ? ['--model', model] : []), '--task-worktree', '--cwd', job.repo, '--base', before ? before.tip : job.base,
     '--worktree-root', opts.worktreeRoot, '--budget', String(job.budget), '--timeout', job.timeout, '--idle-timeout', '15m',
-    ...(sandboxed
+    ...(engine === 'codex' ? ['--sandbox'] : sandboxed
       ? ['--sandbox', ...allowedHosts(job.hosts).flatMap((h) => ['--allow-host', h]), '--env', 'npm_config_store_dir=.pnpm-store']
       : ['--bypass-permissions']),
     ...(trusted(task, opts) ? ['--trust-check'] : []),

@@ -12,14 +12,19 @@ import { config } from '../parade.config.ts'
 import { stateDir } from './activity.ts'
 import { GIT, GIT_ENV } from './guard-match.ts'
 import { boardOf, canonical, cardHash, hostRecord, JOB_LABEL, newJobId, saveJob, worktreeRootOf, type Job } from './jobs.ts'
-import { withBrief, CONTROL, CONTROL_BUT_NEWLINE, DURATION, HOST } from './card-rules.ts'
+import { withBrief, CODEX_LAUNCHES, CONTROL, CONTROL_BUT_NEWLINE, DURATION, HOST } from './card-rules.ts'
 import { allowedHosts, GUARDED, verifyCommand } from './run-args.ts'
 import { updateJob } from './job-write.ts'
 import { channelRefusal, muRefusal, secretsAtBase } from './start-refusals.ts'
 import { LEAD, validWorker, workThreadOutside } from './trust.ts'
-import { stagesOf } from './proposal.ts'
+import { validCrew, seatBrief } from './roster-plan.ts'
+import { compatible, devices } from './machines.ts'
+import { crews } from './teams.ts'
+import { inspectProvider } from './provider-status.ts'
+import { latestProposal, SPLIT_ABOVE, stagesOf } from './proposal.ts'
 import { SAFE } from './stages.ts'
 import { claimWorkStart, releaseWorkStart, saveWorkThread, workThreadOf } from './work-thread.ts'
+import { workspace } from './workspace.ts'
 import { workSlug } from './work-type.ts'
 
 type Env = Record<string, string | undefined>
@@ -42,7 +47,7 @@ export type CardTask = { text: string; worker: string; check: string | null; wai
  * A card. `outside`: its task text came from outside parade (a question's Run it here, spec section 8), so it never
  * runs with full access, and every task of its job is marked outside: no run of it gets `--trust-check`.
  */
-export type Card = Omit<Job, 'id' | 'board' | 'card' | 'approvedAt' | 'answers' | 'runs' | 'escalated' | 'closed' | 'outside' | 'guarded' | 'stages' | 'tasks'> & { title?: string; outside?: true; tasks: CardTask[] }
+export type Card = Omit<Job, 'id' | 'board' | 'card' | 'approvedAt' | 'answers' | 'runs' | 'escalated' | 'closed' | 'outside' | 'guarded' | 'stages' | 'tasks'> & { proposalId?: number; title?: string; outside?: true; tasks: CardTask[] }
 
 /** The most tasks in a stage another follows: muster's, as a task waits for at most this many. */
 const STAGE_MAX = 20
@@ -62,7 +67,7 @@ function titled(text: string): { title: string; body?: string } | null {
   return text.startsWith(`${title}\n\n`) && body !== '' ? { title: title!, body } : null
 }
 
-const KEYS = ['brief', 'title', 'channel', 'thread', 'repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'questions', 'outside', 'tasks']
+const KEYS = ['brief', 'crew', 'proposalId', 'ownerApproval', 'provider', 'title', 'channel', 'thread', 'repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'questions', 'outside', 'tasks']
 
 /**
  * A card, checked field by field. A relative repo is read from `folder`. A card without a budget or a timeout takes
@@ -78,6 +83,8 @@ export function readCardValue(input: unknown, folder: string): Card {
     const said = typeof value[key] === 'string' && (value[key] as string).trim() !== '' ? (value[key] as string) : refuse(`the card's ${key} must be text`)
     return CONTROL.test(said) ? refuse(`the card's ${key} has a control character or a line break: the Start sheet shows it as it is`) : said
   }
+  if (value.proposalId !== undefined && (!Number.isSafeInteger(value.proposalId) || !value.thread)) refuse('Invalid proposal reference.')
+  if (value.ownerApproval !== undefined && typeof value.ownerApproval !== 'boolean') refuse('Invalid approval policy.')
   if (value.title !== undefined) text('title')
   if (value.brief !== undefined && (typeof value.brief !== 'string' || !value.brief.trim() || CONTROL_BUT_NEWLINE.test(value.brief))) refuse('The shared brief must be nonempty text without control characters.')
   text('channel')
@@ -109,6 +116,16 @@ export function readCardValue(input: unknown, folder: string): Card {
     }
   }
   const tasks = value.tasks as CardTask[]
+  if (value.crew !== undefined) {
+    if (!validCrew(value.crew) || value.provider !== 'codex' || value.crew.seats.length !== tasks.length) refuse('Choose one valid role per task.')
+    const crew = value.crew as import('./roster-plan.ts').Crew
+    if (tasks.some((t,i)=>t.check && crew.seats[i]!.machine)) refuse('Remote edits require a task without a host command.')
+    if (tasks.some((t,i)=>t.check && crew.seats[i]!.permission !== 'verify')) refuse('Enable host checks for the relevant team role or remove the check.')
+  }
+  if (value.provider !== undefined && (value.provider !== 'codex' || value.access !== 'sandboxed' || value.outside ||
+    (!value.thread && !(tasks.length===1 && (value.crew as Card['crew'])?.seats[0]?.machine && value.ownerApproval===true)) || (value.hosts as string[]).length || (tasks.length < 2 && !(value.crew as Card['crew'])?.seats[0]?.machine) || tasks.length > SPLIT_ABOVE || isPlan({ tasks }))) {
+    refuse(`Mixed swarms need 2–${SPLIT_ABOVE} independent sandboxed tasks from a work thread without extra hosts.`)
+  }
   if (isPlan({ tasks })) {
     for (const [at, task] of tasks.entries()) {
       if (!titled(task.text)) refuse(`task ${at + 1}'s first line is its title on the board, so in a Plan its text is one line, or that line, a blank line, and the rest`)
@@ -130,6 +147,9 @@ export function readCardValue(input: unknown, folder: string): Card {
 export function pageCard(value: unknown): { card: Card; sha: string; hash: string } {
   // Checked as the CLI checks it first, so a repo is only ever echoed once it is plain text.
   const card = readCardValue(value, '/')
+  const defaults = workspace()
+  if (!card.provider && defaults?.model) card.model = defaults.model
+  if (defaults?.questions === 'owner') card.questions = 'owner'
   const repo = (value as { repo: string }).repo
   if (!isAbsolute(repo)) refuse(`the card's repo ${repo} must be a full path: the page has no folder to read it from`)
   const sha = baseCommit(card.repo, card.base)
@@ -186,9 +206,19 @@ async function hostBoard(env: Env): Promise<string | null> {
   try {
     const record = JSON.parse(readFileSync(hostRecord(env), 'utf8')) as { pid?: unknown; url?: unknown; board?: unknown }
     if (typeof record.pid !== 'number' || !(record.pid > 0) || typeof record.url !== 'string' || !record.url.startsWith('http://127.0.0.1:') || typeof record.board !== 'string') return null
-    process.kill(record.pid, 0)
-    await fetch(record.url, { signal: AbortSignal.timeout(3_000) })
-    return record.board
+    // A busy local server can reset an idle connection. Retry only the read-only
+    // probe, never the owner's Start request or a worker action.
+    for (const timeout of [3_000, 6_000]) {
+      process.kill(record.pid, 0)
+      try {
+        const response = await fetch(record.url, { signal: AbortSignal.timeout(timeout) })
+        await response.body?.cancel().catch(() => {})
+        return record.board
+      } catch {
+        // Check the process again before trying a fresh connection.
+      }
+    }
+    return null
   } catch {
     return null
   }
@@ -217,6 +247,21 @@ export async function startRefusals(board: Board, card: Card, sha: string, env: 
   // Task ids are a board's own: a job saved for one board must be run by a host on that board.
   const here = await boardOf(board)
   if (here !== running) return `parade's host runs work on another board (${running}), and this would start on ${here}.${OTHER_BOARD_CLI}`
+  if (card.thread && card.proposalId !== undefined) {
+    const thread = await board.readThread({ id: card.thread })
+    if (latestProposal(thread.replies, (await board.whoami()).principal) !== card.proposalId) return 'This proposal was superseded. Open the latest plan.'
+  }
+  for(const seat of card.crew?.seats??[])if(seat.machine){
+    if(!devices().some(m=>(seat.machine==='auto'||seat.machine?.startsWith('pool-')||m.id===seat.machine)&&compatible(m,card.repo,seat.engine,seat)))return 'No available '+seat.engine+' machine for this project. Check Settings → Machines. Node and npm commands require Docker with node:24-bookworm-slim installed.'
+  }
+  if (env.PARADE_SERVICE === 'login' && !env.PARADE_JOB_TEST) {
+    const required = card.provider && (!card.crew || card.crew.seats.some(s=>!s.machine && s.engine==='codex')) ? ['codex','claude'] as const : ['claude'] as const
+    const problems = await Promise.all(required.map(async name => {
+      const status = await inspectProvider(name)
+      return status.ready ? '' : name + ' · ' + status.note + '. Check Agent settings.'
+    }))
+    if (problems.some(Boolean)) return problems.filter(Boolean).join(' ')
+  }
   return proposedRefusal(here, card, env) ?? channelRefusal(board, card.channel, env)
 }
 
@@ -243,16 +288,24 @@ export function sheetLines(card: Card, sha: string): string[] {
   const line = (at: number): string[] => {
     const task = card.tasks[at]!
     const [first, ...more] = task.text.split('\n')
-    const what = `· as ${task.worker} · check: ${task.check ?? 'none'}`
+    const seat = card.crew?.seats[at]
+    const what = (seat ? seatBrief(seat) + ' · ' + seat.engine + ' ' + (seat.model || 'default') + ' · ' + seat.permission + (seat.machine?(seat.checkout?' · Send entire tracked checkout and brief to ':' · Send brief and up to 100 tracked text files (256 KB) to ')+(seat.machine.startsWith('pool-')?'a paired worker labelled '+seat.machine.slice(5):seat.machine==='auto'?'any paired worker allowed for this project':(devices().find(m=>m.id===seat.machine)?.name??'offline')+' ['+seat.machine+']')+(seat.after?' after '+new Date(seat.after).toISOString():'')+(seat.command?' · Run offline on worker → '+seat.command:' · No project command'):'') + ' ' : '') + `· as ${task.worker}` + (seat?.machine ? '' : ` · check: ${task.check ?? 'none'}`)
     return more.length === 0 ? [`  ${at + 1}. ${first} ${what}`] : [`  ${at + 1}. ${first}`, ...more.map((said) => `     ${said}`), `     ${what}`]
   }
   return [
     `Start "${title}" · ${kind} · ${plural(n, 'task')}${stages ? ` in ${plural(stages.length, 'stage')}` : ''}`,
+    card.crew?.seats.some(s=>s.machine)?`  Coordinator · ${basename(card.repo)} at ${card.base} (${sha}). Paired workers receive committed files including hidden files for full checkouts. Standard workers run locally.`:
     `  Runs as you on this Mac, each task in its own clone of ${basename(card.repo)} at ${card.base} (${sha})`,
-    ...(card.access === 'sandboxed'
+    ...(card.provider ? [card.crew ? '  Team ' + card.crew.name + ' · Claude review ' + (card.crew.reviewer || 'default') + ' · your approval' : '  Claude plan → parallel Codex workers → Claude review → your approval',
+      '  Codex limits writes to the workspace and granted folders. It can read local files and reach any network host.',
+      card.crew?.seats.some(s=>s.machine)?`  Reassign paired tasks manually. Claude budget $${card.budget} per task. Codex has no dollar cap.`:
+      `  Up to ${CODEX_LAUNCHES} automatic launches per task. Further launches require Restart. Codex usage has no dollar cap.`,
+      '  Combined Claude review covers up to 256 KiB of briefs and changes, with a $1 budget per request.'] : card.access === 'sandboxed'
       ? [`  Sandboxed: no home folder, no ~/.ssh, no gh; network: board + ${hosts.join(', ')}`, "  The sandbox doesn't stop: text leaving through the board; the repo's own .env"]
       : ['  FULL ACCESS: no sandbox. The agents can do whatever you can on this Mac: your files, keys and network']),
-    `  Questions: ${card.questions === 'lead' ? 'lead first, then you' : 'you'} · Budget $${card.budget} · Stops after ${card.timeout}`,
+    ...(card.model ? ['  Claude worker model · ' + card.model] : []),
+    `  Questions: ${card.questions === 'lead' ? 'lead first, then you' : 'you'}${card.provider ? '' : ' · Budget $' + card.budget} · Stops after ${card.timeout}${card.provider ? ' per launch' : ''}`,
+    ...(card.ownerApproval ? ['  Final approval always goes to you.'] : []),
     ...(card.outside ? ['  Task text from outside parade: it runs sandboxed, and its check is never trusted.'] : []),
     ...(card.tasks.some((task) => task.check) ? ["  The check runs your repo's code, as the agent changed it, on this Mac outside the sandbox."] : []),
     ...(stages ? ['  Stages run in turn: once a stage is done, its branches are merged into parade/<work>/stage-<n>, and the next starts from that. A conflict stops the work and asks you.'] : []),
@@ -315,11 +368,12 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
         held.push(task.id)
       }
     } else {
-      for (const task of card.tasks) {
+      for (const [index, task] of card.tasks.entries()) {
+        const seat = card.crew?.seats[index]
         const verify = verifyOf(task)
         const created = await board.taskCreate({
           channel: card.channel,
-          text: withBrief(task.text, card.brief),
+          text: seat ? withBrief(task.text, card.brief) + '\n\nRole · ' + seatBrief(seat) : withBrief(task.text, card.brief),
           labels: { [JOB_LABEL]: id },
           ...(verify ? { check: { command: verify, attempts: ATTEMPTS } } : {}),
           hold,
@@ -328,7 +382,7 @@ export async function createJob(board: Board, card: Card, sha: string, env: Env 
         held.push(created.task.id)
       }
     }
-    const approved = { board: here, ...(card.brief ? { brief: card.brief } : {}), channel: card.channel, ...(card.thread === undefined ? {} : { thread: card.thread }), repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
+    const approved = { ...(card.crew ? {crew:card.crew} : {}), ...(card.ownerApproval ? { ownerApproval: true } : {}), ...(card.provider ? { provider: card.provider } : {}), ...(card.model ? { model: card.model } : {}), board: here, ...(card.brief ? { brief: card.brief } : {}), channel: card.channel, ...(card.thread === undefined ? {} : { thread: card.thread }), repo: card.repo, base: sha, access: card.access, hosts: card.hosts, budget: card.budget, timeout: card.timeout, questions: card.questions, tasks: made }
     // Text from outside: every task is marked from the start, so the host never trusts its check (lib/run-args.ts).
     saveJob({ id, ...approved, ref: card.base, card: cardHash(approved), approvedAt: new Date().toISOString(), answers: {}, runs: {}, escalated: [], closed: false, ...(card.outside ? { outside: made.map((task) => task.id) } : {}) }, env)
   } catch (error) {
@@ -442,6 +496,7 @@ async function startProposed(board: Board, card: Card, thread: number, sha: stri
   // Words from outside in the work thread may have shaped lead's proposal: as a card from outside, never full access,
   // and every task of it outside.
   const outside = await workThreadOutside(board, thread)
+  if (outside && card.provider) refuse('Mixed swarms require an internal work thread.')
   if (outside && card.access === 'full') refuse(OUTSIDE_FULL)
   if (!claimWorkStart(here, thread, env)) refuse(proposedRefusal(here, card, env) ?? `the work in #${card.channel} was started already`)
   const channel = card.channel
@@ -469,7 +524,7 @@ export const DESCRIPTION_MAX = 20_000
 export type ProposeInput = { channel: unknown; text: unknown; type: unknown; settings: unknown }
 
 const TYPE_WORDS: Record<string, string> = { task: 'Task', goal: 'Goal', plan: 'Plan' }
-const SETTINGS = ['repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'worker']
+const SETTINGS = ['crew', 'repo', 'base', 'access', 'hosts', 'budget', 'timeout', 'worker']
 
 /**
  * New work's Enter (spec sections 1 and 12.6). First every refusal Start would ask that can be asked now, of the
@@ -490,6 +545,9 @@ export async function proposeWork(board: Board, input: ProposeInput, env: Env = 
   const extra = Object.keys(settings!).filter((key) => !SETTINGS.includes(key))
   if (extra.length) refuse(`The settings have fields parade doesn't know: ${extra.join(', ')}`)
   if (typeof settings!.repo !== 'string') refuse('Pick a repo: its full path')
+  const selected = settings!.crew
+  const crew = selected ? crews(env).find(c=>c.name===selected) : undefined
+  if (selected && !crew) refuse('That team is no longer available.')
   const title = titleOf(text)
   const { repo, base, access, hosts, budget, timeout, worker } = settings!
   // Asked as a Start of the description alone would be: the repo at its base, the worker, the host, the channel. A
@@ -513,7 +571,7 @@ export async function proposeWork(board: Board, input: ProposeInput, env: Env = 
     throw leftEmpty(error, channel)
   }
   try {
-    saveWorkThread({ thread: posted.id, channel, board: here, at: new Date().toISOString() }, env)
+    saveWorkThread({ crew, thread: posted.id, channel, board: here, at: new Date().toISOString() }, env)
   } catch (error) {
     process.stderr.write(`parade: ${(error as Error)?.stack ?? String(error)}\n`)
     const why = error instanceof Error ? error.message.replace(/[.\s]*$/, '') : String(error)

@@ -27,7 +27,7 @@ async function reach(path: string, init: RequestInit): Promise<Response> {
   }
 }
 
-export const read = async <T,>(path: string): Promise<T> => answer<T>(await reach(path, { cache: 'no-store' }))
+export const read = async <T,>(path: string, signal?: AbortSignal): Promise<T> => answer<T>(await reach(path, { cache: 'no-store', signal }))
 
 export const write = async <T,>(path: string, body: unknown): Promise<T> => answer<T>(await reach(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }))
 

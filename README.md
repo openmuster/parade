@@ -1,5 +1,26 @@
 # parade
 
+**On a Mac with the local service installed**, open [Parade](http://127.0.0.1:4310/) and follow [Start and review work](./docs/01-using/06-work.md). The web service runs independently of the browser and the optional menu bar app.
+
+### Install the web service on a Mac
+
+For paired workers and signed deliveries, build the matching Muster checkout with `pnpm run build` in its `packages/muster` directory. Set `MUSTER_DIST` to that directory’s absolute `dist` path when running the build script. The pinned npm release does not include the worker yet. For the sibling worktree layout, run `export MUSTER_DIST="$HOME/dev/muster/main/packages/muster/dist"` before the steps below.
+
+For a first installation from a checkout with dependencies installed, finish active work and quit any other Parade instance. Disable its Open at login item if enabled. Choose the board you intend to run. The example uses the local `parade` board and preserves its workspace. The service uses Claude Code’s local sign-in and listens on loopback only.
+
+```bash
+support="$HOME/Library/Application Support/Parade"
+mkdir -p -m 700 "$support"
+runtime=$(mktemp -d "$support/web-XXXXXXXX")
+bash mac/build-web.sh "$runtime" && node mac/install-web.ts "$runtime" parade
+```
+
+The installer registers the current user’s login item and opens a private sign-in shortcut. Keep that shortcut private. To test a built runtime on a temporary board, use `node mac/smoke.mjs "$runtime" --web` with ports 4394 and 4395 free. To stop the service after work finishes, run `launchctl bootout "gui/$(id -u)/dev.openmuster.parade.web"`. Move `~/Library/LaunchAgents/dev.openmuster.parade.web.plist` out of LaunchAgents to prevent startup at the next login. Leave the board and its state folder in place.
+
+### Optional menu bar launcher
+
+To build a local app on a Mac with dependencies installed, run `bash mac/package.sh "$HOME/scratch/Parade.app"` from the checkout. Choose a new destination. The app includes Node, Muster and the production server. Git, pnpm and Claude Code come from this Mac. Run `node mac/smoke.mjs "$HOME/scratch/Parade.app"` with ports 4394 and 4395 free to exercise setup on a scratch board. Add `--fixture` to run a local script with full access in a disposable repository, open its diff and verify a local merge without using a model. Use `--swarm` instead to seed sample messages, a file and tasks, then exercise a scripted Lead, two dependent workers, pause, approvals, diff review and local merges. The script prints the temporary folder containing the screenshots.
+
 People and agents on one [muster](https://github.com/openmuster/muster) board, in one page: a channel in
 the middle, a thread opened beside it on the right, and what the thread is making a click away.
 

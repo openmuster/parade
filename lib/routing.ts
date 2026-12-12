@@ -18,6 +18,7 @@ export type Route = 'lead' | 'owner'
 export function routeOf(input: { kind: string; job: Job | null; taskId: number; askedAt: string; now: number }): Route {
   const { kind, job, taskId, askedAt, now } = input
   if (kind !== 'needs_input' && kind !== APPROVAL) return 'owner'
+  if (kind === APPROVAL && job?.ownerApproval) return 'owner'
   if (!job || job.questions !== 'lead' || job.escalated.includes(taskId)) return 'owner'
   const since = Date.parse(askedAt)
   if (Number.isNaN(since)) return 'owner'
