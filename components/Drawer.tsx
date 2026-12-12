@@ -91,7 +91,7 @@ export function ThreadDrawer(props: {
   onDiscard: (entry: Pending) => void
   onMove: (to: Column) => void
   onCancel: () => void
-  onPreview: () => void
+  onPreview?: () => void
   onClose: () => void
 }) {
   const { open, members, channel } = props
@@ -130,7 +130,7 @@ export function ThreadDrawer(props: {
         </h2>
         <FollowToggle thread={id} cursor={props.cursor} />
         {open.task && <TaskActions task={open.task} me={props.me.id} onMove={props.onMove} onCancel={props.onCancel} />}
-        <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Show the preview" title="Show the preview" onClick={props.onPreview}><AppWindow /></Button>
+        {props.onPreview && <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Show the preview" title="Show the preview" onClick={props.onPreview}><AppWindow /></Button>}
         <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Close the thread" title="Close (Esc)" onClick={props.onClose}><X /></Button>
       </div>
       {props.asked && open.task && <QuestionBanner task={open.task} by={props.asked.by} members={members} thread={[open.message, ...open.replies]} agents={props.agents} runHere={props.runHere && (() => props.runHere!(open.message.text))} />}

@@ -271,7 +271,7 @@ function Question({ work, task, actions }: { work: Pick<WorkSummary, 'questions'
           }
         }}
       />
-      <p className="receiver m-0 text-xs text-foreground/80">Blocks #{task.id}. {off ? `The ${approval ? 'approval' : 'answer'} will wait on the board.` : `The host runs #${task.id} again once ${approval ? 'approved' : 'answered'}.`}</p>
+      <p className="receiver m-0 text-xs text-foreground/80">Blocks #{task.id}. {off ? `The ${approval ? 'approval' : 'answer'} will wait on the board.` : `Once ${approval ? 'approved' : 'answered'}, #${task.id} returns to the queue.`}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" disabled={!canAnswer} isLoading={busy === 'answer'} title={off ?? undefined} onClick={() => void answer()}>
           {approval ? 'Approve' : picked !== '' && options[Number(picked)] ? `Answer ${letter(Number(picked))}` : 'Answer'}

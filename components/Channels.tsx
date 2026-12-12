@@ -60,7 +60,7 @@ export function Channels(props: { paths: string[]; current: string | null; unrea
     )
   }
   return (
-    <SidebarMenu className="max-md:flex-row max-md:items-center max-md:gap-1" aria-label="Channels">
+    <SidebarMenu className="max-md:w-max max-md:shrink-0 max-md:flex-row max-md:items-center max-md:gap-1" aria-label="Channels">
       {tree.map((node) => {
         if (node.kind === 'channel') return <SidebarMenuItem key={node.entry.path} className="flex-none">{channel(node.entry)}</SidebarMenuItem>
         const open = !folded.has(node.name)

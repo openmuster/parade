@@ -104,10 +104,11 @@ function Progress({ work, actions, down }: { work: WorkSummary; actions: Omit<Wo
   return <div className="grid gap-2 border-b px-3 py-2 text-xs tabular-nums">
     <div className="flex flex-wrap items-center gap-2">
       <strong>{done} of {work.tasks.length} complete</strong>
-      {needs > 0 && <span className="text-warn">{needs} need attention</span>}
+      {needs > 0 && <span className="text-warn">{needs} {needs === 1 ? 'needs' : 'need'} attention</span>}
+      {work.access && <span>{work.access === 'full' ? 'Full access' : 'Sandboxed'}</span>}
       {work.budget !== undefined && <span>{work.spent !== undefined && <> ${work.spent.toFixed(2)} spent · </>}${Number(work.budget.toFixed(2))} budget</span>}
       {!work.closed && Number.isFinite(elapsed) && <span>{Math.floor(elapsed / 60)}m {elapsed % 60}s</span>}
-      {down ? <a href="/settings#agents" className="ml-auto inline-flex h-8 items-center underline">Check service</a> : !work.closed && done < work.tasks.length &&
+      {down ? <a href={`/settings?c=${encodeURIComponent(work.channel)}&v=work&w=${encodeURIComponent(work.id)}${work.thread ? `&t=${work.thread}` : ''}#agents`} className="ml-auto inline-flex h-8 items-center underline">Check service</a> : !work.closed && done < work.tasks.length &&
         <Button size="sm" variant="outline" className="ml-auto h-8" disabled={busy} onClick={pause}>{work.paused ? 'Resume queue' : 'Pause queue'}</Button>}
     </div>
     <progress className="h-1 w-full accent-current" aria-label="Tasks complete" value={done} max={work.tasks.length || 1} />

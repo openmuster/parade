@@ -149,6 +149,7 @@
   --color-faint: var(--faint);
   --color-warn: var(--warn);
   --color-live: var(--live);
+  --color-canvas-edge: rgb(255 255 255 / 18%);
   --color-person: var(--person);
   --color-link: var(--link);
 

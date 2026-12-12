@@ -115,6 +115,45 @@ afterAll(async () => {
 })
 
 describe('new-work', () => {
+  it('waits for the project before choosing a branch and ignores a canceled lookup', async () => {
+    hostRuns(true)
+    const page = await open('/?c=dev&v=board')
+    let release!: () => void
+    const held = new Promise<void>(resolve => { release = resolve })
+    try {
+      await page.route('**/api/projects?repo=*', async route => {
+        const repo = new URL(route.request().url()).searchParams.get('repo')!
+        if (repo === '/slow') await held
+        const base = repo === '/slow' ? 'old' : 'trunk'
+        await route.fulfill({ json: { ok: { repo, base, branches: [base], scripts: [] } } })
+      })
+      await page.getByRole('button', { name: 'New work' }).click()
+      const box = composer(page)
+      await box.getByRole('button', { name: 'Swarm' }).click()
+      const repo = box.getByRole('button', { name: /^Repo:/ })
+      const field = page.getByLabel('Repo, a full path')
+      await repo.click()
+      await field.fill('/slow')
+      await field.press('Enter')
+      await page.getByText('Reading project…', { exact: true }).waitFor()
+      expect(await box.getByRole('button', { name: /^Base:/ }).isDisabled()).toBe(true)
+      expect(await box.getByRole('button', { name: /Create plan/ }).isDisabled()).toBe(true)
+      await page.keyboard.press('Escape')
+      await field.waitFor({ state: 'hidden' })
+      await repo.click()
+      await field.fill('/fresh')
+      await field.press('Enter')
+      const base = box.getByRole('button', { name: 'Base: trunk', exact: true })
+      await base.waitFor()
+      const response = page.waitForResponse(r => r.url().endsWith('repo=%2Fslow'))
+      release()
+      await (await response).finished()
+      await base.click()
+      await page.getByRole('button', { name: 'trunk', exact: true }).click()
+      expect(await repo.getAttribute('aria-label')).toBe('Repo: /fresh')
+    } finally { release(); await page.close() }
+  })
+
   it('keeps creation visible offline and can add a board task without an agent', async () => {
     hostRuns(false)
     const page = await open('/?c=dev&v=board')
@@ -612,5 +651,51 @@ describe('run it here', () => {
     await expect.poll(() => note.locator('.receiver').getAttribute('data-receiver')).toBe('named')
     expect(await note.getByRole('button', { name: 'Run it here' }).count()).toBe(0)
     await page.close()
+  })
+})
+
+describe('workspace settings', () => {
+  it('saves every setting, catches a bad duration and refreshes values changed in a second tab', async () => {
+    const page = await open('/?c=dev&v=board')
+    try {
+      await page.getByRole('link', {name:'Settings',exact:true}).click()
+      const field = (name: string) => page.getByLabel(name, { exact: true })
+      const save = page.getByRole('button', { name: 'Save agent settings' })
+      await field('Worker model').fill('sonnet')
+      await field('Budget per task ($)').fill('8.50')
+      await field('Concurrent workers').fill('2')
+      await field('Time per task').fill('0m')
+      await field('Send questions to').selectOption('owner')
+      await save.click()
+      await page.getByRole('alert').filter({ hasText: /time|duration/i }).waitFor()
+      await field('Time per task').fill('30m')
+      await save.click()
+      await page.getByText(/^Saved for future work/).waitFor()
+      await page.reload()
+      expect(await field('Worker model').inputValue()).toBe('sonnet')
+      expect(Number(await field('Budget per task ($)').inputValue())).toBe(8.5)
+      expect(await field('Time per task').inputValue()).toBe('30m')
+      expect(await field('Concurrent workers').inputValue()).toBe('2')
+      expect(await field('Send questions to').inputValue()).toBe('owner')
+      const second = await page.context().newPage()
+      await second.goto(page.url())
+      await second.getByLabel('Worker model').fill('opus')
+      await second.getByRole('button', {name:'Save agent settings'}).click()
+      await second.getByText(/^Saved for future work/).waitFor()
+      await second.close()
+      await page.getByRole('button', {name:'Refresh'}).click()
+      await expect.poll(() => field('Worker model').inputValue()).toBe('opus')
+      await page.getByRole('link', {name:'Back to Parade'}).click()
+      expect(new URL(page.url()).searchParams.get('v')).toBe('board')
+    } finally { await page.close() }
+  })
+
+  it('preserves the job id and thread when returning from appearance', async () => {
+    const page = await open('/?c=dev')
+    try {
+      await page.goto(url + '/settings?c=dev&t=19&v=work&w=job-test-1234')
+      const back = page.getByRole('link', {name:'Back to Parade'})
+      expect(await back.getAttribute('href')).toBe('/?c=dev&t=19&v=work&w=job-test-1234')
+    } finally { await page.close() }
   })
 })

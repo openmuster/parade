@@ -20,6 +20,7 @@ const TYPE_NAMES = { task: 'Task', goal: 'Goal', plan: 'Plan' } as const
 /** What the card's owner may do from it: Start (or why not), and ask lead in the thread. */
 export type ProposalActions = {
   /** Null when Start may be pressed; else why not, in the owner's words. */
+  started?: boolean
   cantStart: string | null
   /** Posts a reply to lead in the work thread: null when it was refused. */
   ask: (text: string) => Promise<unknown>
@@ -103,6 +104,7 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
       <CardHeader className="flex flex-col gap-0.5">
         <span className="text-xs text-muted-foreground">Lead’s proposal · {TYPE_NAMES[proposal.type]} · {plural(n, 'task')}{proposal.estimate !== null && <> · about ${proposal.estimate} (lead’s estimate)</>}</span>
         <span dir="auto" className="font-semibold text-balance wrap-anywhere">{proposal.title}</span>
+        {props.actions?.started && <span className="text-xs text-muted-foreground">Original proposal · already started. See work details for approved settings.</span>}
         {proposal.suggestSplit && <span role="note" className="text-sm text-warn">More than 8 tasks: consider splitting this into smaller pieces of work.</span>}
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
@@ -142,9 +144,9 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
             <Item term="Time limit">{proposal.timeout}</Item>
           </DescriptionList>
         )}
-        {why && props.actions && <p className="text-sm text-pretty text-muted-foreground" role="note">{why}</p>}
+        {why && props.actions && !props.actions.started && <p className="text-sm text-pretty text-muted-foreground" role="note">{why}</p>}
       </CardContent>
-      {props.actions && (
+      {props.actions && !props.actions.started && (
         <CardFooter className="flex flex-col items-stretch gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant={full ? 'destructive' : 'default'} disabled={why !== null} onClick={(event) => { event.stopPropagation(); setSheet(proposalToCard(proposal, props.channel, props.thread)) }}>Start</Button>
@@ -168,8 +170,8 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
 function Item(props: { term: string; children: React.ReactNode }) {
   return (
     <DescriptionListItem>
-      <DescriptionListTerm>{props.term}</DescriptionListTerm>
-      <DescriptionListDetails>{props.children}</DescriptionListDetails>
+      <DescriptionListTerm className="shrink-0">{props.term}</DescriptionListTerm>
+      <DescriptionListDetails className="min-w-0 wrap-anywhere">{props.children}</DescriptionListDetails>
     </DescriptionListItem>
   )
 }

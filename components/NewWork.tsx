@@ -38,6 +38,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   const [branches, setBranches] = useState<string[]>([])
   const [check, setCheck] = useState<string | null>(null)
   const [edits, setEdits] = useState<Partial<WorkSettings>>({})
+  const [loadingProject, setLoadingProject] = useState(false)
   const [problem, setProblem] = useState('')
   const [sheet, setSheet] = useState<WorkCard | null>(null)
   const [sending, setSending] = useState(false)
@@ -101,7 +102,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   }
 
   const go = () => {
-    if (sending) return
+    if (sending || loadingProject) return
     if (type === 'board') {
       const description = typed(text).text.trim()
       if (!description) return setProblem('Describe the task first.')
@@ -142,7 +143,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   // Send the description to lead, in a work channel and thread of its own (POST /api/jobs/propose). Nothing starts.
   const ask = async () => {
     const said = typed(text).text.trim()
-    if (sending) return
+    if (sending || loadingProject) return
     if (!props.defaults || type === 'board') return
     if (outside) return setProblem(FROM_OUTSIDE)
     if (!said) return setProblem('Describe the work first.')
@@ -217,7 +218,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
             <span className="flex-1" />
             {type !== 'board' && props.defaults && <>
             <Pick label="Repo" shown={settings.repo ? folderOf(settings.repo) : 'Choose project'} full={settings.repo ?? 'none'}>
-              {(close) => <ProjectPicker current={settings.repo} onPick={({ repo, base, branches, scripts }) => {
+              {(close) => <ProjectPicker current={settings.repo} busy={loadingProject} onBusy={setLoadingProject} onPick={({ repo, base, branches, scripts }) => {
                 if (repo !== settings.repo || base !== settings.base) picked.current = { repo, base }
                 set({ repo, base })
                 setBranches(branches)
@@ -225,7 +226,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
                 close()
               }} />}
             </Pick>
-            <Pick label="Base" shown={settings.base}>
+            <Pick label="Base" shown={settings.base} locked={loadingProject ? 'Reading project…' : null}>
               {(close) => <><div className="max-h-40 overflow-auto">{branches.map(base => <button key={base} className="block w-full truncate rounded p-2 text-left hover:bg-muted" onClick={() => { set({ base }); close() }}>{base}</button>)}</div><TextPick label="Base, a branch or commit" value={settings.base} hint="Each task’s clone starts here." check={(value) => (value && !/\s/.test(value) ? null : 'A branch or commit, with no spaces.')} onPick={(value) => { set({ base: value }); close() }} mono /></>}
             </Pick>
             </>}
@@ -263,10 +264,10 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
             <p role="status" className={cn('m-0 inline', problem ? 'text-warn' : 'text-muted-foreground')}>{problem || (outside ? FROM_OUTSIDE : '')}</p>
             {outside && <> <button type="button" className="relative text-link underline underline-offset-2 before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={letGo}>Clear outside text</button></>}
           </div>
-          {props.defaults && type !== 'plan' && type !== 'board' && (type !== 'goal' || !!shownCheck.trim()) && <Button variant="outline"  isLoading={sending} disabled={outside} title={outside ? FROM_OUTSIDE : undefined} onClick={() => void ask()}>
+          {props.defaults && type !== 'plan' && type !== 'board' && (type !== 'goal' || !!shownCheck.trim()) && <Button variant="outline"  isLoading={sending} disabled={outside || loadingProject} title={outside ? FROM_OUTSIDE : undefined} onClick={() => void ask()}>
             Ask lead to plan
           </Button>}
-          <Button disabled={sending || (!props.defaults && type !== 'board')} aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'} onClick={go}>
+          <Button disabled={sending || loadingProject || (!props.defaults && type !== 'board')} aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'} onClick={go}>
             {type === 'board' ? 'Add task' : type === 'plan' ? 'Create plan' : type === 'goal' && !shownCheck.trim() ? 'Ask lead to plan' : 'Review and start'}
             <Kbd aria-hidden className="bg-primary-foreground/15 text-primary-foreground">{mac ? '⌘' : 'Ctrl'}<CornerDownLeft /></Kbd>
           </Button>

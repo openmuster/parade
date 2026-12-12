@@ -224,7 +224,7 @@ function ColumnView(props: { column: Column; count: number; fades: boolean; lift
       ref={setNodeRef}
       aria-labelledby={id}
       className={cn(
-        'flex min-w-0 flex-[1_0_212px] flex-col rounded-xl bg-panel ring-1 ring-border transition-[opacity,box-shadow,background-color] duration-(--duration-base) ease-(--ease-ks-out) max-md:flex-[0_0_272px]',
+        'flex min-w-0 flex-[1_0_180px] flex-col rounded-xl bg-panel ring-1 ring-border transition-[opacity,box-shadow,background-color] duration-(--duration-base) ease-(--ease-ks-out) max-md:flex-[0_0_272px]',
         props.fades && 'opacity-40',
         isOver && !props.fades && 'bg-accent/60 ring-line-strong',
       )}

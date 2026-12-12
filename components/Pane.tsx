@@ -247,7 +247,7 @@ export function Canvas({ items, name }: { items: Item[]; name: string }) {
               data-key={item.key}
               className={cn(
                 'card absolute top-0 left-0 m-0 w-[260px] cursor-grab overflow-hidden rounded-lg border bg-card transition-[box-shadow,border-color,scale] duration-150 ease-(--ease-ks-out) select-none',
-                held === item.key && 'z-10 scale-[1.02] cursor-grabbing border-line-strong ring-1 ring-[rgba(255,255,255,0.18)]',
+                held === item.key && 'z-10 scale-[1.02] cursor-grabbing border-line-strong ring-1 ring-canvas-edge',
               )}
               style={{ translate: `${laid[item.key]!.x}px ${laid[item.key]!.y}px` }}
             >

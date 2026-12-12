@@ -7,19 +7,19 @@ import { saveWorkspace, workspace } from '../lib/workspace.ts'
 import { pageCard, sheetLines } from '../lib/job-start.ts'
 import { workDefaults } from '../lib/jobs.ts'
 
-it('browses real project folders and binds saved settings to the review', () => {
+it('browses real project folders and binds saved settings to the review', async () => {
   const root = process.env.PARADE_STATE!
   const repo = join(root, 'demo')
   mkdirSync(repo, { recursive: true })
   symlinkSync('/', join(root, 'link'))
   expect(() => folders(root, 'link')).toThrow()
   expect(() => folders(root, '..')).toThrow()
-  expect(() => project(repo)).toThrow()
+  await expect(project(repo)).rejects.toThrow()
   const git = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=me', '-c', 'user.email=a@b.c', '-c', 'commit.gpgsign=false', ...args])
   git('init', '-b', 'trunk')
   git('commit', '--allow-empty', '-m', 'start')
   expect(folders(root).children).toContain('demo')
-  expect(project(repo)).toMatchObject({ base: 'trunk', branches: ['trunk'] })
+  expect(await project(repo)).toMatchObject({ base: 'trunk', branches: ['trunk'] })
   const prefs = { model: 'sonnet', budget: 4, timeout: '30m', questions: 'owner', maxRuns: 2 }
   saveWorkspace(prefs)
   expect(() => saveWorkspace({ ...prefs, maxRuns: -1 })).toThrow()

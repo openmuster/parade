@@ -278,7 +278,7 @@ describe('the page', () => {
       return { height: Math.round(box.height), bottom: Math.round(box.bottom) }
     })
     const stream = await bottom('section.stream')
-    expect(stream.height).toBe(56)
+    expect(stream.height).toBe(48)
     expect(await bottom('aside.drawer')).toEqual(stream)
     await page.close()
   })
@@ -2685,7 +2685,7 @@ describe('when things go wrong', () => {
 it('applies a theme to the board and restores it on reload', async () => {
   const page = await open('/?c=dev', { width: 360, height: 800 })
   try {
-    await page.getByRole('link', { name: 'Appearance settings' }).click()
+    await page.getByRole('link', { name: 'Settings' }).click()
     expect(await page.getByRole('radio').count()).toBe(42)
     expect(await page.getByRole('radio', { name: 'Muster Black' }).isChecked()).toBe(true)
     await page.context().addCookies([{ name: 'parade-theme', value: 'parade', url }])

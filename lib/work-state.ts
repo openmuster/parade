@@ -50,10 +50,10 @@ export type WorkTask = {
   retry?: 'stall' | 'reopen' | null
 }
 
-export type WorkSummary = { paused?: boolean; approvedAt?: string; budget?: number; spent?: number; id: string; title: string; channel: string; thread: number | null; closed: boolean; questions: 'lead' | 'owner'; state: WorkTaskState; tasks: WorkTask[] }
+export type WorkSummary = { access?: Job['access']; paused?: boolean; approvedAt?: string; budget?: number; spent?: number; id: string; title: string; channel: string; thread: number | null; closed: boolean; questions: 'lead' | 'owner'; state: WorkTaskState; tasks: WorkTask[] }
 
 /** What the rail draws of a work. */
-export type WorkBrief = Pick<WorkSummary, 'id' | 'title' | 'state'>
+export type WorkBrief = Pick<WorkSummary, 'id' | 'title' | 'state' | 'thread'>
 
 /** `hostDown`: no host runs approved work, so nothing starts or stops by itself, and the page's work actions are off. */
 export type WorkAll = { hostDown: boolean; jobs: WorkSummary[] }
@@ -247,7 +247,7 @@ async function readWork(team: Board, env: Env, now: number): Promise<WorkSummary
     })
     const root = job.thread !== undefined ? thread(job.thread) : null
     const title = lineOf(root ? titleOf(root.message.text) : first) || job.channel
-    return { paused: !!job.paused && !job.closed, approvedAt: job.approvedAt, budget: job.budget * job.tasks.length, spent: costs.get(job.channel), id: job.id, title, channel: job.channel, thread: job.thread ?? job.tasks[0]?.id ?? null, closed: job.closed, questions: job.questions, state: workState(tasks), tasks }
+    return { access: job.access, paused: !!job.paused && !job.closed, approvedAt: job.approvedAt, budget: job.budget * job.tasks.length, spent: costs.get(job.channel), id: job.id, title, channel: job.channel, thread: job.thread ?? job.tasks[0]?.id ?? null, closed: job.closed, questions: job.questions, state: workState(tasks), tasks }
   })
 }
 
@@ -284,7 +284,7 @@ export async function workList(team: Board, env: Env = process.env, now: number 
 }
 
 /** The rail's list. */
-export const briefsOf = (all: WorkAll): WorkList => ({ hostDown: all.hostDown, jobs: all.jobs.map(({ id, title, state }) => ({ id, title, state })) })
+export const briefsOf = (all: WorkAll): WorkList => ({ hostDown: all.hostDown, jobs: all.jobs.map(({ id, title, state, thread }) => ({ id, title, state, thread })) })
 
 /** One work, in full. */
 export const detailOf = (all: WorkAll, id: string): WorkDetail => ({ hostDown: all.hostDown, job: all.jobs.find((job) => job.id === id) ?? null })

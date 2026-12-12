@@ -155,7 +155,7 @@ export function App() {
       await tradeKey()
       if (over) return
       if (new URLSearchParams(location.search).has('setup')) {
-        location.replace('/settings#agents')
+        location.replace('/settings')
         return
       }
       setPage({ protocol: location.protocol, hostname: location.hostname, port: location.port })
@@ -622,6 +622,7 @@ export function App() {
       react={(id, emoji, remove) => void act({ do: 'react', id, emoji, remove })}
       markUnread={unread.markUnread}
       work={{
+        started: work?.thread === open.message.id || works.some(job => job.thread === open.message.id),
         cantStart: runsWork ? null : "Starting needs parade's host running work, and this page opened with parade's key.",
         ask: (text) => act({ do: 'reply', to: open.message.id, text: `@[${me}+${LEAD}] ${text}` }),
         onStarted: started,
@@ -634,7 +635,7 @@ export function App() {
       onMove={(to) => void moveTask(open.message.id, to)}
       onCancel={() => void act({ do: 'task-cancel', id: open.message.id })}
       runHere={runTask}
-      onPreview={() => showTab('preview')}
+      onPreview={working ? undefined : () => showTab('preview')}
       onClose={closeThread}
     />
   )
@@ -688,7 +689,7 @@ export function App() {
                 <SidebarGroupLabel className="max-md:hidden">Channels</SidebarGroupLabel>
                 <NewChannel onCreate={createChannel} className="absolute top-2.5 right-2 max-md:hidden pointer-coarse:top-1 pointer-coarse:right-0.5" />
                 <Channels paths={railChannels} current={listing || working ? null : channel} unread={unread.channel} onOpen={(path) => go({ channel: path, thread: null, board, files: filing })} />
-                <NewChannel onCreate={createChannel} className="size-(--tap) md:hidden" />
+                <NewChannel onCreate={createChannel} className="size-(--tap) shrink-0 md:hidden" />
               </SidebarGroup>
               {works.length > 0 && (
                 <SidebarGroup className="py-0 max-md:order-3 max-md:flex max-md:w-full max-md:flex-row max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:p-0">
@@ -697,7 +698,7 @@ export function App() {
                 </SidebarGroup>
               )}
             </SidebarContent>
-            {!wide && (
+            {!wide && !working && (
               <Tabs value={tab} onValueChange={(next) => next && showTab(next as Tab)} className="order-4 w-full md:hidden">
                 <TabsList className="w-full" aria-label="Pane">
                   {(['chat', 'preview', 'canvas'] as const).map((name) => (
@@ -707,7 +708,7 @@ export function App() {
               </Tabs>
             )}
             <SidebarFooter className="flex-row flex-wrap items-center gap-2 border-t max-md:order-2 max-md:flex-nowrap max-md:border-t-0 max-md:p-0">
-              <a href={view ? `/settings${new URL(toUrl(view), location.origin).search}` : '/settings'} aria-label="Appearance settings" title="Appearance settings" className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-2 pointer-coarse:size-(--tap)"><Settings size={16} /></a>
+              <a href={view ? `/settings${new URL(toUrl(view), location.origin).search}` : '/settings'} aria-label="Settings" title="Settings" className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-2 pointer-coarse:size-(--tap)"><Settings size={16} /></a>
               <UnreadBell {...unread.bell} />
               <Face person={snapshot.me} title={`You: ${snapshot.me.name}`} />
             </SidebarFooter>
@@ -828,7 +829,7 @@ export function App() {
       </section>
 
       {/* One element after the handle, which measures its neighbours: the drawer, or the pane. */}
-      {!wide && <Resizer key={drawer ? 'thread' : 'pane'} label={drawer ? 'Resize the channel and the thread' : 'Resize the channel and the preview'} onChange={setSplit} />}
+      {!working && !wide && <Resizer key={drawer ? 'thread' : 'pane'} label={drawer ? 'Resize the channel and the thread' : 'Resize the channel and the preview'} onChange={setSplit} />}
       {drawer && !open && <ThreadDrawerOpening channel={where} onClose={closeThread} />}
       {drawer && open && threadDrawer(open)}
       {pane && (

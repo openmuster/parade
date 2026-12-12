@@ -24,17 +24,19 @@ writeFileSync(join(repo, 'package.json'), JSON.stringify({ scripts: { test: 'tru
 git('add', 'package.json')
 git('commit', '-m', 'sample')
 const occupied = createServer(socket => socket.end())
-occupied.listen(4313, '127.0.0.1')
+occupied.listen(0, '127.0.0.1')
 await once(occupied, 'listening')
 const env = {
+  PARADE_JOB_TEST: '1', PARADE_TEST_PORT: String(occupied.address().port),
+  PARADE_AGENT: '/usr/bin/false',
   HOME: root, USER: process.env.USER, TMPDIR: tmpdir(), LANG: 'en_US.UTF-8',
   PATH: resources + ':' + readFileSync(join(resources, 'paths'), 'utf8').trim().split('\n').join(':') + ':/usr/bin:/bin:/usr/sbin:/sbin',
   MUSTER_BOARD: 'sandbox', MUSTER_CONFIG: join(root, 'config'), MUSTER_DIR: join(root, 'board'),
   PARADE_STATE: join(root, 'state'), PARADE_WORK: join(root, 'work'), PARADE_WORKTREES: join(root, 'trees'),
   PARADE_KEY: key, PARADE_DESKTOP: launchID, PARADE_PORT: String(port), PARADE_WAKE: '1',
 }
-if (process.argv.includes('--fixture')) {
-  env.PARADE_JOB_TEST = '1'
+const fixture = process.argv.includes('--fixture')
+if (fixture) {
   env.PARADE_WORKER_COMMAND = JSON.stringify(['bash', '-ec', [
     'echo "fixture" > README.md',
     'git add README.md',
@@ -42,6 +44,12 @@ if (process.argv.includes('--fixture')) {
     'mu tasks complete "$MUSTER_TASK" "Updated readme"',
   ].join('\n')])
 }
+const swarm = process.argv.includes('--swarm')
+if (swarm) {
+  const { seed } = await import('./swarm.mjs')
+  await seed(root, env, repo)
+}
+console.log('Scratch workspace', root)
 const child = spawn(join(resources, 'node'), ['scripts/dev.ts', '--prod'], { cwd: join(resources, 'web'), env, stdio: 'inherit' })
 let browser
 try {
@@ -53,7 +61,7 @@ try {
   for (const route of ['projects','workspace','jobs']) assert.equal((await fetch(url + '/api/' + route)).status, 401)
   browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 375, height: 740 } })
-  page.setDefaultTimeout(60000)
+  page.setDefaultTimeout(180000)
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   const button = name => page.getByRole('button', { name, exact: true })
@@ -72,52 +80,59 @@ try {
   await button('Refresh').click()
   await page.getByText('Host online').waitFor()
   await page.getByRole('link', {name:'Back to Parade'}).click()
-  await button('+ New').click()
-  await page.getByLabel('Describe the work').fill('Update `README.md`')
-  await button('Goal').click()
-  await page.getByRole('button', { name: /^Repo:/ }).click()
-  await page.getByLabel('Repo, a full path').fill(repo)
-  let lookups = 0
-  page.on('request', request => { if (request.url().includes('/api/projects?repo=')) lookups++ })
-  await button('Use').click()
-  await button('test').click()
-  assert.equal(lookups, 1)
-  await page.screenshot({path: join(root, 'goal.png')})
-  assert.equal(await page.getByLabel('Check', {exact:true}).inputValue(), 'pnpm run test')
-  await button('Review and start').click()
-  const lines = page.getByRole('region', {name: 'What will run'})
-  await lines.waitFor()
-  await lines.filter({ hasText: 'pnpm run test' }).waitFor()
-  await page.waitForFunction(() => !document.getAnimations().some(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity), null, {timeout: 3000}).catch(() => {})
-  assert.match(await lines.innerText(), /pnpm run test/)
-  assert.match(await lines.innerText(), /trunk/)
-  assert.match(await lines.innerText(), /Budget \$7/)
-  await page.screenshot({path: join(root, 'review.png')})
-  if (env.PARADE_JOB_TEST) {
-    await button('Back').click()
-    await page.getByLabel('Check', {exact:true}).fill('')
-    await button('Agent').click()
-    // Muster supports sandboxing provider adapters only. This local script uses its custom-command interface.
-    await page.getByText(/^Advanced ·/).click()
-    await page.getByRole('button', { name: /^Access/ }).click()
-    await page.getByLabel('Access', { exact: true }).selectOption('full')
-    await page.keyboard.press('Escape')
+  if (swarm) {
+    const { exercise } = await import('./swarm.mjs')
+    await exercise(page, root, repo)
+    assert.deepEqual(errors, [])
+    console.log('Swarm approval, pause, recovery and local merges passed')
+  } else {
+    await button('+ New').click()
+    await page.getByLabel('Describe the work').fill('Update `README.md`')
+    await button('Goal').click()
+    await page.getByRole('button', { name: /^Repo:/ }).click()
+    await page.getByLabel('Repo, a full path').fill(repo)
+    let lookups = 0
+    page.on('request', request => { if (request.url().includes('/api/projects?repo=')) lookups++ })
+    await button('Use').click()
+    await button('test').click()
+    assert.equal(lookups, 1)
+    await page.screenshot({path: join(root, 'goal.png')})
+    assert.equal(await page.getByLabel('Check', {exact:true}).inputValue(), 'pnpm run test')
     await button('Review and start').click()
-    await lines.filter({ hasText: 'check: none' }).waitFor()
-    await page.getByRole('checkbox', { name: /full access/i }).click()
-    await page.getByRole('button', { name: /^Start 1 task/ }).click()
-    await button('Thread').click()
-    await page.getByRole('button', { name: /^Back to #/ }).click()
-    await button('View diff').click({timeout: 120000})
-    await button('Merge into trunk').click()
-    assert.equal(existsSync(join(repo, 'README.md')), false)
-    await button('Confirm local merge').click()
-    await page.getByText('Merged locally into trunk').waitFor()
-    assert.equal(readFileSync(join(repo, 'README.md'), 'utf8').trim(), 'fixture')
-    console.log('Fixture worker through local merge passed')
+    const lines = page.getByRole('region', {name: 'What will run'})
+    await lines.waitFor()
+    await lines.filter({ hasText: 'pnpm run test' }).waitFor()
+    await page.waitForFunction(() => !document.getAnimations().some(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity), null, {timeout: 3000}).catch(() => {})
+    assert.match(await lines.innerText(), /pnpm run test/)
+    assert.match(await lines.innerText(), /trunk/)
+    assert.match(await lines.innerText(), /Budget \$7/)
+    await page.screenshot({path: join(root, 'review.png')})
+    if (fixture) {
+      await button('Back').click()
+      await page.getByLabel('Check', {exact:true}).fill('')
+      await button('Agent').click()
+      // Muster supports sandboxing provider adapters only. This local script uses its custom-command interface.
+      await page.getByText(/^Advanced ·/).click()
+      await page.getByRole('button', { name: /^Access/ }).click()
+      await page.getByLabel('Access', { exact: true }).selectOption('full')
+      await page.keyboard.press('Escape')
+      await button('Review and start').click()
+      await lines.filter({ hasText: 'check: none' }).waitFor()
+      await page.getByRole('checkbox', { name: /full access/i }).click()
+      await page.getByRole('button', { name: /^Start 1 task/ }).click()
+      await button('Thread').click()
+      await page.getByRole('button', { name: /^Back to #/ }).click()
+      await button('View diff').click({timeout: 120000})
+      await button('Merge into trunk').click()
+      assert.equal(existsSync(join(repo, 'README.md')), false)
+      await button('Confirm local merge').click()
+      await page.getByText('Merged locally into trunk').waitFor()
+      assert.equal(readFileSync(join(repo, 'README.md'), 'utf8').trim(), 'fixture')
+      console.log('Fixture worker through local merge passed')
+    }
+    assert.deepEqual(errors, [])
+    console.log('Onboarding, reconnect, project and start preview passed', root)
   }
-  assert.deepEqual(errors, [])
-  console.log('Onboarding, reconnect, project and start preview passed', root)
 } catch (e) {
   console.error(root)
   console.error((await browser?.contexts()[0]?.pages()[0]?.locator('body').innerText())?.slice(-1400))

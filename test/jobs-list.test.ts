@@ -273,12 +273,13 @@ describe('GET /api/jobs', () => {
     const asking = await task('Fix the pager')
     await worker.taskBlock({ id: asking, token: await claim(asking), kind: 'needs_input', reason: 'Which?' })
     const saved = job([done, asking], { escalated: [asking] })
-    // The rail's list carries only what the rail draws.
-    expect((await list()).jobs).toEqual([{ id: saved.id, title: 'Write the notes', state: 'needs' }])
+    // The thread identifies an already-started proposal even outside the work view.
+    expect((await list()).jobs).toEqual([{ id: saved.id, thread: done, title: 'Write the notes', state: 'needs' }])
     const work = (await detail(saved.id)).job
     expect(work!.state).toBe('needs')
     expect(work!.title).toBe('Write the notes')
     expect(work!.channel).toBe(channel)
+    expect(work!.access).toBe(saved.access)
     // Paths stay off the list: the page needs none of them here.
     expect(JSON.stringify(work)).not.toContain('/src/app')
   })

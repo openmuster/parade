@@ -33,7 +33,11 @@ if (process.env.PARADE_KEY_LOCAL === '1' && !process.env.PARADE_KEY) {
 // A board at a URL runs no watchers here, and no work either.
 const engine: Promise<Engine | null> = process.env.MUSTER_URL
   ? Promise.resolve(null)
-  : startEngine({ team, dir: process.env.MUSTER_DIR ?? join(homedir(), '.muster'), log }).catch((error: unknown) => {
+  : startEngine({
+      team,
+      port: process.env.PARADE_JOB_TEST === '1' && process.env.PARADE_TEST_PORT ? Number(process.env.PARADE_TEST_PORT) : undefined,
+      dir: process.env.MUSTER_DIR ?? join(homedir(), '.muster'), log,
+    }).catch((error: unknown) => {
       log(`approved work isn't run: ${(error as Error).message}`)
       return null
     })

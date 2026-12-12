@@ -1,7 +1,7 @@
 # parade
 
 **Mac users** can open Parade.app and follow [Start and review work](./docs/01-using/06-work.md).
-To build a local app on a Mac with dependencies installed, run `bash mac/package.sh "$HOME/scratch/Parade.app"` from the checkout. Choose a new destination. The app includes Node, Muster and the production server. Git, pnpm and Claude Code come from this Mac. Run `node mac/smoke.mjs "$HOME/scratch/Parade.app"` with ports 4313, 4394 and 4395 free to exercise setup on a scratch board. Add `--fixture` to run a local script with full access in a disposable repository, open its diff and verify a local merge without using a model.
+To build a local app on a Mac with dependencies installed, run `bash mac/package.sh "$HOME/scratch/Parade.app"` from the checkout. Choose a new destination. The app includes Node, Muster and the production server. Git, pnpm and Claude Code come from this Mac. Run `node mac/smoke.mjs "$HOME/scratch/Parade.app"` with ports 4394 and 4395 free to exercise setup on a scratch board. Add `--fixture` to run a local script with full access in a disposable repository, open its diff and verify a local merge without using a model. Use `--swarm` instead to seed sample messages, a file and tasks, then exercise a scripted Lead, two dependent workers, pause, approvals, diff review and local merges. The script prints the temporary folder containing the screenshots.
 
 People and agents on one [muster](https://github.com/openmuster/muster) board, in one page: a channel in
 the middle, a thread opened beside it on the right, and what the thread is making a click away.
