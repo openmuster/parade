@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { MessageSquare, Search, Settings, Share2 } from 'lucide-react'
+import { MessageSquare, Plus, Search, Settings, Share2 } from 'lucide-react'
 import type { Attachment, Message } from '@openmuster/muster'
 import { read, Refused, write } from '@/lib/client'
 import { COLUMN_NAMES, type Column } from '@/lib/columns'
@@ -676,7 +676,7 @@ export function App() {
                 {/* Search has keys (⌘K, /), and a finger has none: this is its way in. */}
                 <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Search or jump to" title="Search or jump to" onClick={() => keys.setPalette(true)}><Search /></Button>
               </div>
-              <Button variant="outline" size="sm" onClick={() => setNewWork(true)}>+ New</Button>
+              <Button variant="outline" size="sm" className={cn(!listing && !working && 'min-[56rem]:hidden')} onClick={() => setNewWork(true)}>+ New</Button>
               {/* Who you can call on, first: the agents, each with whether it is at work, and a way to all of them. */}
               <AgentsAtHand agents={agents} picked={pick.picked} busy={busy} onToggle={pick.toggle} onClear={pick.clear} onOpenList={() => go({ channel, thread: null, board: false, list: 'agents' })} />
             </SidebarHeader>
@@ -749,22 +749,24 @@ export function App() {
         </>
       )}
       <section className={cn(panel, 'stream', (listing || working) && 'hidden')} aria-label={filing ? 'Files' : board ? 'Board' : 'Threads'} inert={narrow && drawer}>
-        <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
-          <div className="min-w-0 flex-1">
-            <span className="inline-flex max-w-full items-center px-1 text-sm font-semibold whitespace-nowrap">
-              <span className="mr-1 font-normal text-muted-foreground">#</span>
-              <span className="truncate">{where}</span>
-            </span>
-          </div>
-          {!board && <Button className="max-md:hidden" variant="outline" size="sm" onClick={() => setNewWork(true)}>New work</Button>}
+        <div className="panel-toolbar @container flex h-(--header) flex-none items-center gap-2 border-b px-3">
+          <h2 className="flex min-w-0 max-w-[35%] items-center gap-1 text-sm font-semibold" title={where}>
+            <span className="font-normal text-muted-foreground">#</span>
+            <span className="truncate">{where}</span>
+          </h2>
+          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border @max-[420px]:hidden" />
           <Tabs value={view && showsBoard(view) ? 'board' : filing ? 'files' : 'threads'} onValueChange={(next) => go({ channel, thread: null, board: next === 'board', files: next === 'files' })}>
-            <TabsList aria-label="How to see the channel">
+            <TabsList variant="line" aria-label="How to see the channel">
               <TabsTrigger value="threads" className="pointer-coarse:h-(--tap)">Threads</TabsTrigger>
               <TabsTrigger value="board" className="pointer-coarse:h-(--tap)">Board</TabsTrigger>
               <TabsTrigger value="files" className="pointer-coarse:h-(--tap)">Files</TabsTrigger>
             </TabsList>
           </Tabs>
+          <span className="flex-1" />
           <Live live={state.live} notice={notice} className={cn(pane && 'md:hidden')} />
+          <Button aria-label="New work" title="New work (N)" variant="outline" className="toolbar-action max-[56rem]:hidden" onClick={() => setNewWork(true)}>
+            <Plus aria-hidden /><span>New work</span>
+          </Button>
         </div>
         {filing ? (
           <Files channel={where} cursor={snapshot.cursor} members={members} onOpen={(thread, message) => { opening(); goTo(withThread(view, channel, where, thread), message === thread ? null : message) }} />
@@ -780,7 +782,6 @@ export function App() {
             onMove={(move) => void moveTask(move.id, move.to)}
             onOpen={(id) => openThread(where, id)}
             onCreate={async (text, backlog) => (await act({ do: 'task-create', channel: where, text: toBoard(text, members), backlog })) !== null}
-            onNewWork={() => setNewWork(true)}
           />
         ) : (
           <>
@@ -796,8 +797,8 @@ export function App() {
               ) : rows.length === 0 ? (
                 <Empty>
                   <EmptyHeader>
-                    <EmptyTitle>No threads with {pickedLabel(pick.picked, agents.length)} here</EmptyTitle>
-                    <EmptyDescription>Older ones may be further back, or pick other agents in the rail.</EmptyDescription>
+                    <EmptyTitle>No threads with {pickedLabel(pick.picked, agents.length)}</EmptyTitle>
+                    <EmptyDescription>Clear the agent filter to see all threads in #{where}.</EmptyDescription>
                   </EmptyHeader>
                   <Button variant="outline" size="sm" onClick={pick.clear}>Show every thread</Button>
                 </Empty>
@@ -834,8 +835,8 @@ export function App() {
         <section className={cn(panel, 'pane')} aria-label="Preview and canvas">
           <Tabs value={paneTab} onValueChange={(next) => next && setTab(next as Tab)} className="min-h-0 flex-1 gap-0">
             <PaneBar tab={paneTab} live={state.live} notice={notice} shown={showing} onReload={() => setReload((count) => count + 1)}>
-              {open && <Button variant="outline" size="xs" tone="quiet" className="max-md:hidden" onClick={() => showTab('chat')}><MessageSquare data-icon="inline-start" /> Back to the thread</Button>}
-              <Button variant="outline" size="xs" tone="quiet" onClick={() => void share()}><Share2 data-icon="inline-start" /> Share</Button>
+              {open && <Button variant="ghost" aria-label="Back to the thread" title="Back to the thread" className="toolbar-action max-md:hidden" onClick={() => showTab('chat')}><MessageSquare /><span>Back to the thread</span></Button>}
+              <Button variant="ghost" aria-label="Share" title="Share" className="toolbar-action" onClick={() => void share()}><Share2 /><span>Share</span></Button>
             </PaneBar>
             <TabsContent value="preview" className="flex min-h-0 flex-col">
               <Preview

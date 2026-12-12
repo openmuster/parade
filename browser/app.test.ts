@@ -874,7 +874,7 @@ describe('the page', () => {
       const before = await composer.boundingBox()
       await composer.locator('textarea').focus()
       expect(await composer.boundingBox()).toEqual(before)
-      expect(await sizes(mouse)).toEqual({ attach: [40, 40], send: [40, 40], channel: 32, tab: 32 })
+      expect(await sizes(mouse)).toEqual({ attach: [40, 40], send: [40, 40], channel: 32, tab: 40 })
       await mouse.close()
     })
 
@@ -1746,6 +1746,36 @@ describe('layout: the split, days, pictures and the feed', () => {
     await next.click()
     await page.getByRole('dialog', { name: 'wide.png' }).locator('img').evaluate((img) => (img as HTMLImageElement).decode())
     expect((await next.boundingBox())!).toEqual(before)
+    await page.close()
+  })
+
+  it('keeps New work beside the channel views across layouts', async () => {
+    const page = await open('/?c=dev')
+    const tabs = page.getByRole('tablist', { name: 'How to see the channel' })
+    const action = page.getByRole('button', { name: 'New work', exact: true })
+    const share = page.getByRole('button', { name: 'Share', exact: true })
+    const bounds = async () => {
+      const row = (await tabs.boundingBox())!
+      const button = (await action.boundingBox())!
+      expect(button.x).toBeGreaterThan(row.x + row.width)
+      expect(Math.abs(button.y + button.height / 2 - row.y - row.height / 2)).toBeLessThan(1)
+      expect(button.height).toBeGreaterThanOrEqual(40)
+      const panel = (await page.locator('.stream').boundingBox())!
+      expect(Math.abs(panel.x + panel.width - button.x - button.width - 13)).toBeLessThan(1)
+    }
+    await bounds()
+    expect(await action.getByText('New work').isVisible()).toBe(true)
+    expect((await share.boundingBox())!.height).toBe((await action.boundingBox())!.height)
+    await page.setViewportSize({ width: 920, height: 800 })
+    await bounds()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    for (const name of ['Board', 'Files', 'Threads']) {
+      await tabs.getByRole('tab', { name }).click()
+      await expect.poll(() => page.locator('.stream').getAttribute('aria-label')).toBe(name)
+      await bounds()
+    }
+    await action.click()
+    await page.getByRole('dialog', { name: 'New work in #dev' }).waitFor()
     await page.close()
   })
 

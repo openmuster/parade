@@ -7,7 +7,6 @@ import { looksLikePicture } from '@/lib/files'
 import { previewFor, type Page, type Shown } from '@/lib/preview'
 import { wheelFactor, wheelPixels, zoomAt, type View } from '@/lib/canvas'
 import { cn } from '@/lib/utils'
-import { Badge, BadgeDot } from '@keystoneui/react/badge'
 import { Button, buttonVariants } from '@/components/parade/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@keystoneui/react/empty'
 import { Input } from '@keystoneui/react/input'
@@ -288,12 +287,11 @@ const transformOf = (view: View): string => `translate(${view.x}px, ${view.y}px)
 
 /** Whether the board is reached: a dot and a word, green when the feed is open. The words, and saying it is down, are Connection's. */
 export function Live({ live, notice, className }: { live: boolean; notice: Notice; className?: string }) {
-  // One badge, its dot inside: green while the feed is up, amber once it has been down a while, quiet between.
   return (
-    <Badge variant={notice ? 'warning' : live ? 'success' : 'outline'} className={cn('live', live && 'on', className)}>
-      <BadgeDot />
+    <span title={notice === 'reconnecting' ? 'Reconnecting…' : live ? 'Live' : 'Connecting…'} className={cn('live inline-flex shrink-0 items-center gap-1.5 text-xs', live && 'on', notice ? 'text-warn' : 'text-muted-foreground', className)}>
+      <span aria-hidden className={cn('size-1.5 rounded-full', notice ? 'bg-warning' : live ? 'bg-success' : 'bg-current')} />
       <Connection live={live} notice={notice} />
-    </Badge>
+    </span>
   )
 }
 
@@ -302,13 +300,13 @@ export function Live({ live, notice, className }: { live: boolean; notice: Notic
 export function PaneBar(props: { tab: 'preview' | 'canvas'; live: boolean; notice: Notice; shown: Shown; onReload: () => void; children?: React.ReactNode }) {
   const href = props.shown.kind === 'url' ? props.shown.url : props.shown.kind === 'picture' ? fileUrl(props.shown.message, props.shown.file.id) : null
   return (
-    <div className="flex h-(--header) flex-none items-center gap-2 border-b px-3">
-      <TabsList className="max-md:hidden" aria-label="Beside the thread">
+    <div className="panel-toolbar @container flex h-(--header) flex-none items-center gap-1 border-b px-3">
+      <TabsList variant="line" className="max-md:hidden" aria-label="Beside the thread">
         <TabsTrigger value="preview" className="pointer-coarse:h-(--tap)">Preview</TabsTrigger>
         <TabsTrigger value="canvas" className="pointer-coarse:h-(--tap)">Canvas</TabsTrigger>
       </TabsList>
-      <Live live={props.live} notice={props.notice} />
       <span className="flex-1" />
+      <Live live={props.live} notice={props.notice} />
       {props.tab === 'preview' && props.shown.kind === 'url' && <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
       {props.tab === 'preview' && href && <a className={buttonVariants({ variant: 'ghost', size: 'icon-sm', tone: 'quiet' })} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
       {props.children}
