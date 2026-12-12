@@ -307,8 +307,8 @@ export function PaneBar(props: { tab: 'preview' | 'canvas'; live: boolean; notic
       </TabsList>
       <span className="flex-1" />
       <Live live={props.live} notice={props.notice} />
-      {props.tab === 'preview' && props.shown.kind === 'url' && <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
-      {props.tab === 'preview' && href && <a className={buttonVariants({ variant: 'ghost', size: 'icon-sm', tone: 'quiet' })} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
+      {props.tab === 'preview' && props.shown.kind === 'url' && <Button variant="ghost" size="icon" tone="quiet" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
+      {props.tab === 'preview' && href && <a className={buttonVariants({ variant: 'ghost', size: 'icon', tone: 'quiet' })} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
       {props.children}
     </div>
   )

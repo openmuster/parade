@@ -155,7 +155,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
           {files.map((file) => (
             <Chip key={file.id} className="chip min-w-0 pr-0">
               <Paperclip /> <span title={file.name}>{file.name}</span> · {size(file.size)}
-              <Button variant="ghost" size="icon-xs" shape="pill" className="size-10 pointer-coarse:size-11" aria-label={`Remove ${file.name}`} onClick={() => { setProblem(''); setFiles((held) => held.filter((entry) => entry.id !== file.id)) }}><X /></Button>
+              <Button variant="ghost" size="icon" shape="pill" aria-label={`Remove ${file.name}`} onClick={() => { setProblem(''); setFiles((held) => held.filter((entry) => entry.id !== file.id)) }}><X /></Button>
             </Chip>
           ))}
         </div>
@@ -243,12 +243,12 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
       </Combobox>
       {/* What went wrong, or why Answer is off: on a line of its own, so a phone has room for it beside nothing, and not only in a title. Empty, it takes no room. */}
       <p className="line-clamp-2 px-3 text-xs text-warn" role="status" title={problem || undefined}>{problem || (storing > 0 ? 'Storing…' : props.answer && files.length > 0 ? NO_FILES_IN_ANSWER : '')}</p>
-      <div className="flex flex-wrap items-center px-1 pb-1 pointer-fine:[--ks-control-sm:2.5rem]">
+      <div className="flex flex-wrap items-center px-1 pb-1">
         <input ref={input} type="file" multiple hidden onChange={(event) => { void add([...(event.target.files ?? [])]); event.target.value = '' }} />
-        <Button variant="ghost" shape="pill" size="icon-sm" tone="quiet" aria-label="Attach a file" title="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
+        <Button variant="ghost" shape="pill" size="icon" tone="quiet" aria-label="Attach a file" title="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
         <Button
           variant="ghost"
-          shape="pill" size="icon-sm"
+          shape="pill" size="icon"
           tone="quiet"
           aria-label="Mention someone" title="Mention someone (@)"
           onClick={() => {
@@ -265,9 +265,8 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
         <span className="flex-1" />
         {props.answer ? (
           <>
-            <Button variant="ghost" shape="pill" size="icon-sm" tone="quiet" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={empty} onClick={send}><ArrowUp /></Button>
+            <Button variant="ghost" shape="pill" size="icon" tone="quiet" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={empty} onClick={send}><ArrowUp /></Button>
             <Button
-              size="sm"
               className="answer"
               title={files.length > 0 ? NO_FILES_IN_ANSWER : 'Reply and unblock the task, in one write'}
               aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'}
@@ -278,7 +277,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
             </Button>
           </>
         ) : (
-          <Button shape="pill" size="icon-sm" aria-label="Send" title="Send" disabled={empty} onClick={send}><ArrowUp /></Button>
+          <Button shape="pill" size="icon" aria-label="Send" title="Send" disabled={empty} onClick={send}><ArrowUp /></Button>
         )}
       </div>
     </div>

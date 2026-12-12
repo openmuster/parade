@@ -858,6 +858,7 @@ describe('the page', () => {
         }
       }
       const touch = await open('/?c=dev', { width: 820, height: 1180 }, true)
+      expect((await touch.locator('.stream .panel-toolbar').boundingBox())!.height).toBe(56)
       expect(await sizes(touch)).toEqual({ attach: [44, 44], send: [44, 44], channel: 44, tab: 44 })
       expect(await touch.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       await touch.close()
@@ -874,7 +875,7 @@ describe('the page', () => {
       const before = await composer.boundingBox()
       await composer.locator('textarea').focus()
       expect(await composer.boundingBox()).toEqual(before)
-      expect(await sizes(mouse)).toEqual({ attach: [40, 40], send: [40, 40], channel: 32, tab: 40 })
+      expect(await sizes(mouse)).toEqual({ attach: [32, 32], send: [32, 32], channel: 32, tab: 32 })
       await mouse.close()
     })
 
@@ -1759,7 +1760,8 @@ describe('layout: the split, days, pictures and the feed', () => {
       const button = (await action.boundingBox())!
       expect(button.x).toBeGreaterThan(row.x + row.width)
       expect(Math.abs(button.y + button.height / 2 - row.y - row.height / 2)).toBeLessThan(1)
-      expect(button.height).toBeGreaterThanOrEqual(40)
+      expect(button.height).toBe(32)
+      expect((await page.locator('.stream .panel-toolbar').boundingBox())!.height).toBe(48)
       const panel = (await page.locator('.stream').boundingBox())!
       expect(Math.abs(panel.x + panel.width - button.x - button.width - 13)).toBeLessThan(1)
     }
