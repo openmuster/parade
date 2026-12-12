@@ -1,3 +1,4 @@
+import {mobileHost,redeem} from '@/lib/mobile'
 import { KEY_COOKIE, rightKey } from '@/lib/guard'
 import { answersFor, fromThisPage } from '@/lib/host'
 
@@ -9,8 +10,13 @@ export const dynamic = 'force-dynamic'
  * as a Referer; the cookie is sent only to this site, from this site.
  */
 export async function POST(request: Request): Promise<Response> {
-  if (!answersFor(request.headers.get('host'), process.env.ALLOW_HOSTS) || !fromThisPage(request)) return Response.json({ error: { reason: 'host', message: 'Not from this page.' } }, { status: 403 })
+  const host=request.headers.get('host')
+  if ((!answersFor(host, process.env.ALLOW_HOSTS)&&!mobileHost(host)) || !fromThisPage(request)) return Response.json({ error: { reason: 'host', message: 'Not from this page.' } }, { status: 403 })
   const body = (await request.json().catch(() => ({}))) as { key?: unknown }
+  if(typeof body.key==='string' && mobileHost(host) && request.headers.get('origin')==='https://'+host){
+    const token=redeem(host,body.key)
+    if(token)return Response.json({ok:true},{headers:{'set-cookie':KEY_COOKIE+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800','cache-control':'no-store'}})
+  }
   if (typeof body.key !== 'string' || !rightKey(body.key)) return Response.json({ error: { reason: 'key', message: 'That key is not this parade\'s.' } }, { status: 401 })
   return Response.json({ ok: true }, { headers: { 'set-cookie': `${KEY_COOKIE}=${encodeURIComponent(body.key)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`, 'cache-control': 'no-store' } })
 }

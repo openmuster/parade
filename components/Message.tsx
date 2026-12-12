@@ -230,6 +230,7 @@ export function MessageView(props: {
     return () => clearTimeout(off)
   }, [row, message.re, message.id])
   const person = whoIs(message.by, members)
+  const owner = person.kind === 'agent' && members.find(m => m.kind === 'person' && m.id === message.by.principal)
   const task = row?.task ?? props.task ?? null
   const reacted = Object.values(message.reactions).some((ids) => ids.length > 0)
   const cards = drawsCards(message.by, me, members.flatMap((member) => (member.kind === 'agent' && member.profile ? [member.profile] : [])))
@@ -249,7 +250,7 @@ export function MessageView(props: {
         <MessageHeader className="by items-baseline gap-x-1.5 px-1 group-data-[align=end]/message:flex-row-reverse group-data-unread/unread:pe-36" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>
           <b className="text-sm font-semibold text-(--name,var(--foreground))">{person.name}</b>
           {person.kind === 'agent' && <AgentTag className="agent-badge self-center" />}
-          {person.via && <span>via {person.via}</span>}
+          {owner ? <span className="max-w-[35%] truncate">for {owner.name}</span> : person.via && <span>via {person.via}</span>}
           <Ago className="tabular-nums" at={message.at} title={new Date(message.at).toLocaleString()} />
           {message.editedAt && <span>edited</span>}
           {props.react && !message.deleted && <ReactPicker message={message} me={me} react={props.react} />}
@@ -277,7 +278,7 @@ export function MessageView(props: {
                   <Text text={message.text} mentions={message.mentions} members={members} />
                 </>
               ) : proposal ? (
-                <ProposalCard proposal={proposal} channel={message.channel} thread={message.thread} actions={props.work} />
+                <ProposalCard key={message.text} proposalId={message.id} proposal={proposal} channel={message.channel} thread={message.thread} actions={props.work} />
               ) : row ? (
                 // Clamped inside the bubble's padding, not on it: line-clamp hides only past the padding box, so the
                 // sixth line would show through the bubble's bottom padding.

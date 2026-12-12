@@ -18,3 +18,9 @@ export const DURATION = /^\d+[smhd]$/
 
 /** A muster profile's shape: lowercase, no spaces. Which profiles may work is the server's to say (lib/trust.ts validWorker). */
 export const PROFILE = /^[a-z0-9][a-z0-9_-]{0,63}$/
+
+/** Optional Claude model ID in workspace settings. */
+export const MODEL_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/
+
+/** Maximum automatic worker launches per mixed task, including the first. */
+export const CODEX_LAUNCHES = 3

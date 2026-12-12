@@ -2,7 +2,7 @@
 // field by field as a card is, then shown as a card the owner edits and starts. Nothing here starts anything.
 import { describe, expect, it } from 'vitest'
 import { readCardValue } from '../lib/job-start.ts'
-import { parseProposal, proposalToCard, type Proposal } from '../lib/proposal.ts'
+import { latestProposal, parseProposal, proposalToCard, type Proposal } from '../lib/proposal.ts'
 
 type Value = Record<string, unknown> & { tasks: Record<string, unknown>[] }
 
@@ -155,4 +155,10 @@ describe('proposalToCard', () => {
     })
     expect(readCardValue(card, '/')).toEqual(card)
   })
+})
+
+it('only a valid owner lead proposal can supersede an earlier plan',()=>{
+  const first={id:1,text:block(value()),by:{principal:'user',profile:'parade-lead'}}
+  expect(latestProposal([first,{...first,id:2,text:'invalid'},{...first,id:3,by:{...first.by,principal:'other'}},{...first,id:4,deleted:true}],'user')).toBe(1)
+  expect(latestProposal([first,{...first,id:5}],'user')).toBe(5)
 })

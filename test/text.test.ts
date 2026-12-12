@@ -119,10 +119,10 @@ describe('what a preview opens', () => {
   })
   it('opens the agents\' folders under their capability, which the label never carries (R23)', () => {
     const work = { port: 4311, cap: 'c'.repeat(32) }
-    expect(previewFor('http://localhost:4311/claude/', { ...local, work })).toBe(`http://localhost:4311/${'c'.repeat(32)}/claude/`)
+    expect(previewFor('http://localhost:4311/claude/', { ...local, work })).toBe(`http://127.0.0.1:4311/${'c'.repeat(32)}/claude/`)
     expect(previewFor('http://localhost:4311/claude/a.html?x=1', { ...lan, work })).toBe(`http://192.168.1.20:4311/${'c'.repeat(32)}/claude/a.html?x=1`)
     // Once only, and nothing for another port or another host.
-    expect(previewFor(`http://localhost:4311/${'c'.repeat(32)}/claude/`, { ...local, work })).toBe(`http://localhost:4311/${'c'.repeat(32)}/claude/`)
+    expect(previewFor(`http://localhost:4311/${'c'.repeat(32)}/claude/`, { ...local, work })).toBe(`http://127.0.0.1:4311/${'c'.repeat(32)}/claude/`)
     expect(previewFor('http://localhost:3001/claude/', { ...local, work })).toBe('http://localhost:3001/claude/')
     expect(previewFor('https://example.test:4311/claude/', { ...local, work })).toBe('https://example.test:4311/claude/')
   })
@@ -205,4 +205,14 @@ describe('the page\'s state', () => {
     expect(keys.size).toBe(50)
     for (const key of keys) expect(key).toMatch(/^[\w-]{8,64}$/)
   })
+})
+
+it('offers local server addresses announced by agents only, excluding Parade itself',()=>{
+ const page={protocol:'http:',hostname:'127.0.0.1',port:'4310'}
+ const agent=message(7)
+ agent.text='Ready http://localhost:5173/demo'
+ expect(shown([agent],page).kind).toBe('none')
+ const reply={...agent,by:{...agent.by,profile:'claude'}}
+ expect(shown([reply],page)).toMatchObject({kind:'url',url:'http://localhost:5173/demo'})
+ expect(shown([{...reply,text:'http://localhost:4310/'}],page).kind).toBe('none')
 })

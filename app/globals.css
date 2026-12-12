@@ -296,3 +296,14 @@
     .panel-toolbar .toolbar-action > span { display: none; }
   }
 }
+
+@utility picker-row {
+  @apply flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:opacity-50;
+  & > svg { flex-shrink: 0; color: var(--muted-foreground); }
+}
+
+@media (pointer: coarse) {
+  .picker-row, [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'] {
+    min-height: var(--tap);
+  }
+}

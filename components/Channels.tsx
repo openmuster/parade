@@ -9,10 +9,10 @@ import { cn } from '@/lib/utils'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubItem } from '@/components/kit/sidebar'
 import type { WorkBrief } from '@/lib/work-state'
 import { unreadLabel, UnreadBadge } from './Unread'
-import { STATE_NAMES, StateDot } from './cards/WorkTaskCard'
+
 
 /** A line in the rail: a channel, or a group's head. On a phone the rail lies along the top, so a line is a chip. */
-const line = 'text-muted-foreground data-active:text-foreground pointer-coarse:h-(--tap) max-md:w-auto max-md:max-w-52 max-md:px-2.5'
+const line = 'text-muted-foreground hover:bg-hover data-active:hover:bg-sidebar-accent data-active:text-foreground pointer-coarse:h-(--tap) max-md:w-auto max-md:max-w-52 max-md:px-2.5'
 
 const sum = (all: (ChannelUnread | undefined)[]): ChannelUnread | undefined => {
   const total = all.reduce<ChannelUnread>((at, one) => ({ threads: at.threads + (one?.threads ?? 0), replies: at.replies + (one?.replies ?? 0), mentions: at.mentions + (one?.mentions ?? 0) }), { threads: 0, replies: 0, mentions: 0 })
@@ -25,7 +25,7 @@ const news = (unread: ChannelUnread | undefined): boolean => !!unread && unread.
  * shown as `guides`), on the sidebar's menu. A group folds; a folded group says what is new in all of it, and
  * never hides the channel on screen: that one stays under it. Which groups are folded is kept in this browser.
  */
-export function Channels(props: { paths: string[]; current: string | null; unread: (path: string) => ChannelUnread | undefined; onOpen: (path: string) => void }) {
+export function Channels(props: { works:WorkBrief[]; onReview:(id:string)=>void; paths: string[]; current: string | null; unread: (path: string) => ChannelUnread | undefined; onOpen: (path: string) => void }) {
   const tree = channelTree(props.paths)
   // Read before the first paint: the rail is only ever drawn in the browser (App draws a loading shell until the
   // board is read), so a folded group never paints open and then folds.
@@ -41,12 +41,17 @@ export function Channels(props: { paths: string[]; current: string | null; unrea
       browserStore()?.setItem(FOLDED_KEY, JSON.stringify([...next]))
       return next
     })
-  const channel = (entry: ChannelEntry) => {
+  const channel = (entry: ChannelEntry, nested = false) => {
     const unread = props.unread(entry.path)
+    const runs=props.works.filter(w=>w.channel===entry.path)
+    const attention=runs.reduce((n,w)=>n+(w.attention??0),0)
+    const target=runs.find(w=>w.attention)||runs.find(w=>w.active)||runs.find(w=>w.state==='checkFailed'||w.state==='stopped')
+    const mark=attention?attention+' pending':target?.active?'Running':'Stopped'
     return (
+      <div className="flex min-w-0 items-center gap-0.5">
       <SidebarMenuButton
         isActive={entry.path === props.current}
-        className={cn(line, news(unread) && 'font-semibold text-foreground')}
+        className={cn(line, 'min-w-0', nested && 'md:pl-7', news(unread) && 'font-semibold text-foreground')}
         aria-current={entry.path === props.current}
         aria-label={`#${entry.path}${unreadLabel(unread)}`}
         title={`#${entry.path}`}
@@ -57,6 +62,10 @@ export function Channels(props: { paths: string[]; current: string | null; unrea
         <span className="min-w-0 flex-1 truncate">{entry.name}</span>
         <UnreadBadge unread={unread} />
       </SidebarMenuButton>
+      {target&&<button type="button" className="grid h-8 min-w-7 pointer-coarse:size-(--tap) shrink-0 place-items-center rounded-md text-xs tabular-nums hover:bg-hover" aria-label={mark+' in #'+entry.path} title={mark+' · Open changes'} onClick={()=>props.onReview(target.id)}>
+      {attention?<span className="rounded-full bg-warning/15 px-1.5 text-warn">{attention}</span>:<span className={cn('size-2 rounded-full',target.active?'bg-success':'bg-destructive')}/>}
+      </button>}
+      </div>
     )
   }
   return (
@@ -86,42 +95,14 @@ export function Channels(props: { paths: string[]; current: string | null; unrea
                 {!open && <UnreadBadge unread={hidden} />}
               </SidebarMenuButton>
               {shown.length > 0 && (
-                <SidebarMenuSub id={id} className="mr-0 pr-0 max-md:m-0 max-md:flex-row max-md:items-center max-md:gap-1 max-md:border-l-0 max-md:p-0">
-                  {shown.map((entry) => <SidebarMenuSubItem key={entry.path} className="flex-none">{channel(entry)}</SidebarMenuSubItem>)}
+                <SidebarMenuSub id={id} className="mx-0 translate-x-0 border-l-0 px-0 max-md:flex-row max-md:items-center max-md:py-0">
+                  {shown.map((entry) => <SidebarMenuSubItem key={entry.path} className="flex-none">{channel(entry, true)}</SidebarMenuSubItem>)}
                 </SidebarMenuSub>
               )}
             </div>
           </SidebarMenuItem>
         )
       })}
-    </SidebarMenu>
-  )
-}
-
-/**
- * The rail's Work list (spec section 7): each work of this board, the latest first, with a dot for its most urgent
- * task's state. Shown only to a page with the key, which GET /api/jobs asks for. A work's line opens its view.
- */
-export function WorkList(props: { works: WorkBrief[]; current: string | null; onOpen: (id: string) => void }) {
-  return (
-    <SidebarMenu className="max-md:flex-row max-md:items-center max-md:gap-1" aria-label="Work">
-      {props.works.map((work) => (
-        <SidebarMenuItem key={work.id} className="flex-none">
-          <SidebarMenuButton
-            isActive={work.id === props.current}
-            className={line}
-            aria-current={work.id === props.current}
-            aria-label={`${work.title}: ${STATE_NAMES[work.state]}`}
-            title={work.title}
-            data-work={work.id}
-            data-state={work.state}
-            onClick={() => props.onOpen(work.id)}
-          >
-            <StateDot state={work.state} className="mx-0.5" title />
-            <span className="min-w-0 flex-1 truncate">{work.title}</span>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      ))}
     </SidebarMenu>
   )
 }

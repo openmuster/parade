@@ -108,7 +108,7 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
       >
         <ModalHeader>
           <ModalTitle>Start sheet</ModalTitle>
-          <ModalDescription>Review the project, access and checks before starting. {card && <>Total budget ${Number((card.budget * n).toFixed(2))} · {n} × ${card.budget}</>}</ModalDescription>
+          <ModalDescription>Review the project, access and checks before starting. {card && !card.provider && <>Total budget ${Number((card.budget * n).toFixed(2))} · {n} × ${card.budget}</>}</ModalDescription>
         </ModalHeader>
         {full && (
           <Alert variant="error">
@@ -123,7 +123,7 @@ export function StartSheet(props: { card: WorkCard | null; onStarted: (started: 
           aria-busy={!sheet}
           tabIndex={0}
           style={{ minHeight: `min(50dvh, calc(${room}lh + 1.5rem + 2px))` }}
-          className={cn('max-h-[50dvh] min-h-24 overflow-auto max-sm:h-[40dvh] rounded-md [scrollbar-width:thin] border bg-panel p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50', full && 'border-destructive')}
+          className={cn('max-h-[50dvh] min-h-24 overflow-auto max-sm:h-[40dvh] rounded-md [scrollbar-width:thin] border bg-input-bg p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50', full && 'border-destructive')}
         >
           {sheet ? sheet.lines.join('\n') : !problem && <Spinner className="size-4" aria-label="Reading the sheet" />}
         </div>

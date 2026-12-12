@@ -45,13 +45,13 @@ export function useJobs(cursor: number | null, id: string | null): { list: WorkL
         again.current = false
         const asked = which.current
         try {
-          const [got, one] = await Promise.all([read<WorkList>('/api/jobs'), asked ? read<WorkDetail>(`/api/jobs?id=${encodeURIComponent(asked)}`) : Promise.resolve(null)])
+          const [got, one] = await Promise.all([read<WorkList>('/api/jobs', AbortSignal.timeout(30000)), asked ? read<WorkDetail>(`/api/jobs?id=${encodeURIComponent(asked)}`, AbortSignal.timeout(30000)) : Promise.resolve(null)])
           setList(got)
           if (asked === which.current) setDetail(one)
           setRefused(false)
         } catch (error) {
           // Not keyed: no list, and no more asking. Unreachable: the last list stays, as the page's banner says why.
-          if (error instanceof Refused && error.reason !== 'unreachable') {
+          if (error instanceof Refused && error.reason !== 'unreachable' && error.reason !== 'internal') {
             setList(null)
             setDetail(null)
             setRefused(true)
@@ -76,8 +76,8 @@ export function useJobs(cursor: number | null, id: string | null): { list: WorkL
   // Another work opened: its detail, at once.
   useEffect(() => {
     setDetail(null)
-    void ask()
-  }, [id, ask])
+    if (cursor !== null) void ask()
+  }, [id, cursor === null, ask])
   // The board moved: once it has settled. Not after a refusal for the key: the board moving says nothing of it.
   useEffect(() => {
     if (cursor === null) return

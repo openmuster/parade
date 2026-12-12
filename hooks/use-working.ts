@@ -13,16 +13,26 @@ export function useWorking(thread: number | null): Working[] {
   useEffect(() => {
     setWorking({})
     if (thread === null) return
-    const feed = new EventSource(`/api/activity?t=${thread}`)
-    feed.onmessage = (event) => {
-      try {
-        const { profile, activity } = JSON.parse(event.data) as { profile: string; activity: Activity }
-        setWorking((now) => ({ ...now, [profile]: show(now[profile] ?? null, profile, activity) }))
-      } catch {
-        // A line the page doesn't know how to show.
+    let feed: EventSource | undefined
+    const connect = () => {
+      feed?.close()
+      if (document.hidden) return
+      feed = new EventSource(`/api/activity?t=${thread}`)
+      feed.onmessage = (event) => {
+        try {
+          const { profile, activity } = JSON.parse(event.data) as { profile: string; activity: Activity }
+          setWorking((now) => ({ ...now, [profile]: show(now[profile] ?? null, profile, activity) }))
+        } catch {
+          // A line the page doesn't know how to show.
+        }
       }
     }
-    return () => feed.close()
+    connect()
+    document.addEventListener('visibilitychange', connect)
+    return () => {
+      document.removeEventListener('visibilitychange', connect)
+      feed?.close()
+    }
   }, [thread])
   return Object.values(working).filter((entry): entry is Working => entry !== null && Date.now() - entry.since < STALE)
 }

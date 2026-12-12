@@ -15,9 +15,10 @@ import { Button } from '@/components/parade/button'
 import { Message as MessageShape, MessageAvatar, MessageContent, MessageHeader } from '@keystoneui/react/message'
 import { Spinner } from '@keystoneui/react/spinner'
 import { Face, whoIsId } from './bits'
-import { Composer } from './Composer'
+import { ConversationComposer, type Handoff } from './Conversation'
 import { DayDivider, dayStarts } from './DayDivider'
 import { MessageView, type Change, type Show } from './Message'
+import { latestProposal } from '@/lib/proposal'
 import type { ProposalActions } from './cards/ProposalCard'
 import { QuestionBanner } from './Question'
 import type { AgentList } from '@/hooks/use-agents'
@@ -84,6 +85,7 @@ export function ThreadDrawer(props: {
   work: ProposalActions
   /** Brings the thread's task under parade as a one-task work, by its text (its first message's): null while the host runs no work for this page. */
   runHere: ((text: string) => void) | null
+  handoff?: Handoff
   onSend: (text: string, attachments: Attachment[]) => void
   onAnswer: (text: string) => void
   onRetry: (entry: Pending) => void
@@ -96,6 +98,7 @@ export function ThreadDrawer(props: {
 }) {
   const { open, members, channel } = props
   const id = open.message.id
+  const working = useWorking(id)
   const self = useRef<HTMLElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   // New replies keep the reader at the bottom only if that is where they were.
@@ -117,6 +120,7 @@ export function ThreadDrawer(props: {
     target?.focus({ preventScroll: true })
   }, [])
 
+  const latest = latestProposal(open.replies, props.me.id)
   const days = dayStarts([open.message, ...open.replies])
   const placeholder = props.asked && props.canAnswer ? `Answer ${whoIsId(props.asked.by, members).name}…` : 'Reply…'
   return (
@@ -130,7 +134,7 @@ export function ThreadDrawer(props: {
         </h2>
         <FollowToggle thread={id} cursor={props.cursor} />
         {open.task && <TaskActions task={open.task} me={props.me.id} onMove={props.onMove} onCancel={props.onCancel} />}
-        {props.onPreview && <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Show the preview" title="Show the preview" onClick={props.onPreview}><AppWindow /></Button>}
+        {props.onPreview && <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Show the preview" title="Show the preview" onClick={props.onPreview}><AppWindow /></Button>}
         <Button variant="ghost" size="icon-sm" tone="quiet" className="max-md:hidden" aria-label="Close the thread" title="Close (Esc)" onClick={props.onClose}><X /></Button>
       </div>
       {props.asked && open.task && <QuestionBanner task={open.task} by={props.asked.by} members={members} thread={[open.message, ...open.replies]} agents={props.agents} runHere={props.runHere && (() => props.runHere!(open.message.text))} />}
@@ -141,14 +145,14 @@ export function ThreadDrawer(props: {
           <Fragment key={reply.id}>
             {days.has(index + 1) && <DayDivider at={reply.at} />}
             <UnreadDivider show={reply.id === props.divider}>
-              <MessageView message={reply} members={members} me={props.me.id} show={props.show} react={(emoji, remove) => props.react(reply.id, emoji, remove)} change={props.change} unread={props.markUnread} work={props.work} />
+              <MessageView message={reply} members={members} me={props.me.id} show={props.show} react={(emoji, remove) => props.react(reply.id, emoji, remove)} change={props.change} unread={props.markUnread} work={props.work && latest > reply.id ? { ...props.work, cantStart: 'Superseded by a newer proposal. Use the latest plan below.' } : props.work} />
             </UnreadDivider>
           </Fragment>
         ))}
-        <WorkingNow thread={id} members={members} scroller={scroller} stuck={stuck} />
+        <WorkingNow working={working} members={members} scroller={scroller} stuck={stuck} />
         <PendingList pending={props.pending} me={props.me} onRetry={props.onRetry} onReply={props.onReply} onDiscard={props.onDiscard} />
       </div>
-      <Composer
+      <ConversationComposer thread={id} active={working.some(w=>w.profile==='claude')} handoff={props.handoff}
         key={`t${id}`}
         draft={props.draft}
         placeholder={placeholder}
@@ -166,8 +170,7 @@ export function ThreadDrawer(props: {
  * redraws these cards and nothing else, not the page or the thread's messages. Keeps a reader who was at the bottom
  * there as the cards grow.
  */
-function WorkingNow({ thread, members, scroller, stuck }: { thread: number; members: Member[]; scroller: React.RefObject<HTMLDivElement | null>; stuck: React.RefObject<boolean> }) {
-  const working = useWorking(thread)
+function WorkingNow({ working, members, scroller, stuck }: { working: ReturnType<typeof useWorking>; members: Member[]; scroller: React.RefObject<HTMLDivElement | null>; stuck: React.RefObject<boolean> }) {
   const written = working.reduce((sum, entry) => sum + entry.steps.length + entry.text.length, 0)
   useLayoutEffect(() => {
     const el = scroller.current

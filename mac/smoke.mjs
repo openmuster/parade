@@ -10,7 +10,8 @@ import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const resources = resolve(process.argv[2], 'Contents/Resources')
+const standalone = process.argv.includes('--web')
+const resources = resolve(process.argv[2], standalone ? '.' : 'Contents/Resources')
 const root = mkdtempSync(join(tmpdir(), 'parade-onboarding-'))
 const key = randomUUID()
 const launchID = randomUUID()
@@ -35,6 +36,7 @@ const env = {
   PARADE_STATE: join(root, 'state'), PARADE_WORK: join(root, 'work'), PARADE_WORKTREES: join(root, 'trees'),
   PARADE_KEY: key, PARADE_DESKTOP: launchID, PARADE_PORT: String(port), PARADE_WAKE: '1',
 }
+if (standalone) env.PARADE_SERVICE = 'login'
 const fixture = process.argv.includes('--fixture')
 if (fixture) {
   env.PARADE_WORKER_COMMAND = JSON.stringify(['bash', '-ec', [
@@ -67,6 +69,7 @@ try {
   const button = name => page.getByRole('button', { name, exact: true })
   await page.goto(url + '/?setup=1#k=' + key)
   await button('Reconnect').waitFor()
+  if (standalone) await page.getByText('Local service · sandbox').waitFor({ timeout: 8000 })
   await page.screenshot({path: join(root, 'settings.png')})
   await page.getByLabel('Budget per task ($)').fill('7')
   await button('Save agent settings').click()

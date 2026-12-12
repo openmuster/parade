@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { board, type Board } from '@openmuster/muster'
 import { act, previewUrl, Refusal } from '../lib/act.ts'
 import { channelPath } from '../lib/channel.ts'
-import { feed } from '../lib/feed.ts'
+import { feed, feedCursor } from '../lib/feed.ts'
 import { fileHeaders, pictureType } from '../lib/files.ts'
 import { carriesKey, refused } from '../lib/guard.ts'
 import { hostRecord, workDefaults } from '../lib/jobs.ts'
@@ -243,6 +243,13 @@ describe('who a request is taken from', () => {
 })
 
 describe('the feed', () => {
+  it('starts fresh tabs at the head and preserves explicit replay and reconnect cursors', () => {
+    const url = 'http://localhost/api/feed'
+    expect(feedCursor(new Request(url))).toBeNull()
+    expect(feedCursor(new Request(url + '?after=0'))).toBe(0)
+    expect(feedCursor(new Request(url + '?after=0', { headers: { 'last-event-id': '42' } }))).toBe(42)
+  })
+
   it('says hello with the cursor, then sends news when something lands, and resumes from a cursor', async () => {
     await team.post({ channel: 'dev', text: 'before' })
     const stop = new AbortController()

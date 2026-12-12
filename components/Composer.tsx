@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, AtSign, CornerDownLeft, Paperclip, X } from 'lucide-react'
+import { ArrowUp, AtSign, ListPlus, CornerDownLeft, Paperclip, X } from 'lucide-react'
 import type { Attachment } from '@openmuster/muster'
 import { Refused, store } from '@/lib/client'
 import { browserStore, keepDraft, readDraft } from '@/lib/drafts'
@@ -35,7 +35,7 @@ export function mentionAt(text: string, caret: number): { from: number; word: st
  * An `@` opens Keystone's Combobox "Mentions" list at the `@`: Enter, Tab or a click puts the handle in the text,
  * and Escape closes it and keeps what was typed.
  */
-export function Composer(props: { placeholder: string; members: Member[]; draft: string; onSend: (text: string, attachments: Attachment[]) => void; answer?: { onAnswer: (text: string) => void }; restore?: { text: string; n: number } | null }) {
+export function Composer(props: { sendPending?: boolean; textOnly?:boolean; hidden?: boolean; onWork?: () => void; placeholder: string; members: Member[]; draft: string; onSend: (text: string, attachments: Attachment[]) => void; answer?: { onAnswer: (text: string) => void }; restore?: { text: string; n: number } | null }) {
   const { members, draft } = props
   const person = members.find((member) => member.kind === 'person')!
   // The page remounts the composer for each channel and thread: what was typed there and left comes back.
@@ -47,6 +47,13 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
   const [shut, setShut] = useState(false)
   const [over, setOver] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
+  const wasHidden = useRef(false)
+  useLayoutEffect(() => {
+    if (wasHidden.current && !props.hidden && !matchMedia('(pointer: coarse)').matches) {
+      area.current?.focus({ preventScroll: true })
+    }
+    wasHidden.current = !!props.hidden
+  }, [props.hidden])
   const input = useRef<HTMLInputElement>(null)
   // Where the list opens: a mark at the `@` (components/kit/mention.tsx), and the member the keys are on.
   const marker = useRef<HTMLSpanElement>(null)
@@ -116,7 +123,8 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
 
   const send = () => {
     const body = text.trim()
-    if ((!body && files.length === 0) || storing > 0) return
+    if (props.sendPending || (!body && files.length === 0) || storing > 0) return
+    if(props.textOnly && files.length){setProblem('Queued messages are text only. Remove attachments to send.');return}
     props.onSend(body || files.map((file) => file.name).join(', '), files)
     setProblem('')
     setText('')
@@ -133,12 +141,13 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
     setText('')
     setCaret(0)
   }
-  const empty = (!text.trim() && files.length === 0) || storing > 0
+  const empty = props.sendPending || (!text.trim() && files.length === 0) || storing > 0
 
   return (
     <div
       className={cn(
-        'composer relative mx-(--composer-gap) mb-(--composer-gap) flex flex-none flex-col rounded-composer border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
+        'composer relative mx-(--composer-gap) mb-(--composer-gap) flex flex-none flex-col rounded-composer border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-foreground/50',
+        props.hidden && 'hidden',
         props.answer && 'border-warning/50 focus-within:border-warning focus-within:ring-warning',
         over && 'border-ring ring-1 ring-ring ring-inset',
       )}
@@ -245,7 +254,7 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
       <p className="line-clamp-2 px-3 text-xs text-warn" role="status" title={problem || undefined}>{problem || (storing > 0 ? 'Storing…' : props.answer && files.length > 0 ? NO_FILES_IN_ANSWER : '')}</p>
       <div className="flex flex-wrap items-center px-1 pb-1">
         <input ref={input} type="file" multiple hidden onChange={(event) => { void add([...(event.target.files ?? [])]); event.target.value = '' }} />
-        <Button variant="ghost" shape="pill" size="icon" tone="quiet" aria-label="Attach a file" title="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
+        <Button variant="ghost" shape="pill" size="icon" tone="quiet" disabled={props.textOnly} aria-label="Attach a file" title="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
         <Button
           variant="ghost"
           shape="pill" size="icon"
@@ -262,6 +271,11 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
             setShut(false)
           }}
         ><AtSign /></Button>
+        {props.onWork && (
+          <Button variant="ghost" size="sm" tone="quiet" aria-label="Compose work" title="Create a task, agent run, swarm or goal" onClick={props.onWork}>
+            <ListPlus aria-hidden />Work
+          </Button>
+        )}
         <span className="flex-1" />
         {props.answer ? (
           <>

@@ -31,7 +31,8 @@ export type Shown = 'whole' | 'part' | 'none'
  * A file the branch changes. `added` and `removed` are null for a binary file. `at`: where its part of the patch is,
  * as string offsets into `patch`, null when none of it is shown. `hidden`: values redacted in its shown part.
  */
-export type DiffFile = { path: string; added: number | null; removed: number | null; flagged: boolean; shown: Shown; at: [number, number] | null; hidden: number }
+export type FileChange = { status?: 'added' | 'modified' | 'deleted' | 'renamed'; otherPath?: string }
+export type DiffFile = FileChange & { path: string; added: number | null; removed: number | null; flagged: boolean; shown: Shown; at: [number, number] | null; hidden: number }
 /** A command to copy, and what it does. */
 export type MergeCommand = { label: string; command: string }
 /**
@@ -40,6 +41,7 @@ export type MergeCommand = { label: string; command: string }
  */
 /** `moved`: the branch's live tip isn't the one the host recorded, which is the one shown; said in these words. */
 export type JobDiff = {
+  preview?: boolean
   review?: { target?: { name: string; head: string; repo: string }; reason?: string; decision?: 'merge' | 'discard'; repo: string; ref?: string }
   branch: string; base: string; tip: string; files: DiffFile[]; patch: string; cut: boolean; hidden: number; hiddenIn: string[]; commands: MergeCommand[]; moved?: string }
 
@@ -62,6 +64,7 @@ const DIFF = ['diff', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-co
 type Read = { code: number; out: Buffer; over: boolean; err: string }
 
 /** Git that reads, its output kept up to `limit` bytes; past that, git is stopped and `over` says so. */
+export { read as readGit }
 function read(repo: string, args: string[], limit: number): Promise<Read> {
   return new Promise((resolve) => {
     const child = spawn(GIT, ['--no-pager', '-C', repo, ...SAFE, ...READ, ...args], { env: { ...GIT_ENV, ...LOCAL_ONLY } as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 })
@@ -87,7 +90,7 @@ function read(repo: string, args: string[], limit: number): Promise<Read> {
 }
 
 /** The commit a ref names, or null when there is none; throws when git can't say. */
-async function commitOf(repo: string, ref: string): Promise<string | null> {
+export async function commitOf(repo: string, ref: string): Promise<string | null> {
   const at = await read(repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`], 4096)
   const out = at.out.toString('utf8').trim()
   if (at.code === 0 && /^[0-9a-f]{40,64}$/.test(out)) return out
@@ -292,7 +295,7 @@ async function commandsOf(job: Job, branch: string, tip: string, stage: number):
  * against the commit its stage started from, read in the job's repository. Throws NotFound when the branch or that
  * commit isn't there.
  */
-export async function jobDiff(job: Job, id: number, branch: string): Promise<JobDiff> {
+async function resolveRange(job: Job, id: number, branch: string, mode: 'review' | 'preview' = 'review', since?: string) {
   const entry = job.tasks.find((task) => task.id === id)
   if (!entry) throw new NotFound(`#${id} isn't a task of this work.`)
   const stage = entry.stage ?? 1
@@ -304,15 +307,57 @@ export async function jobDiff(job: Job, id: number, branch: string): Promise<Job
     from = job.base
   }
   // The tip the host recorded for this branch is the one reviewed and merged; only with no record is the live ref read.
-  const recorded = job.branches?.[id]?.branch === branch ? job.branches[id]!.tip : null
-  const live = await commitOf(job.repo, `refs/heads/${branch}`)
-  const tip = recorded === null ? live : await commitOf(job.repo, recorded)
+  const recorded = mode === 'review' && job.branches?.[id]?.branch === branch ? job.branches[id]!.tip : null
+  const [live, saved, base] = await Promise.all([
+    commitOf(job.repo, `refs/heads/${branch}`),
+    recorded === null ? null : commitOf(job.repo, recorded),
+    commitOf(job.repo, from),
+  ])
+  const tip = recorded === null ? live : saved
   if (tip === null) throw new NotFound(recorded === null ? `${branch} isn't in the work's repository: it may have been merged and deleted, or renamed.` : `The commit the host recorded for ${branch} isn't in the work's repository any more.`)
   const moved = recorded !== null && live !== tip
-  const base = await commitOf(job.repo, from)
   if (base === null) throw new NotFound('The commit this task started from isn\'t in the work\'s repository any more.')
-  const range = `${base}..${tip}`
-  const listed = await read(job.repo, ['diff', '--numstat', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--end-of-options', range, '--'], LIST_CAP)
+  if (since && (/^[a-f0-9]{40,64}$/.test(since) === false ||
+    (await read(job.repo,['merge-base','--is-ancestor',base,since],1024)).code !== 0 ||
+    (await read(job.repo,['merge-base','--is-ancestor',since,tip],1024)).code !== 0))
+    throw new NotFound('The previous commit is outside this task history. Show all changes.')
+  const range = `${since ?? base}..${tip}`
+  return { range, moved, tip, base, stage }
+}
+
+type Mode = 'review' | 'preview'
+export async function changeSummary(job: Job, id: number, branch: string, mode: Mode) {
+  const { range, tip } = await resolveRange(job, id, branch, mode)
+  const result = await read(job.repo, [...DIFF, '--numstat', '-z', '--end-of-options', range, '--'], LIST_CAP)
+  if (result.code !== 0 || result.over) throw new NotFound('File summary unavailable.')
+  return { tip, files: listOf(result.out.toString('utf8')) }
+}
+
+// Keep both sides of renames in the patch so a guarded source cannot disappear.
+async function statuses(repo: string, range: string) {
+  const result = await read(repo, [...DIFF, '-M', '-l200', '--name-status', '-z', '--end-of-options', range, '--'], LIST_CAP)
+  const changes = new Map<string, FileChange>()
+  if (result.code || result.over) return changes
+  const fields = result.out.toString('utf8').split('\0')
+  for (let i = 0; i < fields.length - 1;) {
+    const code = fields[i++]!
+    const name = fields[i++]!
+    if (code.startsWith('R')) {
+      const to = fields[i++]!
+      changes.set(name, { status: 'deleted', otherPath: to })
+      changes.set(to, { status: 'renamed', otherPath: name })
+    } else changes.set(name, { status: code === 'A' ? 'added' : code === 'D' ? 'deleted' : 'modified' })
+  }
+  return changes
+}
+
+export async function jobDiff(job: Job, id: number, branch: string, mode: Mode = 'review', since?: string, context = 3): Promise<JobDiff> {
+  const { range, moved, tip, base, stage } = await resolveRange(job, id, branch, mode, since)
+  const [listed, commands, changes] = await Promise.all([
+    read(job.repo, ['diff', '--numstat', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--end-of-options', range, '--'], LIST_CAP),
+    mode === 'preview' ? [] : commandsOf(job, branch, tip, stage),
+    statuses(job.repo, range),
+  ])
   if (listed.code !== 0 || listed.over) throw new Error(listed.over ? `the file list of ${range} is longer than parade shows` : `git diff --numstat failed: ${listed.err.split('\n')[0]}`)
   const all = listOf(listed.out.toString('utf8'))
   const flaggedFirst = all.some((file) => file.flagged) && all.filter((file) => file.flagged).length <= FLAGGED_FIRST_MAX
@@ -328,12 +373,13 @@ export async function jobDiff(job: Job, id: number, branch: string): Promise<Job
       outputs.push(null)
       continue
     }
-    const shown = await read(job.repo, [...DIFF, '--end-of-options', range, '--', ...specs[at]!], PATCH_CAP)
+    const shown = await read(job.repo, [...DIFF, '-U' + context, '--end-of-options', range, '--', ...specs[at]!], PATCH_CAP)
     if (shown.code !== 0 && !shown.over) throw new Error(`git diff failed: ${shown.err.split('\n')[0]}`)
     read_ += shown.out.length
     outputs.push({ text: shown.out.toString('utf8'), over: shown.over })
   }
   const { files, patch, hidden } = layOut(groups, outputs)
+  for (const file of files) Object.assign(file, changes.get(file.path))
   const hiddenIn = files.filter((file) => file.hidden > 0).map((file) => file.path)
-  return { branch, base, tip, files, patch, cut: files.some((file) => file.shown !== 'whole'), hidden, hiddenIn, commands: await commandsOf(job, branch, tip, stage), ...(moved ? { moved: MOVED } : {}) }
+  return { branch, base, tip, files, patch, cut: files.some((file) => file.shown !== 'whole'), hidden, hiddenIn, commands, ...(mode === 'preview' ? { preview: true } : {}), ...(moved ? { moved: MOVED } : {}) }
 }

@@ -33,9 +33,12 @@ export async function stopJob(id: string, env?: Env): Promise<Stopped> {
   return out
 }
 
-/** Clears a stalled task's stall in the record and nothing else: the host's sweep takes it up again, if it is ready. */
+/** Clear the stall and grant a single launch for a capped Codex task. The supervisor consumes it under the job lock. */
 export async function clearStall(id: string, task: number, env?: Env): Promise<void> {
   await updateJob(id, (fresh) => {
-    delete fresh.runs[task]?.stalled
+    const run = fresh.runs[task]
+    if (!run?.stalled) return
+    if (fresh.provider === 'codex') run.retryGranted = true
+    delete run.stalled
   }, env)
 }

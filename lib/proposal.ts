@@ -187,3 +187,9 @@ export function proposalToCard(proposal: Proposal, channel: string, thread?: num
     tasks: proposal.tasks.map((task) => ({ text: `${task.title}\n\n${task.text}`, worker: task.worker, check: task.check, ...(task.waitsOn.length > 0 ? { waitsOn: task.waitsOn } : {}) })),
   }
 }
+
+/** Only a valid proposal by the owner's lead supersedes a previous proposal. */
+export function latestProposal(messages: readonly {id:number; deleted?:boolean; text:string; by:{principal:string;profile:string|null}}[], owner:string) {
+  return messages.reduce((latest,m) => !m.deleted && m.by.principal === owner && m.by.profile === 'parade-lead' &&
+    m.id > latest && hasProposal(m.text) && !('error' in parseProposal(m.text)) ? m.id : latest, 0)
+}

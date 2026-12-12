@@ -115,6 +115,139 @@ afterAll(async () => {
 })
 
 describe('new-work', () => {
+  it('holds a reply until the queue is known and prevents duplicate edits', async () => {
+    hostRuns(true)
+    const thread = await team.post({ channel: 'dev', text: 'Follow-up test' })
+    const page = await open('/?c=dev')
+    const project = { repo: '/tmp/project', base: 'main' }
+    const items = [{ id: 'existing', state: 'queued', text: 'First' }]
+    let firstRead = true
+    const lookup = Promise.withResolvers<void>()
+    const writes: string[] = []
+    const edit = Promise.withResolvers<void>()
+    try {
+      await page.route('**/api/conversation?*', async route => {
+        if (route.request().method() === 'GET') {
+          if (firstRead) {
+            firstRead = false
+            return route.fulfill({ status: 503, json: {} })
+          }
+          await lookup.promise
+        } else {
+          const action = route.request().postDataJSON().action
+          writes.push(action)
+          if (action === 'edit') await edit.promise
+        }
+        await route.fulfill({ json: { ok: { project, items } } })
+      })
+      await page.goto(url + '/?c=dev&t=' + thread.id)
+      const reply = page.getByPlaceholder('Reply…')
+      await reply.fill('Second')
+      await page.getByText(/Queue unavailable/).waitFor()
+      await reply.press('Enter')
+      expect(await reply.inputValue()).toBe('Second')
+      lookup.resolve()
+      const pending = page.getByPlaceholder('Queue a follow-up…')
+      await pending.waitFor({ timeout: 10000 })
+      expect(await page.getByText(/Queue unavailable/).count()).toBe(0)
+      await pending.press('Enter')
+      await page.getByRole('button', { name: 'Edit queued message' }).click()
+      await page.getByLabel('Edit follow-up').fill('Edited')
+      const save = page.getByRole('button', { name: 'Save', exact: true })
+      await save.click()
+      await expect.poll(() => writes).toEqual(['queue', 'edit'])
+      expect(await save.isDisabled()).toBe(true)
+      edit.resolve()
+      await save.waitFor({ state: 'hidden' })
+    } finally { lookup.resolve(); edit.resolve(); await page.close() }
+  })
+
+  it('raises the active work type above the dark composer track', async () => {
+    hostRuns(true)
+    const page = await open('/?c=dev')
+    try {
+      await page.getByRole('button', { name: 'Compose work' }).press('Enter')
+      const work = page.getByRole('region', { name: 'New work in #dev' })
+      const mode = work.getByRole('group', { name: 'Work type' })
+      for (const name of ['Task', 'Agent', 'Goal', 'Swarm', 'Agent']) {
+        const button = mode.getByRole('button', { name, exact: true })
+        await button.press('Enter')
+        await button.evaluate(async el => {
+          await Promise.all(el.getAnimations().map(animation => animation.finished))
+        })
+        expect(await button.getAttribute('aria-pressed')).toBe('true')
+        expect(await button.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(53, 53, 53)')
+      }
+      await page.setViewportSize({ width: 375, height: 720 })
+      await mode.getByRole('button', { name: 'Swarm' }).click()
+      await expect.poll(() => mode.getByRole('button', { name: 'Swarm' }).evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(53, 53, 53)')
+      expect(await mode.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    } finally { await page.close() }
+  })
+
+  it('switches between chat and inline work without losing drafts or sending a slash command', async () => {
+    hostRuns(true)
+    const page = await open('/?c=dev')
+    try {
+      const chat = page.getByRole('combobox', { name: 'Message #dev' })
+      const work = page.getByRole('region', { name: 'New work in #dev' })
+      const text = work.getByLabel('Describe the work')
+      await chat.fill('Keep this draft')
+      await page.getByRole('button', { name: 'Compose work' }).click({ timeout: 3500 })
+      await expect.poll(() => text.evaluate(el => el === document.activeElement)).toBe(true)
+      expect(await chat.isVisible()).toBe(false)
+      await text.fill('Fix the login redirect')
+      await work.getByRole('button', { name: 'Swarm' }).click()
+      await work.getByRole('button', { name: 'Create plan' }).waitFor()
+      await work.getByRole('button', { name: /^Repo:/ }).click()
+      await page.getByLabel('Repo, a full path').press('Escape')
+      await page.getByLabel('Repo, a full path').waitFor({ state: 'hidden' })
+      expect(await work.isVisible()).toBe(true)
+      await text.press('Escape')
+      expect(await chat.inputValue()).toBe('Keep this draft')
+      expect(await chat.evaluate(el => el === document.activeElement)).toBe(true)
+      await page.getByRole('button', { name: 'New work', exact: true }).click()
+      expect(await text.inputValue()).toBe('Fix the login redirect')
+      await work.getByRole('button', { name: 'Back to chat' }).click()
+      await page.setViewportSize({ width: 375, height: 720 })
+      await chat.fill('/swarm Check inline creation')
+      await chat.press('Enter')
+      await work.getByRole('button', { name: 'Create plan' }).waitFor()
+      expect(await work.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await text.press('Escape')
+      await chat.fill('/task Check inline creation')
+      await chat.press('Enter')
+      await work.getByRole('button', { name: 'Add task' }).waitFor()
+      expect(await work.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await work.getByRole('button', { name: 'Add task' }).click()
+      await page.getByText('Check inline creation', { exact: true }).first().waitFor()
+      await expect.poll(() => new URL(page.url()).searchParams.get('v')).toBe('board')
+    } finally { await page.close() }
+  })
+
+  it('reviews an inline agent request before starting and returns to the same draft on Escape', async () => {
+    hostRuns(true)
+    const page = await open('/?c=dev')
+    try {
+      const sent = jobRoutes(page)
+      const chat = page.getByRole('combobox', { name: 'Message #dev' })
+      await chat.fill('/agent Fix the login redirect')
+      await chat.press('Enter')
+      const work = page.getByRole('region', { name: 'New work in #dev' })
+      await work.getByRole('button', { name: /^Repo:/ }).click()
+      const field = page.getByLabel('Repo, a full path')
+      await field.fill(join(dir, 'repo'))
+      await field.press('Enter')
+      await field.waitFor({ state: 'hidden' })
+      await work.getByLabel('Describe the work').press('ControlOrMeta+Enter')
+      await startSheet(page).getByRole('button', { name: 'Start 1 task' }).waitFor()
+      expect(sent.start).toEqual([])
+      await page.keyboard.press('Escape')
+      await startSheet(page).waitFor({ state: 'hidden' })
+      expect(await work.getByLabel('Describe the work').inputValue()).toBe('/agent Fix the login redirect')
+    } finally { await page.close() }
+  })
+
   it('waits for the project before choosing a branch and ignores a canceled lookup', async () => {
     hostRuns(true)
     const page = await open('/?c=dev&v=board')
@@ -164,6 +297,21 @@ describe('new-work', () => {
     await composer(page).getByRole('button', { name: 'Add task' }).click()
     await page.getByText('Review the release').first().waitFor()
     await page.close()
+  })
+
+  it('unlocks an already open tab from a private link and restores other locked tabs', async () => {
+    hostRuns(true)
+    const page = await open('/', false)
+    try {
+      const other = await page.context().newPage()
+      await other.goto(url + '/?c=dev&v=board')
+      for (const tab of [page, other]) await tab.getByText('This parade needs its key').waitFor()
+      await page.goto(url + '/#k=' + KEY)
+      await page.getByRole('button', { name: 'Compose work' }).waitFor({ timeout: 5000 })
+      expect(new URL(page.url()).hash).toBe('')
+      await other.getByRole('region', { name: 'Board', exact: true }).waitFor({ timeout: 5000 })
+      expect(new URL(other.url()).searchParams.get('c')).toBe('dev')
+    } finally { await page.close() }
   })
 
   it('asks a page without the key for it while the host runs work, and offers no New work: every read is refused', async () => {
@@ -564,7 +712,8 @@ describe('run it here', () => {
     const { page } = await quietAsker(`/?c=asks-sticky&t=${id}`)
     const runIt = () => drawer(page).getByRole('button', { name: 'Run it here' }).click()
     await runIt()
-    const box = page.getByRole('dialog', { name: 'New work in #asks-sticky' })
+    const title = { name: 'New work in #asks-sticky' }
+    const box = page.getByRole('dialog', title).or(page.getByRole('region', title))
     const words = box.getByLabel('Describe the work')
     const access = box.getByRole('button', { name: /^Access: Sandboxed/ })
     const ask = box.getByRole('button', { name: /^Ask lead to plan/ })
@@ -661,6 +810,14 @@ describe('workspace settings', () => {
       await page.getByRole('link', {name:'Settings',exact:true}).click()
       const field = (name: string) => page.getByLabel(name, { exact: true })
       const save = page.getByRole('button', { name: 'Save agent settings' })
+      await page.setViewportSize({ width: 375, height: 812 })
+      await field('Worker model').waitFor()
+      const width = (label: string) => field(label).evaluate(el => el.getBoundingClientRect().width)
+      expect(await width('Send questions to')).toBe(await width('Worker model'))
+      expect(await page.locator('main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await field('Worker model').fill('bad model')
+      await save.click()
+      expect(await field('Worker model').getAttribute('aria-invalid')).toBe('true')
       await field('Worker model').fill('sonnet')
       await field('Budget per task ($)').fill('8.50')
       await field('Concurrent workers').fill('2')
@@ -668,8 +825,16 @@ describe('workspace settings', () => {
       await field('Send questions to').selectOption('owner')
       await save.click()
       await page.getByRole('alert').filter({ hasText: /time|duration/i }).waitFor()
+      expect(await field('Time per task').getAttribute('aria-invalid')).toBe('true')
       await field('Time per task').fill('30m')
+      const release = Promise.withResolvers<void>()
+      await page.route('**/api/workspace', async route => {
+        if (route.request().method() === 'POST') await release.promise
+        await route.continue()
+      }, { times: 1 })
       await save.click()
+      try { expect(await field('Worker model').isDisabled()).toBe(true) }
+      finally { release.resolve() }
       await page.getByText(/^Saved for future work/).waitFor()
       await page.reload()
       expect(await field('Worker model').inputValue()).toBe('sonnet')

@@ -1,5 +1,6 @@
 import { accessSync, constants, writeFileSync } from 'node:fs'
 import { delimiter, isAbsolute, join } from 'node:path'
+import { diagnostics } from '@/lib/provider-status'
 import { config } from '@/parade.config'
 import { stateDir } from '@/lib/activity'
 import { refused } from '@/lib/guard'
@@ -17,7 +18,7 @@ function installed(name: string) {
   })
 }
 
-export function GET(request: Request) {
+export async function GET(request: Request) {
   const no = refused(request, { keyAlways: true })
   if (no) return no
   const saved = workspace()
@@ -25,6 +26,8 @@ export function GET(request: Request) {
   return ok({
     settings: saved ?? { model: '', questions: 'lead', budget, timeout, maxRuns },
     configured: !!saved, online: hostRunsWork(), managed: !!process.env.PARADE_CONTROLLER,
+    service: process.env.PARADE_SERVICE === 'login' ? { board: process.env.MUSTER_BOARD } : null,
+    providers: await diagnostics(),
     checks: {
       Git: installed('git'), pnpm: installed('pnpm'), 'Claude Code': installed('claude'),
       Muster: !muRefusal(process.env.PATH, [process.cwd(), worktreeRootOf(process.env)], 'the bundled version'),

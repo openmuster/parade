@@ -5,19 +5,25 @@ description: Choose a project, approve a swarm and merge reviewed changes.
 
 ## Open Parade on a Mac
 
-Double-click Parade.app. Pick a local Muster board. The suggested name `parade` creates a board if it doesn't exist. Choosing an existing board starts its watchers, which can respond to mentions. A new board starts with a lobby channel.
+Open [Parade](http://127.0.0.1:4310/) in your browser and bookmark it. The local service starts when you sign in to this Mac. Closing the browser leaves agents running.
 
-The Parade menu opens your browser and supplies the access key. Bookmarking the board works until the service rotates its key. Open Parade again from the menu to reconnect. Each board gets its own settings and job records under Application Support/Parade. A job started with a separate developer installation stays with that installation.
+If Parade asks for a key, open Finder, press **⇧⌘G**, and enter `~/Library/Application Support/Parade/`. Double-click **Open Parade.webloc**. This private shortcut signs your browser in and gives access to your agents. Keep it on this Mac and never send it to anyone.
 
-On first launch, check Git, pnpm, Muster and Claude Code in **Agent settings**. The app uses locally installed tools and your Claude sign-in. Use **Claude API key** in the Mac menu to store a key in Keychain if needed. Set a worker model or keep the Claude default, select who answers questions, set per-task time and budget, then save. **Back to Parade** opens the board.
+Open **Settings** to check the board name, host status, Git, pnpm, Muster and Claude Code. The service uses your local Claude sign-in. Choose a worker model or keep the default, set the time and budget per task, choose who answers questions, then save. **Back to Parade** returns to the board.
 
-Use **Open at login** in the Mac menu if you want Parade to start when you sign in. macOS may ask you to approve this in Login Items. The app stays in the menu bar when you close your browser. **Restart service** restarts the page and host. Let active work finish first. If only the host is offline, use **Reconnect** in agent settings.
+If the host is offline, click **Reconnect** in Settings. If the page itself is unavailable, check macOS Login Items and the file `web-service.log` in the same Parade folder. Run only one service at a time. The optional menu bar launcher uses the same ports.
 
-Keep sharing off unless you need another device on a trusted private network. The Mac menu can enable network sharing for this session. Use the share button on the board to copy the link. It grants control of the board and local agent actions to anyone who has it. Local HTTP traffic is unencrypted. Turn sharing off again when finished.
+## Ask about a project
+
+Post a message in a local channel and open its thread. If the message disappears, clear the sidebar agent filter. Choose **Attach project**, select a Git repository and local branch, then choose **Attach read only**. Use a separate thread for each project or branch.
+
+Claude gets recent messages from this discussion, the current branch commit, up to 600 tracked paths and excerpts from up to four supported text files you name by path. With no matching path it looks for README.md. Only attach repositories you can share with Claude. This chat has no tools and cannot see uncommitted changes.
+
+While Claude is answering, send text follow-ups in the same composer. Edit or cancel queued messages before the host posts them. The queue survives a reload. Choose **Agent** or **Swarm** to draft work from your messages on that project. Edit the draft to specify what to implement, then review the start sheet.
 
 ## Choose a way to work
 
-Use **+ New**, the board's **New work** button, or press **N**. In a channel, a slash command followed by a description opens a draft for review.
+Choose **Work** beside the attachment button in channel chat, use **New work**, or press **N**. In a channel, a slash command followed by a description opens a draft for review.
 
 | Choice | Shortcut | What happens |
 | --- | --- | --- |
@@ -32,11 +38,27 @@ For agent work, select a recent repository or browse folders from Home. Choose *
 
 A filename in backticks stays part of the description. Choose an available project script or enter a check explicitly. Checks install dependencies using pnpm and run on the Mac outside the sandbox. Review any checks in a proposal, the repository, the total budget and access before pressing Start. Full access requires separate approval each time.
 
+## Run a mixed swarm
+
+Choose **Swarm** and ask Claude to plan two to eight independent tasks touching separate files. On the proposal, select **Use Codex workers with Claude review**. This requires a signed-in Codex CLI on the host. Select sandboxed access and leave extra hosts empty. Codex limits writes but can read local files and access any network host. Inspect each check before starting. The host runs approved checks outside the worker sandbox.
+
+Tasks queue behind the host’s concurrency limit. The time limit applies to each launch. Codex has no dollar cap. After three automatic launches of a task, **Restart** permits one additional launch.
+
+Once all tasks finish, open **Changes**. Select **Review with Claude** to send the briefs and combined diff for a read-only review with a $1 budget. Inspect every file. After a pass, **Approve combined diff** records your approval of those exact commits. Merging remains separate. Overlapping paths, protected files, incomplete patches and snapshots over 256 KiB need separate review.
+
 ## Follow the work
 
-The work view shows completed tasks, costs reported by Muster, questions and remaining dependencies. **Pause queue** keeps queued tasks from starting. Running tasks can finish. **Resume queue** lets ready tasks start again. **Stop work** ends the whole job. Answer questions in the work view and retry eligible failed tasks there.
+Open **Changes** in the run’s channel or choose a run in **Activity**. A dot beside a channel indicates running or stopped work. The numbered badge opens pending questions and approvals. The changes pane shows completed tasks, costs reported by Muster, questions and remaining dependencies. **Pause queue** keeps queued tasks from starting. Running tasks can finish. **Resume queue** lets ready tasks start again. **Stop work** ends the whole job. Answer questions in the work view and retry eligible failed tasks there.
 
 ## Review and merge
+
+When a worker asks for approval, choose **View diff** beside **Approve**. The preview shows its published commits. If the branch is still arriving, choose **Retry** or **Refresh diff**. Close the preview to return to your note. Approval lets the worker continue without merging, so check the final changes again when it finishes.
+
+When multiple branches are ready, **Changes** counts each file path once across tasks. Line totals include each branch’s edits. **Overlapping paths** means two workers touched the same file. Check both versions before merging. If a worker sends a plain question instead of an approval, ask it to resubmit with the hold kind `awaiting_approval` to enable review.
+
+Expand a file under its task or press **J** or **K** to jump between files. Choose **Full screen** for more room. Wide views support split and unified comparisons. **Wrap** fits long lines. Use the context selector for more surrounding lines and **Git headers** for patch metadata. Mark files **Viewed** to track progress in this browser. A new commit starts a fresh checklist.
+
+Select a line number in a fully shown file and Shift-click to extend the range. Choose **Add comment** to save a draft in this browser. Check the comments to send together. On a pending approval, **Request changes** resumes just that worker with instructions to commit and ask again. Reopen its diff and choose **Changes since** to compare with the previous version. Outdated comments cannot be sent. On a finished task, **Send and draft revision** posts the feedback and opens a draft for a separate run.
 
 Open **View diff** on a completed task. Review flagged paths first. **Request changes** opens a new draft for revision. **Discard** records a reversible decision and keeps the branch.
 

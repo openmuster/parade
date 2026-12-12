@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stateDir } from './activity.ts'
-import { DURATION } from './card-rules.ts'
+import { DURATION, MODEL_ID } from './card-rules.ts'
 
 type Env = Record<string, string | undefined>
 export type Preferences = { model: string; budget: number; timeout: string; maxRuns: number; questions: 'owner' | 'lead' }
 
 export function preferences(value: unknown): Preferences {
   const p = value as Preferences
-  if (!p || typeof p.model !== 'string' || (p.model && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(p.model)) ||
+  if (!p || typeof p.model !== 'string' || (p.model && !MODEL_ID.test(p.model)) ||
       typeof p.timeout !== 'string' || !DURATION.test(p.timeout) || !(parseInt(p.timeout) > 0) ||
       !Number.isInteger(p.maxRuns) || p.maxRuns < 1 || p.maxRuns > 12 ||
       !Number.isFinite(p.budget) || p.budget <= 0 || p.budget > 10000 ||

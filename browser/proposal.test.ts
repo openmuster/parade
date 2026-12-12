@@ -335,9 +335,9 @@ describe('lead in the agents list', () => {
 })
 
 describe('New work\'s Enter', () => {
-  it('sends the description to lead, Shift+Enter is a new line, and opens the work thread', async () => {
+  it.each(['board', 'chat'])('sends a multiline proposal from %s to lead and opens the work thread', async source => {
     hostRuns(true)
-    const page = await open('/?c=dev&v=board')
+    const page = await open(source === 'board' ? '/?c=dev&v=board' : '/?c=dev')
     const channel = `dev/work-${++made}`
     const root = await team.post({ channel, text: 'Fix the login redirect\nand its test' })
     const sent: Record<string, unknown>[] = []
@@ -346,7 +346,7 @@ describe('New work\'s Enter', () => {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: { channel, thread: root.id } }) })
     })
     await page.getByRole('button', { name: 'New work' }).click()
-    const composer = page.getByRole('dialog', { name: 'New work in #dev' })
+    const composer = page.getByRole(source === 'board' ? 'dialog' : 'region', { name: 'New work in #dev' })
     const box = composer.getByLabel('Describe the work')
     await box.fill('Fix the login redirect')
     await box.press('Shift+Enter')

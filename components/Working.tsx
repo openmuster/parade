@@ -1,9 +1,9 @@
 'use client'
 
-import { Bot, Check, Ellipsis, X } from 'lucide-react'
+import { Check, Ellipsis, X } from 'lucide-react'
 import { Message, MessageAvatar, MessageContent, MessageHeader } from '@keystoneui/react/message'
 import { Spinner } from '@keystoneui/react/spinner'
-import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@keystoneui/react/trace'
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@keystoneui/react/trace'
 import { type Working } from '@/lib/working'
 import type { Member } from '@/lib/roster'
 import { Face, tint } from '@/components/bits'
@@ -13,14 +13,13 @@ import { useElapsed } from '@/hooks/use-working'
 /** 48 as "48s", 1340 as "22m 20s": the elapsed time, as subagent-01 shows it. */
 const short = (seconds: number): string => (seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m${seconds % 60 ? ` ${seconds % 60}s` : ''}`)
 
-/**
- * One agent at work, drawn as Keystone's subagent-01 draws a subagent run: "Running <agent>" with how long, opening
- * to the tools it has run (the last six, and how many came before), then what it is writing, shimmering as it comes.
- * Drawn as text, like everything an agent says.
- */
+const actions: Record<string, string> = { Read: 'Reading', Edit: 'Editing', Write: 'Writing', Bash: 'Running', Glob: 'Finding', Grep: 'Searching' }
+
 export function WorkingCard({ working, members }: { working: Working; members: Member[] }) {
   const member = members.find((entry) => entry.kind === 'agent' && entry.profile === working.profile)
   const person = { id: member?.id, name: member?.name ?? working.profile, colour: member?.colour ?? tint(working.profile), kind: 'agent' as const, maker: member?.maker ?? null, source: member?.source ?? null, claim: member?.claim ?? null }
+  const owner = members.find(m => m.kind === 'person' && member?.id === `${m.id}+${working.profile}`)
+  const active = working.steps.findLast(step => step.state === 'running')
   const steps = working.steps.slice(-6)
   const earlier = working.steps.length - steps.length
   const elapsed = useElapsed(working.since)
@@ -36,16 +35,19 @@ export function WorkingCard({ working, members }: { working: Working; members: M
         <MessageHeader className="by items-baseline gap-x-1.5 px-1" style={{ '--name': person.colour } as React.CSSProperties}>
           <b className="text-sm font-semibold text-(--name)">{person.name}</b>
           <AgentTag className="self-center" />
-          <span>is working{working.resumed ? ', picking up where it left off' : ''}</span>
+          {owner && <span className="max-w-[35%] truncate">for {owner.name}</span>}
+          <span className="tabular-nums">· {short(elapsed)}</span>
         </MessageHeader>
-        <div className="max-w-[92%] rounded-xl border border-dashed px-3 py-2">
-          <TraceCollapsible defaultOpen>
+        <div className="min-w-0 px-1 text-sm text-muted-foreground">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate">{active ? `${actions[active.name] ?? active.name} ${active.what}` : working.text ? 'Typing' : working.resumed && !steps.length ? 'Resuming' : 'Working'}</span>
+            {!active && <span aria-hidden="true" className="inline-flex gap-0.5">
+              {[0, 150, 300].map(delay => <span key={delay} className="size-1 rounded-full bg-current motion-safe:animate-pulse" style={{ animationDelay: `${delay}ms` }} />)}
+            </span>}
+          </div>
+          {steps.length > 0 && <TraceCollapsible>
             <TraceCollapsibleTrigger>
-              <TraceLine status="running">
-                <TraceIcon><Bot /></TraceIcon>
-                <TraceTitle>Running {person.name}</TraceTitle>
-                <TraceDescription><span aria-hidden>{short(elapsed)}</span></TraceDescription>
-              </TraceLine>
+              <span className="text-xs tabular-nums">{working.steps.length} {working.steps.length === 1 ? 'step' : 'steps'}{working.resumed && ' · resumed'}</span>
             </TraceCollapsibleTrigger>
             <TraceCollapsibleContent>
               <Trace>
@@ -60,8 +62,8 @@ export function WorkingCard({ working, members }: { working: Working; members: M
                 ))}
               </Trace>
             </TraceCollapsibleContent>
-          </TraceCollapsible>
-          {working.text && <div className="body prose-message typing mt-1.5 max-w-prose-message text-sm whitespace-pre-wrap text-muted-foreground">{working.text}</div>}
+          </TraceCollapsible>}
+          {working.text && <div className="body prose-message mt-1.5 max-w-prose-message text-sm whitespace-pre-wrap text-muted-foreground">{working.text}</div>}
         </div>
       </MessageContent>
     </Message>

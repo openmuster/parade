@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { Button, buttonVariants } from '@/components/parade/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@keystoneui/react/empty'
 import { Input } from '@keystoneui/react/input'
-import { TabsList, TabsTrigger } from '@keystoneui/react/tabs'
+
 import { fileUrl } from './bits'
 import { Connection } from './Connection'
 import { type Notice } from '@/hooks/use-feed-notice'
@@ -20,10 +20,10 @@ import { type Notice } from '@/hooks/use-feed-notice'
 // can't take the whole window elsewhere.
 const SANDBOX = 'allow-scripts allow-forms allow-same-origin allow-popups allow-modals'
 
-export function Preview(props: { shown: Shown; reload: number; canSet: boolean; onSet: (url: string | null) => void; hint: string | null }) {
+export function Preview(props: { shown: Shown; reload: number; canSet: boolean; onSet: (url: string | null) => void; cap?:string }) {
   const { shown } = props
   const [draft, setDraft] = useState('')
-  const url = shown.kind === 'url' ? shown.url : ''
+  const url = shown.kind === 'url' ? (props.cap ? shown.url.replace('/'+props.cap+'/', '/') : shown.url) : ''
   useEffect(() => setDraft(url), [url])
   return (
     <>
@@ -41,10 +41,7 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
               <EmptyTitle>Nothing to show yet</EmptyTitle>
               <EmptyDescription>The latest picture in a thread shows here, or whatever its preview points at.</EmptyDescription>
             </EmptyHeader>
-            <div className="max-w-[34ch] rounded-lg border border-dashed border-line-strong p-3 text-left text-sm text-muted-foreground">
-              An agent shows something running by labelling a message:
-              <code className="mt-1.5 block rounded-md border bg-raise px-2 py-1.5 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">mu label &lt;message&gt; preview={props.hint ?? 'http://localhost:3001'}</code>
-            </div>
+            <p className="max-w-xs text-center text-xs text-muted-foreground">Paste a URL below or ask an agent to share its local server address.</p>
           </Empty>
         )}
       </div>
@@ -62,6 +59,7 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
             spellCheck={false}
             className="font-mono placeholder:font-sans"
           />
+          <Button type="submit" size="sm" variant="outline" disabled={draft.trim()===url}>{draft.trim()?"Open":"Clear"}</Button>
         </form>
       )}
     </>
@@ -290,25 +288,22 @@ export function Live({ live, notice, className }: { live: boolean; notice: Notic
   return (
     <span title={notice === 'reconnecting' ? 'Reconnecting…' : live ? 'Live' : 'Connecting…'} className={cn('live inline-flex shrink-0 items-center gap-1.5 text-xs', live && 'on', notice ? 'text-warn' : 'text-muted-foreground', className)}>
       <span aria-hidden className={cn('size-1.5 rounded-full', notice ? 'bg-warning' : live ? 'bg-success' : 'bg-current')} />
-      <Connection live={live} notice={notice} />
+      <span className={cn(!notice&&live&&"sr-only")}><Connection live={live} notice={notice} /></span>
     </span>
   )
 }
 
 
-/** The bar above the pane: which of Preview and Canvas, whether the board is live, and what to do with what is shown. */
-export function PaneBar(props: { tab: 'preview' | 'canvas'; live: boolean; notice: Notice; shown: Shown; onReload: () => void; children?: React.ReactNode }) {
+/** Actions for the current preview. */
+export function PaneBar(props: { live: boolean; notice: Notice; shown: Shown; onReload: () => void; children?: React.ReactNode }) {
   const href = props.shown.kind === 'url' ? props.shown.url : props.shown.kind === 'picture' ? fileUrl(props.shown.message, props.shown.file.id) : null
   return (
     <div className="panel-toolbar @container flex h-(--header) flex-none items-center gap-1 border-b px-3">
-      <TabsList variant="line" className="max-md:hidden" aria-label="Beside the thread">
-        <TabsTrigger value="preview" className="pointer-coarse:h-(--tap)">Preview</TabsTrigger>
-        <TabsTrigger value="canvas" className="pointer-coarse:h-(--tap)">Canvas</TabsTrigger>
-      </TabsList>
+      <h2 className="text-sm font-semibold">Preview</h2>
       <span className="flex-1" />
       <Live live={props.live} notice={props.notice} />
-      {props.tab === 'preview' && props.shown.kind === 'url' && <Button variant="ghost" size="icon" tone="quiet" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
-      {props.tab === 'preview' && href && <a className={buttonVariants({ variant: 'ghost', size: 'icon', tone: 'quiet' })} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
+      {props.shown.kind === 'url' && <Button variant="ghost" size="icon" tone="quiet" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
+      {href && <a className={buttonVariants({ variant: 'ghost', size: 'icon', tone: 'quiet' })} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
       {props.children}
     </div>
   )

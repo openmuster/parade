@@ -56,3 +56,56 @@ export function mergeReviewed(job: Job, diff: JobDiff, head: string) {
   git(job, 'merge', '--ff-only', '--no-edit', '--no-autostash', '--no-overwrite-ignore', commit)
   return commit
 }
+
+/** Prepare an integration commit without checking out any worker code. Validate each
+ * resulting blob against its reviewed tip. The target must still be the reviewed base. */
+export function integrate(job: Job, snapshot: import('./swarm-review.ts').Snapshot, merge = false) {
+  const {base,digest,files} = snapshot
+  const verify = () => {
+    if (job.id!==snapshot.job || base!==job.base || target(job)?.head!==base)
+      throw new ReviewError('The target moved or is not checked out. Rebase and review again.')
+    if (git(job,'status','--porcelain','--untracked-files=normal','--ignore-submodules=none'))
+      throw new ReviewError('Save local changes before integration.')
+    for(const {id} of job.tasks){
+      const record=job.branches?.[id]
+      if (!record || record.tip!==files.find(f=>f.task===id)?.tip || git(job,'rev-parse','--verify','refs/heads/'+record.branch)!==record.tip)
+        throw new ReviewError('A source moved. Refresh the diff.')
+      if(job.reviews?.[id]?.decision==='discard') throw new ReviewError('Restore discarded tasks before integration.')
+    }
+  }
+  if(merge && (!job.swarmReview?.approvedAt || job.swarmReview.digest!==digest || !job.swarmReview.pass))
+    throw new ReviewError('Approve the current combined diff first.')
+  verify()
+  let commit=base
+  for(const tip of new Set(files.map(f=>f.tip))){
+    if(git(job,'merge-base',base,tip)!==base) throw new ReviewError('Task history has diverged.')
+    let tree:string
+    try {tree=git(job,'merge-tree','--write-tree',commit,tip)}
+    catch {throw new ReviewError('Git found a conflict. The checkout is unchanged.')}
+    if(!/^[a-f0-9]{40,64}$/.test(tree)) throw new ReviewError('Invalid integration tree.')
+    commit=git(job,'-c','user.name=Parade','-c','user.email=parade@localhost','commit-tree',tree,'-p',commit,'-p',tip,'-m','Integrate '+job.id)
+  }
+  const paths=git(job,'diff','--no-ext-diff','--no-textconv','--no-renames','--name-only','-z',base,commit,'--').split('\0').filter(Boolean)
+  const expected=new Map(files.map(f=>[f.path,f.tip]))
+  if(paths.length!==expected.size || paths.some(p=>!expected.has(p))) throw new ReviewError('The integrated file list differs from the review.')
+  try {git(job,'diff','--no-ext-diff','--no-textconv','--check',base,commit,'--')}
+  catch {throw new ReviewError('Whitespace or conflict markers failed verification.')}
+  const groups=new Map<string,string[]>()
+  for(const [path,tip] of expected){
+    const paths=groups.get(tip)??[]
+    paths.push(':(literal)'+path)
+    groups.set(tip,paths)
+  }
+  for(const [tip,paths] of groups){
+    if(git(job,'diff','--no-ext-diff','--no-textconv','--name-only','-z',tip,commit,'--',...paths))
+      throw new ReviewError('Integration changed a reviewed file.')
+  }
+  const tree=git(job,'rev-parse',commit+'^{tree}')
+  if(merge){
+    if(job.swarmReview?.tree!==tree) throw new ReviewError('Run integration checks again.')
+    verify()
+    git(job,'merge','--ff-only','--no-edit','--no-autostash','--no-overwrite-ignore',commit)
+    job.swarmReview.merged=commit
+  }
+  return tree
+}

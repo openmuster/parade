@@ -1,10 +1,13 @@
 'use client'
+import { ArrowUp, ChevronRight, Folder, History } from 'lucide-react'
 
 import { useEffect, useRef, useState } from 'react'
 import { read } from '@/lib/client'
 import { Button } from './parade/button'
 import { Input } from '@keystoneui/react/input'
 import type { project, folders } from '@/lib/projects'
+
+export const projectPopover = 'w-80 max-w-[min(calc(100vw-1rem),var(--available-width))] max-h-[min(80dvh,var(--available-height))] overflow-y-auto overscroll-contain'
 
 type Project = Awaited<ReturnType<typeof project>>
 type Folder = ReturnType<typeof folders> & { recent: string[] }
@@ -33,7 +36,7 @@ export function ProjectPicker({ current, busy, onBusy, onPick }: { current: stri
   }, [path])
   async function pick(repo: string) {
     if (pending.current) return
-    field.current?.focus({ preventScroll: true })
+    if (matchMedia('(pointer: fine)').matches) field.current?.focus({ preventScroll: true })
     pending.current = true
     onBusy(true)
     setError('')
@@ -50,13 +53,13 @@ export function ProjectPicker({ current, busy, onBusy, onPick }: { current: stri
     }
   }
   return <div className="grid min-w-0 gap-2 text-sm">
-    <button className="truncate text-left text-muted-foreground" disabled={!path || busy} onClick={() => setPath(path.split('/').slice(0,-1).join('/'))}>
-      {path ? '↑ ~/' + path : 'Home'}
+    <button type="button" className="picker-row text-muted-foreground" title={path || "Home"} disabled={!path || busy} onClick={() => setPath(path.split('/').slice(0,-1).join('/'))}>
+      {path && <ArrowUp size={15} />}<span className="truncate">{path ? '~/' + path : 'Home'}</span>
     </button>
     {folder?.project && <Button size="sm" disabled={busy} onClick={() => pick(folder.project!)}>Use this project</Button>}
     <div className="max-h-[28dvh] overflow-auto">
-      {!path && folder?.recent.map(repo => <button className="block w-full truncate rounded p-2 text-left hover:bg-muted" disabled={busy} key={repo} title={repo} onClick={() => pick(repo)}>Recent · {repo}</button>)}
-      {folder?.children.map(name => <button className="block w-full truncate rounded p-2 text-left hover:bg-muted" disabled={busy} key={name} onClick={() => setPath(path ? path + '/' + name : name)}>{name} ›</button>)}
+      {!path && folder?.recent.map(repo => <button type="button" className="picker-row" disabled={busy} key={repo} title={repo} onClick={() => pick(repo)}><History size={15} /><span className="truncate">Recent · {repo}</span></button>)}
+      {folder?.children.map(name => <button type="button" className="picker-row" disabled={busy} key={name} title={name} onClick={() => setPath(path ? path + '/' + name : name)}><Folder size={15} /><span className="truncate">{name}</span><ChevronRight size={14} className="ml-auto" /></button>)}
     </div>
     <form className="flex gap-1" onSubmit={e => { e.preventDefault(); void pick(value) }}>
       <Input ref={field} readOnly={busy} aria-label="Repo, a full path" placeholder="Or paste a folder path" value={value} onChange={e => setValue(e.target.value)} />

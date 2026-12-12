@@ -34,7 +34,10 @@ export type MergedStage = { branch: string; tip: string }
 /** The integration branch a Plan's stage is merged into. */
 export const stageBranch = (job: string, stage: number): string => `parade/${job}/stage-${stage}`
 
+export type Dispatch = {paths?:string[];machine:string;name:string;key:string;token:string;until:number;deadline:number;error?:string;tip?:string}
 export type Job = {
+  dispatch?:Record<number,Dispatch>
+
   /** `job-<base36 time>-<4 random>`. */
   id: string
   /**
@@ -70,7 +73,7 @@ export type Job = {
    * Per task, its latest run. `exit` is the code it exited with, when this host saw it; `stalled` means the supervisor
    * gave up relaunching it; `token`, the id of the serve token the run was started with, revoked once no live run holds it.
    */
-  runs: Record<number, { pid: number | null; run: number; state: 'running' | 'exited'; exit?: number; stalled?: true; token?: string }>
+  runs: Record<number, { pid: number | null; run: number; state: 'running' | 'exited'; exit?: number; stalled?: true; retryGranted?: true; token?: string }>
   /** Task ids escalated to the owner. */
   escalated: number[]
   /**
@@ -89,6 +92,10 @@ export type Job = {
   /** A Plan's stages merged so far, by stage number: the next stage starts from the branch. */
   stages?: Record<number, MergedStage>
   model?: string
+  provider?: 'codex'
+  crew?: import('./roster-plan.ts').Crew
+  ownerApproval?: boolean
+  swarmReview?: { tree?:string; merged?:string; digest: string; pass: boolean; findings: string; approvedAt?: string }
   reviews?: Record<number, { tip: string; decision: 'merge' | 'discard' }>
   paused?: boolean
   closed: boolean

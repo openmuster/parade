@@ -113,7 +113,7 @@ const stop = (code: number): void => {
 process.once('SIGINT', () => stop(130))
 process.once('SIGTERM', () => stop(143))
 
-const work = serveWork({ root: env.PARADE_WORK, port: workPort, host: bind, cap: childEnv.PARADE_WORK_CAP })
+const work = serveWork({ root: env.PARADE_WORK, port: workPort, host: bind, cap: childEnv.PARADE_WORK_CAP, env: childEnv })
 start('the page', [join(ROOT, 'node_modules', '.bin', 'next'), prod ? 'start' : 'dev', '-H', bind, '-p', String(port)])
 if (waking) {
   startHost()

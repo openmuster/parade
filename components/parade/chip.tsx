@@ -27,7 +27,7 @@ export function Chip({ className, ...props }: ComponentProps<typeof Badge> & { '
 
 /** Says a name is an agent's, beside it wherever an agent is named. Not for any other label. */
 export function AgentTag({ className, ...props }: ComponentProps<typeof Badge>) {
-  return <Badge variant="secondary" size="sm" className={cn('tracking-[0.06em] uppercase', className)} {...props}>{props.children ?? 'Agent'}</Badge>
+  return <Badge variant="secondary" size="sm" className={cn('h-4 rounded px-1 text-[10px] font-medium tracking-[0.08em] text-muted-foreground uppercase', className)} {...props}>{props.children ?? 'Agent'}</Badge>
 }
 
 /** A reaction that can be pressed: yours, pressed; someone else's, to add yours. Not for a setting or a filter. */

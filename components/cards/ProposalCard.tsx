@@ -2,7 +2,12 @@
 
 import { useEffect, useId, useState } from 'react'
 import { CornerDownLeft } from 'lucide-react'
-import { LIMITS, parseProposal, PROPOSAL_TAG, type Proposal } from '@/lib/proposal'
+import { useTeams, SeatFields } from '../Teams'
+import {read} from '@/lib/client'
+import type {Device} from '@/lib/machines'
+import { allocate, pools, projectCommand, emptySeat, type Crew } from '@/lib/roster-plan'
+import { CODEX_LAUNCHES } from '@/lib/card-rules'
+import { SPLIT_ABOVE, LIMITS, parseProposal, PROPOSAL_TAG, type Proposal } from '@/lib/proposal'
 import { proposalToCard } from '@/lib/proposal'
 import type { WorkCard } from '@/lib/work-type'
 import { cn } from '@/lib/utils'
@@ -42,13 +47,17 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
  * sheet for the card as edited, and the server says what will run. Ask lead posts the owner's words to lead in the
  * thread. More than 4 tasks are grouped into stages, the later ones folded; more than 8 suggest splitting the work.
  */
-export function ProposalCard(props: { proposal: Proposal; channel: string; thread: number; actions?: ProposalActions }) {
+export function ProposalCard(props: { proposalId?: number; proposal: Proposal; channel: string; thread: number; actions?: ProposalActions }) {
   const [shown, setShown] = useState(props.proposal)
   const [editing, setEditing] = useState(false)
   // Hosts and budget as typed, read once the edit is done: "a.com," and "2." are on the way to a value, not one.
   const [raw, setRaw] = useState<Raw>({ hosts: '', budget: '' })
   const [details, setDetails] = useState(false)
   const [asking, setAsking] = useState(false)
+  const {data:teams}=useTeams(props.thread)
+  const [custom,choose]=useState<Crew|null>()
+  const team=custom===undefined?teams.selected:custom
+  const [mixed, setMixed] = useState(false)
   const [sheet, setSheet] = useState<WorkCard | null>(null)
   const ids = useId()
   // Lead edited its message: the card starts again from what it says now.
@@ -61,6 +70,23 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
   const why = props.actions?.cantStart ?? (editing ? 'Press Done to apply the edit before you start.' : wrong ? `The edit isn’t valid: ${wrong}.` : null)
   const full = proposal.access === 'full'
 
+  const [machines,setMachines]=useState<Device[]>([])
+  const [targets,target]=useState<Record<number,string>>({})
+  const [when,schedule]=useState('')
+  const [solo,provider]=useState<'codex'|'claude'>('codex')
+  useEffect(()=>{if(!props.actions||props.actions.started)return
+    const load=()=>void read<{list:Device[]}>('/api/machines').then(d=>setMachines(d.list),()=>{})
+    load()
+    const timer=setInterval(load,15000)
+    return ()=>clearInterval(timer)},[props.actions?.started])
+  const remote=proposal.tasks.some((_,i)=>targets[i])
+  const eligible = (n >= 2 || remote) && n <= SPLIT_ABOVE && !full && !proposal.hosts.length && proposal.tasks.every(t => !t.waitsOn.length)
+  const codex = eligible && (mixed || !!team || remote)
+  const assigned=team && eligible ? allocate(team,n) : undefined
+  const chosen=assigned??allocate({name:'Distributed',planner:'',reviewer:'',seats:[{...emptySeat(),engine:solo}]},n)
+  const placement=remote?{...chosen,seats:chosen.seats.map((s,i)=>({...s,machine:targets[i]||undefined,checkout:targets[i]?true:undefined,
+    command:targets[i]?proposal.tasks[i]?.check||undefined:undefined,
+    permission:targets[i]&&proposal.tasks[i]?.check?'verify' as const:s.permission,after:targets[i]&&when?Date.parse(when):undefined}))}:assigned
   const set = (change: Partial<Proposal>) => setShown((now) => ({ ...now, ...change }))
   const setTask = (at: number, change: Partial<Proposal['tasks'][number]>) => setShown((now) => ({ ...now, tasks: now.tasks.map((task, index) => (index === at ? { ...task, ...change } : task)) }))
 
@@ -138,9 +164,9 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
           <DescriptionList size="sm">
             <Item term="Questions go to">{proposal.questions === 'lead' ? 'lead first' : 'me'}</Item>
             <Item term="Access"><span className={cn(full && 'font-medium text-destructive')}>{full ? 'Full access' : 'Sandboxed'}</span></Item>
-            <Item term="Hosts"><span className="wrap-anywhere">{proposal.hosts.length ? proposal.hosts.join(', ') : 'board only'}</span></Item>
+            <Item term="Hosts"><span className="wrap-anywhere">{codex ? 'Any network host' : proposal.hosts.length ? proposal.hosts.join(', ') : 'board only'}</span></Item>
             <Item term="Repo"><span className="font-mono break-all">{proposal.repo}</span> at <span className="font-mono break-all">{proposal.base}</span></Item>
-            <Item term="Budget">${proposal.budget} a task · ${Number((proposal.budget * n).toFixed(2))} total</Item>
+            {codex ? <Item term="Usage">{CODEX_LAUNCHES} launches per task before manual retry · No Codex dollar cap</Item> : <Item term="Budget">${proposal.budget} a task · ${Number((proposal.budget * n).toFixed(2))} total</Item>}
             <Item term="Time limit">{proposal.timeout}</Item>
           </DescriptionList>
         )}
@@ -148,8 +174,42 @@ export function ProposalCard(props: { proposal: Proposal; channel: string; threa
       </CardContent>
       {props.actions && !props.actions.started && (
         <CardFooter className="flex flex-col items-stretch gap-2">
+          {n>1 && !editing && <>
+            <NativeSelect aria-label="Worker team" value={team?.name??''} onChange={e=>{choose(teams.list.find(c=>c.name===e.target.value)??null); setMixed(false)}}>
+              <NativeSelectOption value="">Default workers</NativeSelectOption>
+              {teams.list.map(c=><NativeSelectOption key={c.name} value={c.name}>{c.name}</NativeSelectOption>)}
+            </NativeSelect>
+            {team && !eligible && <p role="alert">This team needs 2–8 independent sandboxed tasks without extra hosts.</p>}
+            {assigned?.seats.map((s,i)=><details key={i} className="text-xs">
+              <summary className="cursor-pointer py-1">{i+1}. {s.role} · {s.engine} · {s.model||'default'}</summary>
+              <SeatFields index={i} seat={s} change={seat=>choose({...assigned,seats:assigned.seats.map((v,j)=>i===j?seat:v)})}/>
+              {s.fallback!=='stop' && s.fallback!==s.engine && <Button variant="outline" size="sm" onClick={()=>choose({...assigned,seats:assigned.seats.map((v,j)=>i===j?{...v,engine:s.fallback==='claude'?'claude':'codex',model:''}:v)})}>Use fallback · {s.fallback}</Button>}
+            </details>)}
+          </>}
+          {!editing && machines.length>0 && !full && <div className="grid gap-2 border-t pt-2 text-xs">
+            {!team&&<label>Paired worker provider<NativeSelect value={solo} onChange={e=>provider(e.target.value as 'claude'|'codex')}><NativeSelectOption value="codex">Codex</NativeSelectOption><NativeSelectOption value="claude">Claude</NativeSelectOption></NativeSelect></label>}
+            {chosen.seats.map((seat,i)=><div key={i}><label className="flex flex-wrap items-center justify-between gap-1">
+              Machine {i+1} · {seat.engine}<NativeSelect aria-label={'Machine '+(i+1)} value={targets[i]||''} onChange={e=>target({...targets,[i]:e.target.value})}>
+              <NativeSelectOption value="">This Mac · standard</NativeSelectOption>
+              <NativeSelectOption value="auto">Auto · paired workers</NativeSelectOption>
+              {pools(machines,proposal.repo).map(label=><NativeSelectOption key={label} value={'pool-'+label}>Auto · {label}</NativeSelectOption>)}
+              {machines.map(m=><NativeSelectOption key={m.id} value={m.id} disabled={m.version!==2||!m.engines.includes(seat.engine)||m.mode!=='ready'||m.repo!==proposal.repo||m.seen<Date.now()-45000}>{m.name} · {m.local?'local':m.system}</NativeSelectOption>)}
+              </NativeSelect></label>
+              {targets[i]&&<label className="grid gap-1 mt-1">Project command {i+1} · optional
+                <Input aria-label={'Project command '+(i+1)} size="sm" placeholder="git diff --cached --check" value={shown.tasks[i]?.check??''} onChange={e=>setTask(i,{check:e.target.value||null})}/>
+                {shown.tasks[i]?.check&&!projectCommand(shown.tasks[i]!.check!)&&<span role="alert">Choose a supported offline command.</span>}
+              </label>}</div>)}
+            {remote&&<><label>Earliest remote start · optional<Input type="datetime-local" value={when} onChange={e=>schedule(e.target.value)}/></label>
+              <p>Workers receive all tracked files. Use git diff --cached --check, or run node --check file.js, node --test, npm test or npm run script in offline Docker. Keep the coordinator online.</p></>}
+          </div>}
+          {!remote && !team && n > 1 && !editing && <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" disabled={!eligible} checked={codex} onChange={e => setMixed(e.target.checked)} />
+            <span>Use Codex workers with Claude review
+              <span className="block text-xs text-muted-foreground">{eligible ? 'Review one combined diff before approval. Checks run on this Mac.' : `Requires 2–${SPLIT_ABOVE} independent sandboxed tasks without extra hosts.`}</span>
+            </span>
+          </label>}
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant={full ? 'destructive' : 'default'} disabled={why !== null} onClick={(event) => { event.stopPropagation(); setSheet(proposalToCard(proposal, props.channel, props.thread)) }}>Start</Button>
+            <Button size="sm" variant={full ? 'destructive' : 'default'} disabled={why !== null || ((!!team || remote) && !eligible) || (remote && proposal.tasks.some((t,i)=>!!targets[i] && !!t.check && !projectCommand(t.check)))} onClick={(event) => { event.stopPropagation(); setSheet({ ...proposalToCard({...proposal,tasks:proposal.tasks.map((t,i)=>targets[i]?{...t,check:null}:t)}, props.channel, props.thread), crew:placement, proposalId: props.proposalId, ownerApproval: true, ...(codex ? { provider: 'codex' as const } : {}) }) }}>Start</Button>
             <Button size="sm" variant="outline" aria-pressed={editing} onClick={() => {
               if (editing) set({ hosts: raw.hosts.split(/[\s,]+/).filter(Boolean), budget: raw.budget.trim() === '' ? Number.NaN : Number(raw.budget) })
               else setRaw({ hosts: shown.hosts.join(', '), budget: String(shown.budget) })

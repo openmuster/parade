@@ -37,6 +37,7 @@
 // branch of the owner's) holds every ready task of stage n+1 for the owner as `needs_input`, escalated so lead never
 // takes it, with the reason in the hold: no agent resolves it, and nothing of stage n+1 runs. The owner's answer
 // launches the task again, which merges again; once it merges, the rest of the stage held with it is let go.
+import { CODEX_LAUNCHES } from './card-rules.ts'
 import { type ChildProcess, execFile, execFileSync, spawn as spawnChild } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, readdirSync } from 'node:fs'
 import { constants } from 'node:os'
@@ -676,7 +677,7 @@ export function supervisor(opts: {
     try {
       const job = jobOf(id)
       if (job?.paused) paused.add(job.id)
-      if (!job || job.paused) return drop(id)
+      if (!job || job.paused || job.crew?.seats[job.tasks.findIndex(t=>t.id===id)]?.machine) return drop(id)
       box.job = job.id
       const read = await team.task(id)
       const state = read?.state
@@ -720,7 +721,14 @@ export function supervisor(opts: {
           stalled.add(id)
           return
         }
-        box.number = (fresh.runs[id]?.run ?? 0) + 1
+        // Persist the ceiling across host restarts. Replacing the record on spawn consumes one owner retry.
+        const last = fresh.runs[id]
+        if (fresh.provider === 'codex' && last && last.run >= CODEX_LAUNCHES && !last.retryGranted) {
+          last.stalled = true
+          stalled.add(id)
+          return
+        }
+        box.number = (last?.run ?? 0) + 1
         // The flag is read again here: outside text may have been recorded since.
         const isOutside = outside || (fresh.outside ?? []).includes(id)
         if (fresh.access === 'full' && isOutside) {

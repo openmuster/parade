@@ -111,18 +111,23 @@ characters, with `-2`, `-3` and on when the name is taken. Its tasks go there, a
 channel is set to the card's budget times its tasks, before any task is made. The CLI's `pnpm job start` still
 makes its tasks in the card's own channel.
 
-On the page, **New work** takes the place of New task on the Board while the host runs work (its record in
-`PARADE_STATE/host.json` names a live process); otherwise New task stays as it was. `N` and the palette open it
-too. Describe the work and the chip guesses its type (Tab steps it; `/task`, `/goal` or `/plan` locks it). The
-line under it holds the defaults, each a picker: the repo and base, access, hosts, budget and time limit of the
-channel's last work, else `config.work`'s, with no repo until you pick one. Access is always Sandboxed to begin
-with. ⌘Enter (Ctrl+Enter off a Mac) takes a Task or a Goal to the Start sheet: the lines above, as the server
-sent them, then Start. Full access turns the sheet red and Start waits for its own box. A refused Start shows the
-server's words as they are and fetches a fresh sheet, as the try spent its nonce.
+In a channel’s Threads view, choose **Work** beside the attachment button, click **New work**, or press
+`N` outside a text field. The work controls replace the message box. Press Escape or choose **Back to chat**
+to return to your message draft. Board and Files open the same controls in a dialog.
+
+Choose **Task** to add a card to Ready, **Agent** for one isolated run, **Swarm** for a plan to review,
+or **Goal** to work toward a check. You can also send `/task`, `/agent`, `/swarm` (or `/plan`), or `/goal`
+with a description in channel chat. With no attachments, the command opens work with the type selected.
+Remove the prefix to change the type. A board task works even when the agent host is offline.
+
+For agent work, pick a project and base branch under the description. **Advanced** includes access,
+hosts, per-task budget and time limit. Access starts sandboxed. **Review and start** opens the Start sheet,
+where you can check the settings before starting. Full access requires a separate confirmation.
+⌘Enter (Ctrl+Enter off a Mac) activates the primary button. Enter alone adds a line to the description.
 
 ## Starting from lead's proposal
 
-Enter in New work sends the description to lead instead (see [lead in a work
+**Create plan** or **Ask lead to plan** sends the description to lead (see [lead in a work
 thread](./01-how-an-agent-is-woken.md#lead-in-a-work-thread-proposing-new-work)). `POST /api/jobs/propose
 {channel, text, type, settings}` answers `{channel, thread}`. It asks first, with the description as a one-task card on
 the composer's settings, everything Start would: the card's fields, the repo at its base, secrets there, a `mu` a

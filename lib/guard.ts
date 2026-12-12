@@ -1,3 +1,4 @@
+import {mobileHost,session} from './mobile.ts'
 import { timingSafeEqual } from 'node:crypto'
 import { answersFor, fromThisPage, hostNames, isLocal } from './host.ts'
 import { hostRunsWork } from './host-record.ts'
@@ -22,7 +23,7 @@ const cookie = (request: Request, name: string): string | null => {
 }
 
 /** Whether a request carries this parade's key in its cookie: what Start asks for, on this machine too. */
-export const carriesKey = (request: Request, env: Record<string, string | undefined> = process.env): boolean => rightKey(cookie(request, KEY_COOKIE), env)
+export const carriesKey = (request: Request, env: Record<string, string | undefined> = process.env): boolean => rightKey(cookie(request, KEY_COOKIE), env) || session(request.headers.get('host'),cookie(request,KEY_COOKIE),env)
 
 const no = (status: number, reason: string, message: string): Response => Response.json({ error: { reason, message } }, { status, headers: { 'cache-control': 'no-store' } })
 
@@ -45,11 +46,12 @@ const no = (status: number, reason: string, message: string): Response => Respon
  */
 export function refused(request: Request, options: { write?: boolean; keyAlways?: boolean } = {}, env: Record<string, string | undefined> = process.env): Response | null {
   const host = request.headers.get('host')
-  if (!answersFor(host, env.ALLOW_HOSTS)) return no(403, 'host', 'parade answers only for this machine, and the names in ALLOW_HOSTS.')
+  if (!answersFor(host, env.ALLOW_HOSTS) && !mobileHost(host,env)) return no(403, 'host', 'parade answers only for this machine, and the names in ALLOW_HOSTS.')
   // Read last, and only when all else says keyless: a live host's record in this state folder means work can run.
   const keyless = !options.keyAlways && isLocal(host) && env.PARADE_OPEN !== '1' && env.PARADE_KEY_LOCAL !== '1' && hostNames(env.ALLOW_HOSTS).length === 0 && !hostRunsWork(env)
-  if (!keyless && !rightKey(cookie(request, KEY_COOKIE), env)) {
+  if (!keyless && !carriesKey(request, env)) {
     if (!env.PARADE_KEY) return no(401, 'key', "Approved work runs on this machine, so parade asks for its key, and this page was started without one. Start parade with `pnpm dev`, or start the page with the host's PARADE_KEY and PARADE_KEY_LOCAL=1.")
+    if (env.PARADE_SERVICE === 'login') return no(401, 'key', 'This browser needs to sign in. In Finder, press ⇧⌘G and open ~/Library/Application Support/Parade/ then double-click Open Parade.webloc. Use the browser it opens. Keep the shortcut private.')
     return no(401, 'key', 'Open the link parade printed when it started: it carries the key.')
   }
   if (options.write && !fromThisPage(request)) return no(403, 'origin', 'A write is taken only from this page.')

@@ -1,3 +1,7 @@
+import {instances,manage} from './lib/cloud.ts'
+import {boardOf} from './lib/jobs.ts'
+import {gateway} from './lib/fleet-gateway.ts'
+import {availability} from './lib/availability.ts'
 // parade's watchers, in a process of their own beside the page: `pnpm host` (node host.ts). It holds each
 // watcher's lease, so of any number of hosts on one board, one wakes an agent at a time. Beside them it runs
 // approved work (lib/engine.ts): a local `mu serve` for the workers, and the supervisor, fed every board event.
@@ -9,6 +13,8 @@ import { fileURLToPath } from 'node:url'
 import { synced, team } from './lib/board.ts'
 import { startEngine, type Engine } from './lib/engine.ts'
 import { serveHooks } from './lib/hooks.ts'
+import { startDelivery } from './lib/conversation.ts'
+import { eventHost } from './lib/event-host.ts'
 import { ownerKey } from './lib/key.ts'
 
 process.env.PARADE_ROOT ??= dirname(fileURLToPath(import.meta.url))
@@ -17,11 +23,25 @@ const log = (line: string): void => void process.stderr.write(`parade: ${line}\n
 let host: ReturnType<typeof team.start>
 try {
   host = team.start({ log })
+  if (!process.env.MUSTER_URL) startDelivery(team)
 } catch (error) {
   log((error as Error).message)
   process.exit(1)
 }
 // With a sync declared, its webhooks are taken here, on a port of their own: the one thing to point a tunnel at.
+async function sweep(){
+  try{
+    const list=instances()
+    if(list.length){
+      const board=await boardOf(team)
+      await Promise.allSettled(list.map(vm=>manage(vm.id,'sweep',board)))
+    }
+  }catch{log('Cloud cleanup needs attention in Settings → Machines.')}
+}
+const cleaner=process.env.MUSTER_URL?undefined:setInterval(sweep,30000)
+const stopGateway=process.env.MUSTER_URL?undefined:gateway()
+const stopAwake=process.env.MUSTER_URL?undefined:availability()
+const stopEvents = process.env.MUSTER_URL ? undefined : eventHost(team,log)
 const hookPort = Number(process.env.PARADE_HOOK_PORT ?? 4312)
 const hooks = synced ? serveHooks(team, { port: hookPort }) : null
 if (hooks) log(`webhooks at http://127.0.0.1:${hookPort}/api/board/webhooks/lin`)
@@ -50,6 +70,10 @@ for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130]] as const) {
       log(`still stopping after ${STOP_DEADLINE_MS / 1000}s: exiting anyway`)
       process.exit(code)
     }, STOP_DEADLINE_MS).unref()
+    clearInterval(cleaner)
+    stopGateway?.()
+    stopAwake?.()
+    stopEvents?.()
     hooks?.close()
     host.stop()
     void engine
