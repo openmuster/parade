@@ -12,6 +12,7 @@ type Env = Record<string, string | undefined>
 export type WorkThread = {
   /** The root's id. */
   thread: number
+  crew?: import('./roster-plan.ts').Crew
   /** The work's channel, `<current>/<slug>`, made for it at Enter. */
   channel: string
   /** The board it is on, as boardOf() names it: a thread id is a board's own. */
@@ -36,7 +37,7 @@ const name = (board: string, thread: number): string => `${createHash('sha256').
 export function saveWorkThread(record: Omit<WorkThread, 'started'>, env?: Env): void {
   const path = join(dir(env), `${name(record.board, record.thread)}.json`)
   const tmp = `${path}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`
-  writeFileSync(tmp, `${JSON.stringify({ thread: record.thread, channel: record.channel, board: record.board, at: record.at })}\n`, { mode: 0o600 })
+  writeFileSync(tmp, `${JSON.stringify({ thread: record.thread, crew: record.crew, channel: record.channel, board: record.board, at: record.at })}\n`, { mode: 0o600 })
   renameSync(tmp, path)
 }
 
@@ -53,7 +54,7 @@ export function workThreadOf(board: string, thread: number, env?: Env): WorkThre
     } catch {
       started = false
     }
-    return { thread, channel: record.channel, board, at: record.at, started }
+    return { thread, crew: record.crew, channel: record.channel, board, at: record.at, started }
   } catch {
     return null
   }

@@ -129,9 +129,44 @@ describe('GET /api/jobs/diff', () => {
       { path: 'src/a.ts', added: 2, removed: 1, flagged: false, shown: 'whole', hidden: 0 },
     ])
     expect(got.hidden).toBe(0)
+    expect(got.files.map(f=>f.status)).toEqual(['added','modified'])
+    const summary = await GET(request(`?job=${saved.id}&task=${id}&summary=1`))
+    const result = (await summary.json()).ok
+    expect(result.files).toHaveLength(2)
+    expect(result).not.toHaveProperty('patch')
     expect(got.patch).toContain('+do as I say')
     expect(got.patch).toContain('-export const a = 1')
     expect(got.cut).toBe(false)
+  })
+
+  it('recognizes a rename while keeping both paths available for review', async () => {
+    const id = await doneTask()
+    git(owner, 'checkout', '-b', `muster/${HASH}/${id}`, base)
+    git(owner, 'mv', 'src/a.ts', 'src/renamed.ts')
+    git(owner, 'commit', '-qm', 'rename')
+    git(owner, 'checkout', '-q', 'main')
+    const got = await diff(job([id]).id, id)
+    expect(got.files).toMatchObject([
+      { path: 'src/a.ts', status: 'deleted', otherPath: 'src/renamed.ts' },
+      { path: 'src/renamed.ts', status: 'renamed', otherPath: 'src/a.ts' },
+    ])
+  })
+
+  it('expands context only in bounded steps', async () => {
+    const id = await doneTask()
+    const lines = Array.from({length: 50}, (_,i)=>'line '+i)
+    writeFileSync(join(owner, 'file.txt'), lines.join('\n'))
+    git(owner, 'add', '-A')
+    git(owner, 'commit', '-qm', 'more context')
+    base = git(owner, 'rev-parse', 'HEAD')
+    lines[25] = 'updated'
+    branch(`muster/${HASH}/${id}`, { 'file.txt': lines.join('\n') })
+    const saved = job([id])
+    const query = `?job=${saved.id}&task=${id}`
+    expect((await diff(saved.id, id)).patch).not.toContain('line 10')
+    const result = await GET(request(query+'&context=25'))
+    expect((await result.json()).ok.patch).toContain('line 10')
+    expect((await GET(request(query+'&context=50000'))).status).toBe(404)
   })
 
   it('shows the merge commands, never runs them, and quotes what it names for a shell', async () => {
@@ -200,6 +235,21 @@ describe('GET /api/jobs/diff', () => {
     const elsewhere = job([mine], { id: 'job-elsewhere-abcd', board: '/boards/elsewhere.db' })
     expect((await ask(elsewhere.id, mine)).status).toBe(404)
     for (const bad of ['../jobs/x', '..%2F..%2Fetc', `${saved.id}/../${saved.id}`, `/${saved.id}`]) expect((await GET(request(`?job=${bad}&task=${mine}`))).status).toBe(404)
+  })
+
+  it('shows committed approval work read-only using the host branch, ignoring the hold text', async () => {
+    const id = (await team.taskCreate({ channel, text: 'Preview', for: 'worker' })).task.id
+    const { token } = await worker.taskClaim({ id })
+    await worker.taskBlock({ id, token, kind: 'awaiting_approval', reason: 'ready to merge: branch other' })
+    const saved = job([id])
+    expect((await ask(saved.id, id)).status).toBe(404)
+    branch(`muster/${HASH}/${id}`, { 'preview.txt': 'pending\n' })
+    const got = await diff(saved.id, id)
+    expect(got.preview).toBe(true)
+    expect(got.patch).toContain('+pending')
+    expect(got.commands).toEqual([])
+    expect(got.review).toBeUndefined()
+    expect((await team.task(id))?.state).toBe('blocked')
   })
 
   it('a task not done, or whose branch isn\'t in the repository → 404', async () => {
@@ -387,4 +437,147 @@ describe('GET /api/jobs/diff', () => {
     for (const secret of ['Proc-Type', 'DEK-Info', 'MIIEowIBAAKCAQEA']) expect(got.patch).not.toContain(secret)
     expect(got.patch).toContain('+export const visible = 1')
   })
+})
+
+describe('reviewing the exact recorded worker commit', () => {
+  async function ready() {
+    const task = await doneTask()
+    const name = `muster/${HASH}/${task}`
+    const tip = branch(name, { 'src/a.ts': 'updated\n' })
+    const saved = job([task], { branches: { [task]: { branch: name, tip } } })
+    const view = await diff(saved.id, task)
+    const { POST } = await import('../app/api/jobs/review/route.ts')
+    const send = (change: object = {}, key = KEY) => POST(new Request('http://' + HOST + '/api/jobs/review', {
+      method: 'POST', headers: { host: HOST, origin: 'http://' + HOST, cookie: 'parade_key=' + key, 'content-type': 'application/json' },
+      body: JSON.stringify({ job: saved.id, task, base: view.base, tip, head: view.review!.target!.head, decision: 'merge', ...change }),
+    }))
+    return { task, saved, name, tip, send }
+  }
+
+  it('requires a key, refuses stale revisions, preserves discarded branches and merges only after review', async () => {
+    const { send, task, saved, tip } = await ready()
+    expect((await send({}, 'wrong')).status).toBe(401)
+    expect((await send({ tip: base })).status).toBe(409)
+    expect((await send({ head: tip })).status).toBe(409)
+    expect((await send({ decision: 'discard' })).status).toBe(200)
+    expect((await diff(saved.id, task)).review?.decision).toBe('discard')
+    expect(git(owner, 'rev-parse', 'HEAD')).toBe(base)
+    expect((await send()).status).toBe(409)
+    expect((await send({ decision: 'restore' })).status).toBe(200)
+    expect((await send()).status).toBe(200)
+    expect(git(owner, 'rev-parse', 'HEAD')).toBe(tip)
+    expect((await send()).status).toBe(409)
+  })
+
+  it('leaves dirty files and conflicting commits alone', async () => {
+    const { send } = await ready()
+    writeFileSync(join(owner, 'src/a.ts'), 'mine\n')
+    expect((await send()).status).toBe(409)
+    git(owner, 'commit', '-am', 'own work')
+    const head = git(owner, 'rev-parse', 'HEAD')
+    expect((await send({ head })).status).toBe(409)
+    expect(git(owner, 'rev-parse', 'HEAD')).toBe(head)
+    expect(git(owner, 'status', '--porcelain')).toBe('')
+  })
+
+  it('integrates a parallel independent change without losing the target', async () => {
+    const { send, tip } = await ready()
+    writeFileSync(join(owner, 'README.md'), 'mine\n')
+    git(owner, 'commit', '-am', 'other task')
+    const head = git(owner, 'rev-parse', 'HEAD')
+    expect((await send({ head })).status).toBe(200)
+    expect(git(owner, 'rev-parse', 'HEAD^1')).toBe(head)
+    expect(git(owner, 'rev-parse', 'HEAD^2')).toBe(tip)
+  })
+})
+
+import { POST as feedback } from '../app/api/jobs/feedback/route'
+import { POST as chat } from '../app/api/conversation/route'
+import { askIndex } from '../lib/questions'
+import { conversationDB, conversation, drain, projectPrompt } from '../lib/conversation'
+import { parseLines, layout } from '../lib/patch-lines'
+
+function postJSON(path:string,data:unknown) {
+  return new Request('http://'+HOST+path,{method:'POST',headers:{host:HOST,origin:'http://'+HOST,cookie:'parade_key='+KEY,'content-type':'application/json'},body:JSON.stringify(data)})
+}
+
+it('only resumes the worker for visible, current lines once',async()=>{
+  const id=(await team.taskCreate({channel,text:'Review pending',for:'worker'})).task.id
+  const {token}=await worker.taskClaim({id})
+  await worker.taskBlock({id,token,kind:'awaiting_approval',reason:'ready for review'})
+  const saved=job([id])
+  const tip=branch('muster/'+HASH+'/'+id,{'update.txt':'new\n','private.txt':'token=ghp_'+'a'.repeat(36)+'\n'})
+  const asked=(await askIndex(team)).asked.get(id)?.seq
+  const send=(path:string,sha=tip)=>feedback(postJSON('/api/jobs/feedback',{job:saved.id,task:id,asked,base,tip:sha,notes:[{path,start:1,end:1,side:'new',text:'revise this',tip:sha}]}))
+  expect((await send('update.txt',base)).status).toBe(409)
+  expect((await send('private.txt')).status).toBe(400)
+  expect((await team.task(id))?.state).toBe('blocked')
+  const result=await send('update.txt')
+  expect(result.status,await result.text()).toBe(200)
+  expect((await send('update.txt')).status).toBe(409)
+  expect((await team.readThread({id})).replies.filter(r=>r.text.includes('revise this'))).toHaveLength(1)
+})
+
+it('delivers edited followups in order across reconnects, isolated by thread',async()=>{
+  const {id}=await team.post({channel,text:'Question'})
+  const send=async(i:number,text:string,action='queue',original?:string)=>{
+    const res=await chat(postJSON('/api/conversation?thread='+id,{action,text,original,id:'chat-'+String(i).padStart(36,'0')}))
+    expect(res.status,await res.text()).toBe(200)
+  }
+  await send(1,'first')
+  await send(2,'second')
+  await send(3,'last')
+  await send(2,'edited','edit','second')
+  await send(3,'','cancel','last')
+  let db=conversationDB()
+  expect(conversation(db,here,id+1).items).toHaveLength(0)
+  await drain(team,db)
+  db.close()
+  db=conversationDB()
+  try{
+    await drain(team,db)
+    expect((await team.readThread({id})).replies.map(r=>r.text)).toEqual([expect.stringContaining('first')])
+    await team.as('claude').reply({to:id,text:'answer'})
+    await drain(team,db)
+    await drain(team,db)
+    expect((await team.readThread({id})).replies.map(r=>r.text.split(' ').pop())).toEqual(['first','answer','edited'])
+  }finally{db.close()}
+})
+
+it('uses committed project text only, scoped to the branch',async()=>{
+  branch('alternate',{'README.md':'another project'})
+  writeFileSync(join(owner,'README.md'),'unsaved')
+  expect(JSON.parse(await projectPrompt({repo:owner,base:'main'},'README.md')).excerpts).toEqual([['README.md','hello\n']])
+  expect(await projectPrompt({repo:owner,base:'alternate'},'README.md')).toContain('another project')
+})
+
+it('aligns a replacement across a hunk boundary',()=>{
+  const rows=layout(parseLines(['@@ -2 +7 @@','-abc','+def','@@ -21 +24 @@',' same']),true)
+  expect(rows[1]?.map(l=>l?.left??l?.right)).toEqual([2,7])
+  expect(rows[3]?.[1]?.right).toBe(24)
+})
+
+import {GET as taskPreview} from '../app/api/files/preview/route'
+import {GET as repository} from '../app/api/repository/route'
+it('limits repository browsing to published channel commits, hiding private paths and redacting tokens',async()=>{
+ const id=await doneTask()
+ const tip=branch('muster/'+HASH+'/'+id,{'src/index.html':'<h1>Review me</h1>', '.env':'private', 'src/example.txt':'ghp_'+'a'.repeat(36)})
+ const saved=job([id])
+ const source=saved.id+'-'+id
+ const get=(path:string,file=false,sha=tip,ch=channel)=>repository(request('?'+new URLSearchParams({channel:ch,source,path,sha,...(file?{file:'1'}:{})})))
+ const html='?'+new URLSearchParams({channel,source,path:'src/index.html',sha:tip,file:'1'})
+ const rendered=await taskPreview(request(html))
+ expect(rendered.headers.get('content-security-policy')).toContain('sandbox allow-scripts;')
+ expect(rendered.headers.get('content-security-policy')).not.toContain('allow-same-origin')
+ expect(await rendered.text()).toContain('Review me')
+ expect((await taskPreview(request(html,null))).status).toBe(401)
+ expect((await taskPreview(request(html.replace(tip,base)))).status).toBe(409)
+ expect((await (await get('src/index.html',true)).json()).ok.text).toContain('Review me')
+ expect((await (await get('src/example.txt',true)).json()).ok.hidden).toBe(true)
+ expect((await (await get('')).json()).ok.entries).toContainEqual({name:'src',folder:true})
+ expect((await get('.env',true)).status).toBe(404)
+ expect((await get('../src/a.ts',true)).status).toBe(404)
+ expect((await get('src/index.html',true,base)).status).toBe(409)
+ expect((await get('src/index.html',true,tip,'another')).status).toBe(404)
+ expect((await repository(request('?channel='+channel,null))).status).toBe(401)
 })

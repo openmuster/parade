@@ -45,6 +45,7 @@ async function open(path: string): Promise<Page> {
   const page = await context.newPage()
   page.on('close', () => void context.close().catch(() => undefined))
   page.on('pageerror', (error) => problems.push(error.message))
+  await page.route('**/api/projects?*', route => route.fulfill({ json: { ok: { repo: join(dir, 'repo'), base: 'main', branches: ['main'], scripts: [], recent: [], children: [] } } }))
   await page.goto(`${url}${path}`)
   await page.locator('.live.on:visible').first().waitFor()
   return page
@@ -135,14 +136,19 @@ describe('the proposal card', () => {
     await card(page).getByLabel('Budget, $ a task').fill('8')
     await card(page).getByRole('button', { name: 'Done' }).click()
     await card(page).getByText('$8 a task').waitFor()
-    expect((await team.readThread({ id: root })).replies[0]!.text).toContain('"budget": 5')
+    const proposal = (await team.readThread({ id: root })).replies[0]!
+    expect(proposal.text).toContain('"budget": 5')
 
+    for (const name of ['Start', 'Edit', 'Ask lead', 'Details']) {
+      expect(await card(page).getByRole('button', { name, exact: true }).evaluate(el => el.getBoundingClientRect().height)).toBe(32)
+    }
     // Start asks the server for the sheet of the card as edited, in the work's channel and thread.
     await card(page).getByRole('button', { name: 'Start' }).click()
     await page.getByRole('dialog', { name: 'Start sheet' }).waitFor()
     await expect.poll(() => sent.sheet.length).toBe(1)
     expect(sent.sheet[0]).toEqual({
       card: {
+        proposalId: proposal.id, ownerApproval: true,
         title: 'Show who signed each change', channel, thread: root, repo: '/src/app', base: 'main', access: 'sandboxed', hosts: ['registry.npmjs.org'], budget: 8, timeout: '45m', questions: 'lead',
         tasks: [{ text: 'Step 1\n\nDo step 1, all of it.', worker: 'worker', check: 'pnpm test --filter keys' }, { text: 'Step 2\n\nDo step 2, all of it.', worker: 'worker', check: null }],
       },
@@ -334,9 +340,9 @@ describe('lead in the agents list', () => {
 })
 
 describe('New work\'s Enter', () => {
-  it('sends the description to lead, Shift+Enter is a new line, and opens the work thread', async () => {
+  it.each(['board', 'chat'])('sends a multiline proposal from %s to lead and opens the work thread', async source => {
     hostRuns(true)
-    const page = await open('/?c=dev&v=board')
+    const page = await open(source === 'board' ? '/?c=dev&v=board' : '/?c=dev')
     const channel = `dev/work-${++made}`
     const root = await team.post({ channel, text: 'Fix the login redirect\nand its test' })
     const sent: Record<string, unknown>[] = []
@@ -345,7 +351,7 @@ describe('New work\'s Enter', () => {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: { channel, thread: root.id } }) })
     })
     await page.getByRole('button', { name: 'New work' }).click()
-    const composer = page.getByRole('dialog', { name: 'New work in #dev' })
+    const composer = page.getByRole(source === 'board' ? 'dialog' : 'region', { name: 'New work in #dev' })
     const box = composer.getByLabel('Describe the work')
     await box.fill('Fix the login redirect')
     await box.press('Shift+Enter')
@@ -355,7 +361,7 @@ describe('New work\'s Enter', () => {
     await page.getByLabel('Repo, a full path').fill(join(dir, 'repo'))
     await page.getByLabel('Repo, a full path').press('Enter')
     await box.focus()
-    await box.press('Enter')
+    await composer.getByRole('button', { name: 'Create plan' }).click()
     await expect.poll(() => sent).toEqual([{ channel: 'dev', text: 'Fix the login redirect\nand its test', type: 'plan', settings: { repo: join(dir, 'repo'), base: 'main', access: 'sandboxed', hosts: ['registry.npmjs.org'], budget: 5, timeout: '45m', worker: 'worker' } }])
     await composer.waitFor({ state: 'hidden' })
     await expect.poll(() => new URL(page.url()).searchParams.get('t')).toBe(String(root.id))
@@ -370,7 +376,7 @@ describe('New work\'s Enter', () => {
     await page.getByRole('button', { name: 'New work' }).click()
     const composer = page.getByRole('dialog', { name: 'New work in #dev' })
     await composer.getByLabel('Describe the work').fill('Fix the login redirect')
-    await composer.getByLabel('Describe the work').press('Enter')
+    await composer.getByRole('button', { name: 'Ask lead to plan' }).click()
     await composer.getByText('Pick a repo: its full path').waitFor()
     expect(await composer.getByLabel('Describe the work').inputValue()).toBe('Fix the login redirect')
     await page.close()

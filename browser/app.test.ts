@@ -139,7 +139,7 @@ describe('the page', () => {
     await message('another principal').waitFor()
     const ours = message('an agent of yours')
     expect(await ours.locator('.agent-badge').textContent()).toBe('Agent')
-    expect(await ours.locator('.by').textContent()).not.toContain('via')
+    expect(await ours.locator('.by').textContent()).toContain('for ')
     // An agent with no maker: the first letter of its name, in its tint.
     expect(await ours.locator('.face').getAttribute('data-face')).toBe('letter')
     expect(await ours.locator('.face').textContent()).toBe('W')
@@ -278,7 +278,7 @@ describe('the page', () => {
       return { height: Math.round(box.height), bottom: Math.round(box.bottom) }
     })
     const stream = await bottom('section.stream')
-    expect(stream.height).toBe(56)
+    expect(stream.height).toBe(48)
     expect(await bottom('aside.drawer')).toEqual(stream)
     await page.close()
   })
@@ -294,9 +294,8 @@ describe('the page', () => {
     // The thread stands in for the pane while it is open; its header brings the pane back, and the pane the thread.
     await page.getByRole('button', { name: 'Show the preview' }).click()
     await page.locator('.stage .picture img').waitFor()
-    expect(await drawer(page).count()).toBe(0)
-    await page.getByRole('tab', { name: 'Canvas' }).first().click()
-    await page.locator('.card', { hasText: 'dot.png' }).waitFor()
+    expect(await drawer(page).count()).toBe(1)
+    expect(await page.getByRole('tab',{name:'Canvas'}).count()).toBe(0)
     expect((await team.readThread({ id: root.id })).replies.at(-1)?.attachments.map((file) => file.name)).toEqual(['dot.png'])
     await page.getByRole('button', { name: 'Back to the thread' }).click()
     await drawer(page).getByText('here it is').waitFor()
@@ -323,16 +322,20 @@ describe('the page', () => {
     record({ kind: 'start', resumed: true })
     record({ kind: 'tool', name: 'Bash', what: `mu read ${root.id}` })
     const card = page.getByRole('group', { name: 'Claude is working' })
-    await card.getByText(`mu read ${root.id}`).waitFor()
+    await card.getByText(`Running mu read ${root.id}`).waitFor()
+    const trace = card.getByRole('button', { name: /1 step/ })
+    expect(await trace.getAttribute('aria-expanded')).toBe('false')
+    await trace.click()
     // What is announced is that it is at work, not each step as it streams in.
     expect(await card.getByRole('status').textContent()).toBe('Claude is working')
-    expect(await card.textContent()).toContain('picking up where it left off')
+    expect(await card.textContent()).toContain('resumed')
     expect(await card.locator('.step').getAttribute('data-state')).toBe('running')
     record({ kind: 'tool-done', ok: true })
     record({ kind: 'turn' })
     record({ kind: 'text', text: 'Almost <img src=x onerror="document.title=\'pwned\'"> ' })
     record({ kind: 'text', text: 'there' })
     await card.getByText('Almost <img', { exact: false }).waitFor()
+    await card.getByText('Typing').waitFor()
     await expect.poll(() => card.locator('.step').getAttribute('data-state')).toBe('ok')
     expect(await card.locator('img').count()).toBe(0)
     expect(await page.title()).toMatch(/^(\(\d+\) |\* )?#dev · parade$/)
@@ -344,10 +347,11 @@ describe('the page', () => {
   })
 
   it('fits a phone without scrolling sideways, one pane at a time', async () => {
-    const page = await open('/?c=dev', { width: 390, height: 844 })
+    await team.as('claude').post({channel:'preview-phone',text:'Ready http://localhost:4327/'})
+    const page = await open('/?c=preview-phone', { width: 390, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     expect(await page.locator('.pane').isVisible()).toBe(false)
-    await page.getByRole('tab', { name: 'Preview' }).first().click()
+    await page.getByRole('button', { name: 'Open preview' }).click()
     expect(await page.locator('.pane').isVisible()).toBe(true)
     expect(await page.locator('.stream').isVisible()).toBe(false)
     await page.close()
@@ -458,6 +462,8 @@ describe('the page', () => {
     it('makes a task from the page, ready or parked', async () => {
       const page = await open('/?c=work&v=board')
       await page.getByRole('button', { name: 'New task in Backlog' }).click()
+      const close = page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })
+      await expect.poll(() => close.evaluate(el => [el.getBoundingClientRect().width, el.getBoundingClientRect().height])).toEqual([28, 28])
       await page.getByRole('dialog').getByLabel('What needs doing').fill('write the release notes')
       await page.getByRole('dialog').getByRole('button', { name: 'Park in backlog' }).click()
       await column(page, 'Backlog').getByRole('option', { name: /write the release notes/ }).waitFor()
@@ -586,17 +592,28 @@ describe('the page', () => {
     await drawer(page).locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
     await drawer(page).locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
     expect(await drawer(page).getByRole('button', { name: /Answer and unblock/ }).isDisabled()).toBe(true)
-    await expect.poll(() => drawer(page).locator('.composer [role=status]').textContent()).toBe('An answer carries no files. Reply with them first, then answer.')
+    await expect.poll(() => drawer(page).locator('.composer [role=status]').textContent()).toBe('Send files as a reply before answering.')
     await page.close()
     // On a phone too, where the buttons leave no room beside them: the reason has a line of its own, and all of it shows.
     const phone = await open(`/?c=asks-long&t=${asked.id}`, { width: 390, height: 844 }, true)
     await drawer(phone).locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG })
     await drawer(phone).locator('.drafts .chip', { hasText: 'dot.png' }).waitFor()
     const reason = drawer(phone).locator('.composer [role=status]')
-    await expect.poll(() => reason.textContent()).toBe('An answer carries no files. Reply with them first, then answer.')
+    await expect.poll(() => reason.textContent()).toBe('Send files as a reply before answering.')
     const shown = await reason.evaluate((el) => ({ width: el.clientWidth, clipped: el.scrollHeight > el.clientHeight }))
     expect(shown.width).toBeGreaterThan(200)
     expect(shown.clipped).toBe(false)
+    const files = Array.from({ length: 5 }, (_, i) => ({
+      name: 'project-notes-'.repeat(5) + i + '.txt', mimeType: 'text/plain', buffer: Buffer.from('notes ' + i),
+    }))
+    await drawer(phone).locator('input[type=file]').setInputFiles(files)
+    const drafts = drawer(phone).locator('.drafts')
+    await expect.poll(() => drafts.locator('.chip').count()).toBe(6)
+    expect(await drafts.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true)
+    const remove = drafts.getByRole('button').last()
+    expect((await remove.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    await remove.click()
+    expect(await drafts.locator('.chip').count()).toBe(5)
     await phone.close()
   })
 
@@ -844,6 +861,8 @@ describe('the page', () => {
       await page.getByRole('button', { name: 'New channel' }).tap()
       const name = page.getByRole('textbox', { name: 'Name' })
       await name.waitFor()
+      const close = page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })
+      await expect.poll(() => close.evaluate(el => [el.getBoundingClientRect().width, el.getBoundingClientRect().height])).toEqual([44, 44])
       // Focus is on the dialog, not in the field.
       await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('dialog')
       expect(await name.evaluate((el) => el === document.activeElement)).toBe(false)
@@ -862,6 +881,7 @@ describe('the page', () => {
         }
       }
       const touch = await open('/?c=dev', { width: 820, height: 1180 }, true)
+      expect((await touch.locator('.stream .panel-toolbar').boundingBox())!.height).toBe(56)
       expect(await sizes(touch)).toEqual({ attach: [44, 44], send: [44, 44], channel: 44, tab: 44 })
       expect(await touch.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       await touch.close()
@@ -874,7 +894,11 @@ describe('the page', () => {
       expect(await fits()).toBe(true)
       await phone.close()
       const mouse = await open('/?c=dev')
-      expect(await sizes(mouse)).toEqual({ attach: [28, 28], send: [28, 28], channel: 32, tab: 32 })
+      const composer = mouse.locator('.composer').first()
+      const before = await composer.boundingBox()
+      await composer.locator('textarea').focus()
+      expect(await composer.boundingBox()).toEqual(before)
+      expect(await sizes(mouse)).toEqual({ attach: [32, 32], send: [32, 32], channel: 32, tab: 32 })
       await mouse.close()
     })
 
@@ -890,6 +914,19 @@ describe('the page', () => {
       expect(await here.getAttribute('aria-current')).toBe('true')
       const head = docsGroup.getByRole('button', { name: /^docs, 2 channels/ })
       expect(await head.getAttribute('aria-expanded')).toBe('true')
+      // Indent the content only. Both edges of the clickable row align with the group header.
+      const edges = (button: typeof head) => button.evaluate(el => {
+        const { left, right } = el.getBoundingClientRect()
+        return [left, right]
+      })
+      expect(await edges(here)).toEqual(await edges(head))
+      expect(await docsGroup.locator('ul').evaluate(el => getComputedStyle(el).borderLeftWidth)).toBe('0px')
+      const sibling = docsGroup.getByRole('button', { name: /^#docs\/reference/ })
+      await sibling.hover()
+      expect(await edges(sibling)).toEqual(await edges(head))
+      await sibling.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+      expect(await sibling.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+      expect(await sibling.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(await here.evaluate(el => getComputedStyle(el).backgroundColor))
       // A group in the list is a list item holding a group, not a group standing in for the item.
       expect(await docsGroup.evaluate((el) => [el.tagName, el.parentElement?.tagName, el.parentElement?.getAttribute('role') ?? null])).toEqual(['DIV', 'LI', null])
       // Folded, the group keeps the channel on screen and hides the other.
@@ -1251,7 +1288,7 @@ describe('a thread in the drawer', () => {
     await side.getByRole('button', { name: 'Close the thread' }).click()
     await page.waitForURL((address) => !address.searchParams.has('t'))
     await side.waitFor({ state: 'detached' })
-    await page.locator('section.pane').waitFor()
+    expect(await page.locator('section.pane').count()).toBe(0)
     await expect.poll(() => row.evaluate((el) => el === document.activeElement)).toBe(true)
     expect(await row.getAttribute('aria-current')).toBeNull()
     expect(await scroller.evaluate((el) => el.scrollTop)).toBe(at)
@@ -1402,8 +1439,8 @@ describe('a thread in the drawer', () => {
     await side.waitFor({ state: 'detached' })
     expect(await list.getAttribute('inert')).toBeNull()
     expect(await list.boundingBox()).toEqual(stream)
-    // Opened from the Preview tab (the palette, here), the thread comes up on Chat, not behind the preview.
-    await page.getByRole('tab', { name: 'Preview' }).first().click()
+    await team.as('claude').post({channel:'drawer-phone',text:'Ready http://localhost:4327/'})
+    await page.getByRole('button', { name: 'Open preview' }).click()
     expect(await page.locator('.pane').isVisible()).toBe(true)
     await page.keyboard.press('/')
     await page.getByRole('combobox', { name: 'Search or jump to' }).fill('a reply on a phone')
@@ -1411,7 +1448,7 @@ describe('a thread in the drawer', () => {
     await page.keyboard.press('Enter')
     await side.getByText('a reply on a phone').waitFor()
     await expect.poll(() => side.isVisible()).toBe(true)
-    expect(await page.getByRole('tab', { name: 'Chat' }).first().getAttribute('aria-selected')).toBe('true')
+    expect(await page.locator('section.pane').count()).toBe(0)
     await page.close()
   })
 
@@ -1471,8 +1508,7 @@ describe('a thread in the drawer', () => {
     await team.as('claude').reply({ to: root.id, text: 'a quokka in the reply' })
     await team.post({ channel: 'drawer-back', text: 'another thread' })
     const page = await open('/?c=drawer-back')
-    // Canvas chosen in the pane: a thread opened and closed over it leaves it chosen.
-    await page.getByRole('tab', { name: 'Canvas' }).first().click()
+    expect(await page.locator('section.pane').count()).toBe(0)
     const other = page.locator('.msg.row', { hasText: 'another thread' })
     await other.waitFor()
     await other.focus()
@@ -1485,7 +1521,7 @@ describe('a thread in the drawer', () => {
     await page.keyboard.press('Escape')
     await drawer(page).waitFor({ state: 'detached' })
     await expect.poll(() => other.evaluate((el) => el === document.activeElement)).toBe(true)
-    expect(await page.getByRole('tab', { name: 'Canvas' }).first().getAttribute('aria-selected')).toBe('true')
+    expect(await page.locator('section.pane').count()).toBe(0)
     await page.close()
   })
 
@@ -1573,8 +1609,9 @@ describe('the keyboard and what is new', () => {
 
 describe('layout: the split, days, pictures and the feed', () => {
   it('resizes the thread against the preview by dragging and by keys, keeps it, and resets it', async () => {
-    await team.post({ channel: 'dev', text: 'a thread to resize beside' })
-    const page = await open('/?c=dev')
+    await team.as('claude').post({channel:'resize-preview',text:'Ready http://localhost:4327/'})
+    const page = await open('/?c=resize-preview')
+    await page.getByRole('button',{name:'Open preview'}).click()
     const handle = page.getByRole('separator', { name: 'Resize the channel and the preview' })
     const width = async () => (await page.locator('.stream').boundingBox())!.width
     const box = (await handle.boundingBox())!
@@ -1599,6 +1636,7 @@ describe('layout: the split, days, pictures and the feed', () => {
     await expect.poll(async () => Math.round(await width())).toBe(320)
     await page.reload()
     await page.locator('.live.on:visible').first().waitFor()
+    await page.getByRole('button',{name:'Open preview'}).click()
     expect(Math.round(await width())).toBe(320)
     // A narrower window holds the pane at its minimum too.
     await page.setViewportSize({ width: 820, height: 800 })
@@ -1628,7 +1666,8 @@ describe('layout: the split, days, pictures and the feed', () => {
     const file = await team.filePut({ name: 'notes.txt', type: 'text/plain', data: Buffer.from('notes').toString('base64') })
     await team.post({ channel: 'canvas-play', text: 'a file to move', attachments: [file] })
     const page = await open('/?c=canvas-play')
-    await page.getByRole('tab', { name: 'Canvas' }).first().click()
+    await page.getByRole('tab',{name:'Files'}).click()
+    await page.getByRole('button',{name:'Arrange attachments'}).click()
     const card = page.locator('.card', { hasText: 'notes.txt' })
     await card.waitFor()
     const kept = () => page.evaluate(() => localStorage.getItem('parade.canvas.ccanvas-play'))
@@ -1747,6 +1786,66 @@ describe('layout: the split, days, pictures and the feed', () => {
     await page.getByRole('dialog', { name: 'wide.png' }).locator('img').evaluate((img) => (img as HTMLImageElement).decode())
     expect((await next.boundingBox())!).toEqual(before)
     await page.close()
+  })
+
+  it('keeps New work beside the channel views across layouts', async () => {
+    const page = await open('/?c=dev')
+    const tabs = page.getByRole('tablist', { name: 'How to see the channel' })
+    const action = page.getByRole('button', { name: 'New work', exact: true })
+    const share = page.getByRole('button', { name: 'Share', exact: true })
+    const bounds = async () => {
+      const row = (await tabs.boundingBox())!
+      const button = (await action.boundingBox())!
+      expect(button.x).toBeGreaterThan(row.x + row.width)
+      expect(Math.abs(button.y + button.height / 2 - row.y - row.height / 2)).toBeLessThan(1)
+      expect(button.height).toBe(32)
+      expect((await page.locator('.stream .panel-toolbar').boundingBox())!.height).toBe(48)
+      const panel = (await page.locator('.stream').boundingBox())!
+      expect(Math.abs(panel.x + panel.width - button.x - button.width - 13)).toBeLessThan(1)
+    }
+    await bounds()
+    expect(await action.getByText('New work').isVisible()).toBe(true)
+    expect(await share.count()).toBe(0)
+    await page.setViewportSize({ width: 920, height: 800 })
+    await bounds()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    for (const name of ['Board', 'Files', 'Threads']) {
+      await tabs.getByRole('tab', { name }).click()
+      await expect.poll(() => page.locator('.stream').getAttribute('aria-label')).toBe(name)
+      await bounds()
+    }
+    await action.click()
+    await page.getByRole('region', { name: 'New work in #dev' }).waitFor()
+    expect(await page.getByRole('dialog').count()).toBe(0)
+    await page.close()
+  })
+
+  it('keeps Settings responsive with multiple live threads in the same browser', async () => {
+    const context = await browser.newContext()
+    const root = await team.post({ channel: 'many-tabs', text: 'Multi-tab check' })
+    try {
+      const tabs: Page[] = []
+      for (let i = 0; i < 5; i++) {
+        const tab = await context.newPage()
+        tabs.push(tab)
+        await tab.goto(`${url}/?c=many-tabs&t=${root.id}`, { timeout: 8000 })
+        await tab.getByRole('combobox', { name: 'Reply…' }).waitFor({ timeout: 8000 })
+        await tab.locator('.live.on:visible').first().waitFor({ timeout: 8000 })
+      }
+      const settings = await context.newPage()
+      await settings.goto(url + '/settings', { timeout: 8000 })
+      await settings.getByRole('button', { name: 'Add machine' }).waitFor({ timeout: 8000 })
+      const record = recorder(activityFile(join(dir, 'state', 'activity'), root.id, 'claude'))
+      record({ kind: 'start', resumed: false })
+      const cards = tabs.map(tab => tab.getByRole('group', { name: 'Claude is working' }))
+      await Promise.all(cards.map(card => card.waitFor({ timeout: 8000 })))
+      record({ kind: 'done', ok: true })
+      await Promise.all(cards.map(card => card.waitFor({ state: 'hidden', timeout: 8000 })))
+      await team.as('writer').reply({ to: root.id, text: 'Every tab gets the update' })
+      await Promise.all(tabs.map(tab => tab.getByText('Every tab gets the update', { exact: true }).first().waitFor({ timeout: 8000 })))
+    } finally {
+      await context.close()
+    }
   })
 
   it('keeps the channel\'s tabs still while the feed badge beside them changes its words', async () => {
@@ -2025,6 +2124,26 @@ describe('threads, activity and agents', () => {
     await page.close()
   })
 
+  it('gives each overlapping agent an opaque sidebar backing even on hover', async () => {
+    const page = await open('/?c=dev')
+    try {
+      const picker = page.getByRole('button', { name: /pick agents to filter by/ })
+      const faces = picker.locator('[data-slot=avatar]')
+      await faces.nth(1).waitFor({ timeout: 4000 })
+      const check = async () => {
+        const fills = await faces.evaluateAll(nodes => nodes.map(node => {
+          const style = getComputedStyle(node)
+          return [style.backgroundColor, style.opacity]
+        }))
+        expect(fills.length).toBeGreaterThan(1)
+        for (const fill of fills) expect(fill).toEqual(['rgb(16, 16, 16)', '1'])
+      }
+      await check()
+      await picker.hover()
+      await check()
+    } finally { await page.close() }
+  })
+
   it('narrows a channel to the threads of the agents picked in the rail, keeps the pick, and shows every thread again', async () => {
     await team.post({ channel: 'picked', text: 'a person alone here' })
     await team.as('claude').post({ channel: 'picked', text: 'claude started this' })
@@ -2275,8 +2394,16 @@ describe('keys, touch and a way in', () => {
 
   it('opens search from a button, for a finger that has no ⌘K', async () => {
     const page = await open('/?c=dev', { width: 390, height: 844 }, true)
+    const nav = page.getByRole('navigation', { name: 'Channels and who is here' })
+    const center = async (label: string) => nav.getByRole('button', { name: label, exact: true })
+      .evaluate(el => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)
+    const settings = await nav.getByRole('link', { name: 'Settings' }).boundingBox()
+    expect(await center('Threads')).toBe(settings!.y + settings!.height / 2)
+    expect(await center('Search or jump to')).toBeLessThan(settings!.y)
     await page.getByRole('button', { name: 'Search or jump to' }).click()
-    await page.getByRole('combobox', { name: 'Search or jump to' }).waitFor()
+    const search = page.getByRole('combobox', { name: 'Search or jump to' })
+    await search.waitFor()
+    await expect.poll(() => search.evaluate(el => el === document.activeElement && getComputedStyle(el.closest('label')!).boxShadow !== 'none')).toBe(true)
     await page.close()
   })
 
@@ -2481,8 +2608,10 @@ describe('type, surfaces and edges', () => {
       const panel = el.closest('.panel')!
       return { inner: parseFloat(getComputedStyle(el).borderBottomLeftRadius), outer: parseFloat(getComputedStyle(panel).borderBottomLeftRadius), gap: panel.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom - parseFloat(getComputedStyle(panel).borderBottomWidth) }
     })
+    expect(corners.inner).toBeGreaterThanOrEqual(12)
     expect(Math.abs(corners.outer - corners.gap - corners.inner)).toBeLessThanOrEqual(1.5)
-    await page.getByRole('tab', { name: 'Canvas' }).first().click()
+    await page.getByRole('tab',{name:'Files'}).click()
+    await page.getByRole('button',{name:'Arrange attachments'}).click()
     const card = page.locator('.card', { hasText: 'lifted.txt' })
     await card.waitFor()
     expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).not.toMatch(black)
@@ -2652,7 +2781,7 @@ describe('when things go wrong', () => {
 it('applies a theme to the board and restores it on reload', async () => {
   const page = await open('/?c=dev', { width: 360, height: 800 })
   try {
-    await page.getByRole('link', { name: 'Appearance settings' }).click()
+    await page.getByRole('link', { name: 'Settings' }).click()
     expect(await page.getByRole('radio').count()).toBe(42)
     expect(await page.getByRole('radio', { name: 'Muster Black' }).isChecked()).toBe(true)
     await page.context().addCookies([{ name: 'parade-theme', value: 'parade', url }])
@@ -2666,7 +2795,7 @@ it('applies a theme to the board and restores it on reload', async () => {
     await page.getByText('Muster Black', { exact: true }).click()
     await page.getByRole('link', { name: 'Back to Parade' }).click()
     expect(new URL(page.url()).searchParams.get('c')).toBe('dev')
-    await expect.poll(() => page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)')
+    await expect.poll(() => page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(12, 12, 12)')
     expect(await page.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   } finally {
     await page.close()
@@ -2679,9 +2808,11 @@ it('keeps mixed-direction Activity previews readable and rows stable when read',
   const held = await agent.taskClaim({ id: task.id })
   await agent.taskBlock({ id: task.id, token: held.token, kind: 'needs_input', reason: 'מתי נשלח את v2?' })
   const root = await agent.post({ channel: 'bidi', text: 'Release' })
-  await agent.reply({ to: root.id, text: `راجع ${'a'.repeat(100)} @[${me}]` })
   const page = await open('/?v=activity', { width: 390, height: 844 })
   try {
+    // Establish the initial read cursor before creating the unread mention.
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some(entry => entry.name.includes('/api/reads')))).toBe(true)
+    await agent.reply({ to: root.id, text: `راجع ${'a'.repeat(100)} @[${me}]` })
     const card = page.locator('.activity-item').filter({ hasText: 'راجع' })
     const question = page.locator('.question-item').filter({ hasText: 'מתי' })
     await card.waitFor()
@@ -2700,6 +2831,26 @@ it('keeps mixed-direction Activity previews readable and rows stable when read',
     await page.waitForURL(/v=activity/)
     await expect.poll(() => card.getAttribute('data-unread')).toBeNull()
     expect(await card.evaluate(el => el.getBoundingClientRect().height)).toBe(height)
+  } finally {
+    await page.close()
+  }
+})
+
+it('submits the automation form from the primary button', async () => {
+  const page = await browser.newPage()
+  try {
+    await page.route('**/api/automations', route => route.fulfill({
+      json: {ok:{channels:['dev'],supported:true,schedules:[],history:[],rules:[]}},
+    }))
+    await page.goto(url+'/settings')
+    await page.getByLabel('Send at', {exact:false}).fill('2099-12-01T10:00')
+    await page.getByLabel('Channel message').fill('Regression check')
+    for (const name of ['Add machine', 'New team', 'Add worker', 'Refresh rules', 'Schedule message']) {
+      expect(await page.getByRole('button', { name, exact: true }).evaluate(el => el.getBoundingClientRect().height)).toBe(32)
+    }
+    const sent = page.waitForRequest(r => r.url().endsWith('/api/automations') && r.method()==='POST')
+    await page.getByRole('button', {name:'Schedule message'}).click()
+    expect((await sent).postDataJSON()).toMatchObject({action:'schedule',channel:'dev',text:'Regression check'})
   } finally {
     await page.close()
   }

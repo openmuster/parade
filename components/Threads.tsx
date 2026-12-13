@@ -158,7 +158,7 @@ export function FollowToggle({ thread, cursor }: { thread: number; cursor: numbe
     }
   }
   return (
-    <Button variant="outline" size="xs" tone="quiet" disabled={!known} aria-pressed={known ? following : undefined} title={following ? 'Leave this thread. It drops out of Threads.' : 'Follow this thread. It shows in Threads.'} onClick={() => void toggle()}>
+    <Button variant="outline" size="sm" tone="quiet" disabled={!known} aria-pressed={known ? following : undefined} title={following ? 'Leave this thread. It drops out of Threads.' : 'Follow this thread. It shows in Threads.'} onClick={() => void toggle()}>
       {/* Both words in one cell, as wide as "Following", so the button keeps its width when it is pressed. */}
       <span className="inline-grid">
         <span className={cn('[grid-area:1/1]', following && 'invisible')}>Follow</span>

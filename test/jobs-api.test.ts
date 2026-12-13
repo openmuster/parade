@@ -12,7 +12,7 @@ import { POST as sheet } from '../app/api/jobs/sheet/route.ts'
 import { POST as start } from '../app/api/jobs/start/route.ts'
 import { hostRecord } from '../lib/engine.ts'
 import { refused } from '../lib/guard.ts'
-import { DOWN, issueNonce, NONCES_MAX, readCardValue, sheetLines, startWork } from '../lib/job-start.ts'
+import { issueNonce, NONCES_MAX, readCardValue, sheetLines, startWork } from '../lib/job-start.ts'
 import { boardOf, cardHash, jobsDir, loadJob } from '../lib/jobs.ts'
 import { startServe, type Served } from '../lib/serve.ts'
 
@@ -388,14 +388,22 @@ describe('what a Start refuses', () => {
     expect(loadJob(((await response.json()) as { ok: { id: string } }).ok.id)?.access).toBe('full')
   }, 60_000)
 
-  it('the host down, with the CLI\'s words', async () => {
+  it('retries a dropped host probe without starting work', async () => {
+    const probe = vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('connection reset'))
+    try {
+      await getSheet(card())
+      expect(probe).toHaveBeenCalledTimes(2)
+      await nothingMade()
+    } finally { probe.mockRestore() }
+  })
+
+  it('points to Settings when the host is down', async () => {
     const { nonce } = await getSheet(card())
     await served?.stop()
     served = null
     const response = await start(post('/api/jobs/start', { nonce, card: card(), fullAccepted: false }))
     expect(response.status).toBe(503)
-    expect(((await response.json()) as { error: { message: string } }).error.message).toBe(DOWN)
-    expect(DOWN).toBe("Starting agents needs parade's host running (pnpm dev)")
+    expect(((await response.json()) as { error: { message: string } }).error.message).toContain('Open Settings')
     const shown = await sheet(post('/api/jobs/sheet', { card: card() }))
     expect(shown.status).toBe(503)
     await nothingMade()

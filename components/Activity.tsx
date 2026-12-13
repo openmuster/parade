@@ -1,10 +1,15 @@
 'use client'
 
-import { useState } from 'react'
 import { Button } from '@/components/parade/button'
 import { Checkbox } from '@keystoneui/react/checkbox'
 import { Textarea } from '@keystoneui/react/textarea'
 import { Modal, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
+import {useState,useEffect} from 'react'
+import {Stats} from './ReviewSummary'
+import {read} from '@/lib/client'
+import type {Listed} from '@/lib/job-diff'
+import type {WorkBrief} from '@/lib/work-state'
+import {StateDot,STATE_NAMES} from './cards/WorkTaskCard'
 import { AtSign, MessageCircleQuestionMark, MessageSquareReply } from 'lucide-react'
 import type { ActivityItem } from '@/lib/follow'
 import type { Question } from '@/lib/questions'
@@ -33,18 +38,31 @@ const many = (count: number): string => (count > 99 ? '99+' : String(count))
  * What agents are waiting on you to answer, anywhere on the board, first; then mentions of you, and the answers in
  * threads you follow, the newest first. Opening one opens its thread, where what you write answers the question.
  */
-export function Activity({ forMe, members, onOpen, onAnswer }: { onAnswer: AnswerSelected; forMe: ReturnType<typeof useForMe>; members: Member[]; onOpen: (channel: string, thread: number) => void }) {
+export function Activity({ forMe, members, onOpen, onAnswer, works,review }: { onAnswer: AnswerSelected; works:WorkBrief[];review:(id:string)=>void; forMe: ReturnType<typeof useForMe>; members: Member[]; onOpen: (channel: string, thread: number) => void }) {
   const { value, problem } = forMe
   const eligible = (value?.questions ?? []).filter(q => !q.approval)
   const [choices, setChoices] = useState<Question[] | null>(null)
+  const [all,setAll]=useState(false)
+  const pending=works.filter(w=>w.attention||w.alerts?.length)
+  const shown=all||!pending.length?works:pending
   const nameOf = (id: string) => whoIsId(id, members).name
   return (
     <>
       {choices && <SharedAnswer choices={choices} nameOf={nameOf} onAnswer={onAnswer} close={() => setChoices(null)} />}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-3 *:mx-auto *:w-full *:max-w-3xl max-md:px-1 max-md:py-2">
+        {works.length>0&&<section className="mb-3 max-h-[45%] shrink-0 overflow-y-auto border-b pb-3">
+          <h2 className="sticky top-0 z-10 bg-panel px-2 py-1 text-xs font-medium text-muted-foreground">Reviews and runs · {pending.length} need attention</h2>
+          {pending.length>0&&<button className="px-2 py-1 text-xs underline" onClick={()=>setAll(!all)}>{all?'Show pending':'Show all runs'}</button>}
+          {[...shown].sort((a,b)=>Number(!!b.attention)-Number(!!a.attention)).map(w=><button key={w.id} className="flex w-full min-w-0 items-center gap-2 rounded-md p-2 text-left text-sm hover:bg-hover" onClick={()=>review(w.id)}>
+            <StateDot state={w.state}/><span className="min-w-0 flex-1 truncate">{w.title}<span className="block truncate text-xs text-muted-foreground">#{w.channel}</span>
+            {w.alerts?.map(alert=><span key={alert} className="block text-xs text-warn">{alert}</span>)}
+            {w.pendingDiffs?.map(id=><Pending key={id} job={w.id} id={id}/> )}
+            </span><span className="text-xs">{w.attention?w.attention+' pending':STATE_NAMES[w.state]}</span>
+          </button>)}
+        </section>}
         {!value ? (
           <ListState problem={problem} />
-        ) : value.items.length === 0 && (value.questions ?? []).length === 0 ? (
+        ) : value.items.length === 0 && (value.questions ?? []).length === 0 ? works.length?null:(
           <Empty>
             <EmptyHeader>
               <EmptyTitle>Nothing for you yet</EmptyTitle>
@@ -59,7 +77,7 @@ export function Activity({ forMe, members, onOpen, onAnswer }: { onAnswer: Answe
                 <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-[0.06em] text-warn uppercase">
                   Needs your answer <span className="font-normal tabular-nums">{value.questions.length}</span>
                 </h2>
-                {eligible.length > 1 && <Button size="sm" variant="outline" onClick={() => setChoices(eligible)}>Answer multiple</Button>}
+                {eligible.length > 1 && <Button variant="outline" onClick={() => setChoices(eligible)}>Answer multiple</Button>}
               </div>
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {value.questions.map((question) => {
@@ -175,4 +193,17 @@ function SharedAnswer({ choices, nameOf, onAnswer, close }: {
       </ModalContent>
     </Modal>
   )
+}
+
+function Pending({job,id}:{job:string;id:number}){
+  const [files,set]=useState<Listed[]>()
+  useEffect(()=>{
+    const abort=new AbortController()
+    read<{files:Listed[]}>('/api/jobs/diff?job='+encodeURIComponent(job)+'&task='+id+'&summary=1',abort.signal)
+      .then(s=>set(s.files)).catch(()=>{if(!abort.signal.aborted)set([])})
+    return ()=>abort.abort()
+  },[job,id])
+  return <span className="flex items-center gap-2 text-xs">Review #{id}
+    {files?.length?<Stats files={files}/>:files?'Open for details':'Checking changes…'}
+  </span>
 }

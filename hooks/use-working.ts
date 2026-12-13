@@ -1,5 +1,6 @@
 'use client'
 
+import { watchEvents } from '@/lib/watch-events'
 import { useEffect, useState } from 'react'
 import { show, type Activity, type Working } from '@/lib/working'
 
@@ -13,16 +14,16 @@ export function useWorking(thread: number | null): Working[] {
   useEffect(() => {
     setWorking({})
     if (thread === null) return
-    const feed = new EventSource(`/api/activity?t=${thread}`)
-    feed.onmessage = (event) => {
-      try {
-        const { profile, activity } = JSON.parse(event.data) as { profile: string; activity: Activity }
-        setWorking((now) => ({ ...now, [profile]: show(now[profile] ?? null, profile, activity) }))
-      } catch {
-        // A line the page doesn't know how to show.
+    return watchEvents(`/api/activity?t=${thread}`, feed => {
+      feed.onmessage = (event) => {
+        try {
+          const { profile, activity } = JSON.parse(event.data) as { profile: string; activity: Activity }
+          setWorking((now) => ({ ...now, [profile]: show(now[profile] ?? null, profile, activity) }))
+        } catch {
+          // A line the page doesn't know how to show.
+        }
       }
-    }
-    return () => feed.close()
+    })
   }, [thread])
   return Object.values(working).filter((entry): entry is Working => entry !== null && Date.now() - entry.since < STALE)
 }

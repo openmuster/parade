@@ -1,3 +1,4 @@
+import {mobileHost} from './lib/mobile'
 import { NextResponse, type NextRequest } from 'next/server'
 import { policy } from './lib/csp'
 import { answersFor } from './lib/host'
@@ -8,7 +9,7 @@ import { answersFor } from './lib/host'
  * for the render, which reads the nonce from it and puts it on its scripts.
  */
 export function proxy(request: NextRequest) {
-  if (!answersFor(request.headers.get('host'), process.env.ALLOW_HOSTS)) {
+  if (!answersFor(request.headers.get('host'), process.env.ALLOW_HOSTS) && !mobileHost(request.headers.get('host')) && !(request.nextUrl.pathname==='/api/fleet' && request.method==='POST' && request.headers.get('host')?.endsWith('.ts.net'))) {
     return new NextResponse('parade answers only for this machine. Name another host in ALLOW_HOSTS and set PARADE_KEY.', { status: 403 })
   }
   const value = policy({ nonce: Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString('base64'), dev: process.env.NODE_ENV !== 'production' })

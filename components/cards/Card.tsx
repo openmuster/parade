@@ -157,7 +157,7 @@ function Piece({ node }: { node: Node }): ReactNode {
         </figure>
       )
     case 'LinkButton':
-      return <a href={node.url} {...away} className={cn(buttonVariants({ variant: 'outline', size: 'xs', shape: 'pill' }), 'w-fit no-underline')}>{node.label} <ExternalLink data-icon="inline-end" /></a>
+      return <a href={node.url} {...away} className={cn(buttonVariants({ variant: 'outline', shape: 'pill' }), 'w-fit no-underline')}>{node.label} <ExternalLink data-icon="inline-end" /></a>
     case 'Image':
       return <span className="flex items-center gap-1.5 text-sm text-muted-foreground italic"><ImageOff className="size-3.5" aria-hidden /> {node.alt}</span>
   }

@@ -28,7 +28,7 @@ export type Ask = { by: By; seq: number; at: string; kind: string }
  * snapshot or Activity reads only what the log gained since the last look, never a task's history again.
  * `open`: the tasks whose latest state change was that block, as far as the log says: what may still be asking.
  */
-type AskIndex = { cursor: number; asked: Map<number, Ask>; open: Set<number>; reading: Promise<void> }
+type AskIndex = { cursor: number; claimed: Map<number, string>; asked: Map<number, Ask>; open: Set<number>; reading: Promise<void> }
 
 /** The state changes that end a `needs_input` hold, besides another block. */
 const MOVES = ['task.ready', 'task.waiting', 'task.claimed', 'task.completed', 'task.failed', 'task.canceled', 'task.released', 'task.expired', 'task.reopened', 'task.verifying', 'task.verified']
@@ -41,7 +41,7 @@ const indexes = new WeakMap<Board, AskIndex>()
 export async function askIndex(team: Board): Promise<AskIndex> {
   let index = indexes.get(team)
   if (!index) {
-    index = { cursor: 0, asked: new Map(), open: new Set(), reading: Promise.resolve() }
+    index = { cursor: 0, claimed: new Map(), asked: new Map(), open: new Set(), reading: Promise.resolve() }
     indexes.set(team, index)
   }
   const at = index
@@ -51,6 +51,8 @@ export async function askIndex(team: Board): Promise<AskIndex> {
       for (const event of page.events) {
         const id = (event.data as { id?: unknown }).id
         if (typeof id !== 'number') continue
+        if (event.type === 'task.claimed') at.claimed.set(id, event.at)
+        else at.claimed.delete(id)
         const kind = (event.data as { kind?: unknown }).kind
         if (event.type === 'task.blocked' && (kind === ASKED || kind === APPROVAL)) {
           at.asked.set(id, { by: event.by, seq: event.seq, at: event.at, kind })

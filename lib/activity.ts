@@ -154,7 +154,7 @@ function redacted(activity: Activity, turn: Turn): Activity[] {
  * is read again from its start. The page works out what to show (`show`); a file that ends in `done`
  * shows nothing.
  */
-export function follow(dir: string, thread: number, options: { signal?: AbortSignal; every?: number; alive?: (pid: number) => boolean } = {}): ReadableStream<Uint8Array> {
+export function follow(dir: string, thread: number, options: { signal?: AbortSignal; once?: boolean; every?: number; alive?: (pid: number) => boolean } = {}): ReadableStream<Uint8Array> {
   const encode = new TextEncoder()
   const every = options.every ?? 250
   const read = new Map<string, number>()
@@ -185,7 +185,8 @@ export function follow(dir: string, thread: number, options: { signal?: AbortSig
           // Already closed by the reader.
         }
       }
-      options.signal?.addEventListener('abort', end)
+      if (options.signal?.aborted) return end()
+      options.signal?.addEventListener('abort', end, { once: true })
       controller.enqueue(encode.encode('retry: 1000\n\n'))
       const look = () => {
         if (over) return
@@ -227,6 +228,8 @@ export function follow(dir: string, thread: number, options: { signal?: AbortSig
               out.push(...redacted(activity, turn))
             }
             out.push(...settle(turn, false))
+            // A completed wake needs only its final event on a short read.
+            if (options.once && out.at(-1)?.kind === 'done') out.splice(0, out.length - 1)
             for (const activity of out) controller.enqueue(encode.encode(`data: ${JSON.stringify({ profile, activity })}\n\n`))
             if (out.length) sent = true
           } catch {
@@ -240,6 +243,7 @@ export function follow(dir: string, thread: number, options: { signal?: AbortSig
           controller.enqueue(encode.encode(`data: ${JSON.stringify({ profile, activity: { kind: 'done', ok: false, at: Date.now() } })}\n\n`))
           sent = true
         }
+        if (options.once) return end()
         if (sent) idle = 0
         else if (++idle >= 60) {
           idle = 0

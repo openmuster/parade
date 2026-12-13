@@ -132,6 +132,19 @@ describe('GET /api/jobs', () => {
     expect(got.line).toBe('Reading the pager with API_KEY=[REDACTED] set')
   })
 
+  it('tracks owner approval across requeue and excludes runner instructions from live activity', async () => {
+    const id = await task()
+    const token = await claim(id)
+    await worker.taskBlock({ id, token, kind: 'awaiting_approval', reason: 'Ready' })
+    await team.taskAnswer({ ids: [id], kind: 'awaiting_approval', text: 'Approved.\n\nGood' })
+    job([id])
+    expect(await one(id)).toMatchObject({ state: 'waiting', approved: true })
+    await claim(id)
+    await worker.reply({ to: id, text: 'Preparing the report' })
+    await worker.reply({ to: id, text: "The worktree of branch is kept on the runner's machine for a look: mu worktrees lists it" })
+    expect(await one(id)).toMatchObject({ state: 'working', approved: true, claimedAt: expect.any(String), line: 'Preparing the report' })
+  })
+
   it('Lead deciding: a worker\'s question in lead-first work, lead not yet past its time', async () => {
     const id = await task()
     const token = await claim(id)
@@ -222,6 +235,25 @@ describe('GET /api/jobs', () => {
     expect(got.line).toBe('the agent exited 137')
   })
 
+  it('keeps sandbox failures readable without showing terminal instructions', async () => {
+    const id = await task()
+    await claim(id)
+    await worker.reply({ to: id, text: 'mu run refused to start on this task (sandbox_unavailable): Run the same mu run by hand' })
+    job([id], { runs: { [id]: { pid: null, run: 1, state: 'exited', exit: 1 } } })
+    const got = await one(id)
+    expect(got.line).toContain('sandbox')
+    expect(got.line).not.toContain('mu run')
+    expect(got.claimUntil).toEqual(expect.any(String))
+  })
+
+  it('retains the last labeled sandbox failure posted before a claim', async () => {
+    const id = await task()
+    await worker.reply({ to: id, text: 'mu run refused to start on this task (sandbox_unavailable): try again', labels: { refused: 'sandbox_unavailable' } })
+    await claim(id)
+    job([id], { runs: { [id]: { pid: null, run: 1, state: 'exited', exit: 1 } } })
+    expect((await one(id)).line).toContain('sandbox')
+  })
+
   it('Stopped: a claimed task whose recorded run is gone', async () => {
     const id = await task()
     await claim(id)
@@ -264,6 +296,7 @@ describe('GET /api/jobs', () => {
     const got = await one(id)
     expect(got.state).toBe('done')
     expect(got.line).toBe('Pager fixed')
+    expect(got.report).toBe('Pager fixed\nmore words')
     expect(got.branch).toBe(`muster/${createHash('sha256').update(SERVED).digest('hex').slice(0, 8)}/${id}`)
   })
 
@@ -273,12 +306,13 @@ describe('GET /api/jobs', () => {
     const asking = await task('Fix the pager')
     await worker.taskBlock({ id: asking, token: await claim(asking), kind: 'needs_input', reason: 'Which?' })
     const saved = job([done, asking], { escalated: [asking] })
-    // The rail's list carries only what the rail draws.
-    expect((await list()).jobs).toEqual([{ id: saved.id, title: 'Write the notes', state: 'needs' }])
+    // The thread identifies an already-started proposal even outside the work view.
+    expect((await list()).jobs).toEqual([{ id: saved.id, thread: done, title: 'Write the notes', state: 'needs',channel:saved.channel,attention:1,active:false }])
     const work = (await detail(saved.id)).job
     expect(work!.state).toBe('needs')
     expect(work!.title).toBe('Write the notes')
     expect(work!.channel).toBe(channel)
+    expect(work!.access).toBe(saved.access)
     // Paths stay off the list: the page needs none of them here.
     expect(JSON.stringify(work)).not.toContain('/src/app')
   })

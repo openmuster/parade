@@ -73,7 +73,7 @@ function ReactPicker({ message, me, react }: { message: Message; me: string; rea
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" tone="quiet" aria-label="React" className={cn('-my-1.5 self-center', hover)} />}>
+      <PopoverTrigger render={<Button variant="ghost" size="icon-sm" tone="quiet" aria-label="React" className={cn('-my-1.5 self-center', hover)} />}>
         <SmilePlus />
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-auto flex-row gap-0.5 rounded-full p-0.5" aria-label="React">
@@ -105,7 +105,7 @@ function MessageMenu({ message, mine, onEdit, onDelete, onUnread }: { message: M
   const [after, setAfter] = useState<'trigger' | 'none'>('trigger')
   return (
     <DropdownMenu onOpenChange={(open: boolean) => { if (open) setAfter('trigger') }}>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" tone="quiet" aria-label="Message actions" className={cn('-my-1.5 self-center', hover)} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Message actions" className={cn('-my-1.5 self-center', hover)} />}>
         <Ellipsis />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48" finalFocus={after === 'trigger'}>
@@ -160,8 +160,8 @@ function Editing({ message, members, change, done }: { message: Message; members
         }}
       />
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Button size="xs" shape="pill" disabled={draft.trim() === ''} isLoading={saving} onClick={() => void save()}>Save</Button>
-        <Button size="xs" variant="ghost" shape="pill" onClick={done}>Cancel</Button>
+        <Button shape="pill" disabled={draft.trim() === ''} isLoading={saving} onClick={() => void save()}>Save</Button>
+        <Button variant="ghost" shape="pill" onClick={done}>Cancel</Button>
         <span className="max-md:pointer-coarse:hidden">Enter to save, Escape to cancel</span>
       </div>
     </div>
@@ -230,6 +230,7 @@ export function MessageView(props: {
     return () => clearTimeout(off)
   }, [row, message.re, message.id])
   const person = whoIs(message.by, members)
+  const owner = person.kind === 'agent' && members.find(m => m.kind === 'person' && m.id === message.by.principal)
   const task = row?.task ?? props.task ?? null
   const reacted = Object.values(message.reactions).some((ids) => ids.length > 0)
   const cards = drawsCards(message.by, me, members.flatMap((member) => (member.kind === 'agent' && member.profile ? [member.profile] : [])))
@@ -249,7 +250,7 @@ export function MessageView(props: {
         <MessageHeader className="by items-baseline gap-x-1.5 px-1 group-data-[align=end]/message:flex-row-reverse group-data-unread/unread:pe-36" style={{ '--name': person.colour ?? undefined } as React.CSSProperties}>
           <b className="text-sm font-semibold text-(--name,var(--foreground))">{person.name}</b>
           {person.kind === 'agent' && <AgentTag className="agent-badge self-center" />}
-          {person.via && <span>via {person.via}</span>}
+          {owner ? <span className="max-w-[35%] truncate">for {owner.name}</span> : person.via && <span>via {person.via}</span>}
           <Ago className="tabular-nums" at={message.at} title={new Date(message.at).toLocaleString()} />
           {message.editedAt && <span>edited</span>}
           {props.react && !message.deleted && <ReactPicker message={message} me={me} react={props.react} />}
@@ -277,7 +278,7 @@ export function MessageView(props: {
                   <Text text={message.text} mentions={message.mentions} members={members} />
                 </>
               ) : proposal ? (
-                <ProposalCard proposal={proposal} channel={message.channel} thread={message.thread} actions={props.work} />
+                <ProposalCard key={message.text} proposalId={message.id} proposal={proposal} channel={message.channel} thread={message.thread} actions={props.work} />
               ) : row ? (
                 // Clamped inside the bubble's padding, not on it: line-clamp hides only past the padding box, so the
                 // sixth line would show through the bubble's bottom padding.

@@ -9,10 +9,11 @@
 //   PARADE_WAKE=0 pnpm dev    the page only: no agent is started
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, unlinkSync } from 'node:fs'
 import { homedir, networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { hostRunsWork } from '../lib/host-record.ts'
 import { hostNames, namedLinks } from '../lib/host.ts'
 import { engineRuns, ownerKey, pageEnv } from '../lib/key.ts'
 import { serveWork, workCap } from '../lib/work.ts'
@@ -72,15 +73,35 @@ const waking = engineRuns(env)
 const childEnv = waking ? pageEnv(env) : env
 childEnv.PARADE_WORK_CAP = workCap(childEnv.PARADE_KEY ?? ownerKey(env))
 
-const children: ChildProcess[] = []
+if (env.PARADE_DESKTOP && !env.MUSTER_URL) {
+  const { board } = await import('@openmuster/muster')
+  const local = board({})
+  try {
+    if (!(await local.channels()).channels.length) await local.createChannel({ path: 'lobby' })
+  } finally { local.close() }
+}
+const controller = randomBytes(16).toString('hex')
+if (waking) childEnv.PARADE_CONTROLLER = controller
+const children = new Set<ChildProcess>()
+let page: ChildProcess | undefined
+let host: ChildProcess | undefined
+const startHost = () => start('the host', [process.execPath, join(ROOT, 'host.ts')])
 const start = (name: string, words: string[]): void => {
   const child = spawn(words[0]!, words.slice(1), { cwd: ROOT, env: childEnv as NodeJS.ProcessEnv, stdio: 'inherit' })
+  children.add(child)
+  if (name === 'the host') host = child
+  else page = child
   child.on('exit', (code) => {
+    children.delete(child)
+    if (host === child) {
+      host = undefined
+      if (!stopping) process.stderr.write('parade: host offline. Reconnect in Settings.\n')
+      return
+    }
     if (stopping) return
     process.stderr.write(`parade: ${name} stopped (${code ?? 'signal'}).\n`)
     stop(1)
   })
-  children.push(child)
 }
 let stopping = false
 const stop = (code: number): void => {
@@ -88,17 +109,39 @@ const stop = (code: number): void => {
   stopping = true
   work.close()
   for (const child of children) child.kill('SIGTERM')
+  // A draining Next server can retain browser sockets indefinitely. Reap only
+  // this launcher's own web child before the launcher exits. Never kill agents.
+  const web = page
+  if (web && children.has(web)) {
+    const deadline = setTimeout(() => {
+      if (children.has(web)) web.kill('SIGKILL')
+    }, 3000)
+    web.once('exit', () => clearTimeout(deadline))
+  }
   setTimeout(() => process.exit(code), 6000).unref()
-  Promise.all(children.map((child) => new Promise((done) => (child.exitCode !== null ? done(null) : child.once('exit', done))))).then(() => process.exit(code))
+  Promise.all([...children].map((child) => new Promise((done) => (child.exitCode !== null ? done(null) : child.once('exit', done))))).then(() => process.exit(code))
 }
 process.once('SIGINT', () => stop(130))
 process.once('SIGTERM', () => stop(143))
 
-const work = serveWork({ root: env.PARADE_WORK, port: workPort, host: bind, cap: childEnv.PARADE_WORK_CAP })
+const work = serveWork({ root: env.PARADE_WORK, port: workPort, host: bind, cap: childEnv.PARADE_WORK_CAP, env: childEnv })
 start('the page', [join(ROOT, 'node_modules', '.bin', 'next'), prod ? 'start' : 'dev', '-H', bind, '-p', String(port)])
-if (waking) start('the host', [process.execPath, join(ROOT, 'host.ts')])
+if (waking) {
+  startHost()
+  // Each controller consumes only its own request and only signals its own child.
+  const reconnect = join(env.PARADE_STATE, 'reconnect-' + controller)
+  setInterval(() => {
+    if (stopping || !existsSync(reconnect)) return
+    try { unlinkSync(reconnect) } catch { return }
+    if (hostRunsWork(env)) return
+    if (!host) return startHost()
+    if (host.killed) return
+    host.once('exit', () => { if (!stopping) startHost() })
+    host.kill('SIGTERM')
+  }, 500).unref()
+}
 
-process.stderr.write(
+if (!env.PARADE_DESKTOP) process.stderr.write(
   [
     '',
     `parade   http://127.0.0.1:${port}${env.PARADE_OPEN === '1' || childEnv.PARADE_KEY_LOCAL === '1' ? `/#k=${childEnv.PARADE_KEY}` : ''}`,

@@ -81,7 +81,7 @@ function Receiver({ name, member, thread, agents, roster, runHere }: { name: str
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {receiver}
       {/* Kept in its place, unseen and out of reach, until it is offered: the banner keeps its height as presence comes. */}
-      <Button variant="outline" size="xs" className={cn(!offered && 'invisible')} aria-hidden={offered ? undefined : true} tabIndex={offered ? undefined : -1} disabled={!offered} onClick={runHere} title="Start this task here, as work parade runs: the Start sheet shows what will run first">
+      <Button variant="outline" className={cn(!offered && 'invisible')} aria-hidden={offered ? undefined : true} tabIndex={offered ? undefined : -1} disabled={!offered} onClick={runHere} title="Start this task here, as work parade runs: the Start sheet shows what will run first">
         Run it here
       </Button>
     </div>

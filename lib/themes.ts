@@ -5,14 +5,14 @@ export const themeCookie = 'parade-theme'
 export type Theme = (typeof rex)[number]
 const merino = rex.find(theme => theme.id === 'merino-dark')!
 
-// Muster's canvas, ink, secondary text and dividers come from its swarm template.
+// Keep the Muster neutral palette, with separate depths for canvas, panels and controls.
 const black: Theme = {
   ...merino, id: 'muster-black', name: 'Muster Black',
   colors: {
-    ...merino.colors, bg: '#000000', pane: '#000000', sidebar: '#000000', raised: '#141414',
-    text: '#ededed', 'text-secondary': '#8a8a8a', border: '#2a2a2a', 'border-strong': '#3a3a3a',
+    ...merino.colors, bg: '#0c0c0c', pane: '#101010', sidebar: '#101010', raised: '#1b1b1b',
+    text: '#ededed', 'text-secondary': '#a1a1a1', border: '#303030', 'border-strong': '#454545',
     accent: '#ededed', 'accent-solid': '#ededed', 'accent-on-solid': '#000000',
-    control: '#141414', hover: '#202020', selected: '#2a2a2a',
+    control: '#191919', hover: '#292929', selected: '#353535',
   },
 }
 

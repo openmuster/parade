@@ -15,7 +15,7 @@ const FACES_PHONE = 5
 /** The rest of the agents, counted: opens People and agents, where every one of them is. */
 function More({ count, className, onOpen }: { count: number; className?: string; onOpen: () => void }) {
   return (
-    <button type="button" className={cn('flex size-6 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground tabular-nums outline-none transition-[background-color,scale] duration-(--duration-fast) ease-(--ease-ks-out) hover:bg-sidebar-accent active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50', className)} aria-label={`${count} more agents: open People and agents`} title={`${count} more`} onClick={onOpen}>
+    <button type="button" className={cn('flex size-6 pointer-coarse:size-(--tap) items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground tabular-nums outline-none transition-[background-color,scale] duration-(--duration-fast) ease-(--ease-ks-out) hover:bg-sidebar-accent active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50', className)} aria-label={`${count} more agents: open People and agents`} title={`${count} more`} onClick={onOpen}>
       +{count}
     </button>
   )
@@ -44,7 +44,8 @@ export function AgentsAtHand(props: { agents: Member[]; picked: Member[]; busy: 
             picked.length > 0 && 'border-line-strong',
           )}
         >
-          <AvatarGroup className="flex-none [--avatar:--spacing(7)]">
+          {/* Muted glyphs and tinted initials need an opaque base where faces overlap. */}
+          <AvatarGroup className="flex-none [--avatar:--spacing(7)] *:data-[slot=avatar]:bg-sidebar">
             {shown.slice(0, 3).map((agent) => <Face key={agent.id} person={agent} />)}
           </AvatarGroup>
           <span className="flex min-w-0 flex-1 flex-col">
@@ -71,7 +72,7 @@ export function AgentsAtHand(props: { agents: Member[]; picked: Member[]; busy: 
           <DropdownMenuItem onClick={props.onOpenList}><Users /> People and agents</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ul className="flex flex-wrap items-center gap-2 px-2 [--avatar:--spacing(6)] max-md:flex-nowrap max-md:gap-1.5 max-md:px-0" aria-label="Agents">
+      <ul className="flex flex-wrap items-center gap-2 px-2 [--avatar:--spacing(6)] max-md:flex-1 max-md:justify-end-safe max-md:min-w-0 max-md:flex-nowrap max-md:overflow-x-auto max-md:p-1 pointer-coarse:gap-0" aria-label="Agents">
         {agents.map((agent, index) => (
           <li key={agent.id} className={cn('flex', index >= FACES && 'hidden', index >= FACES_PHONE && 'max-md:hidden')}>
             <button
@@ -80,7 +81,7 @@ export function AgentsAtHand(props: { agents: Member[]; picked: Member[]; busy: 
               aria-label={`Filter by ${agent.name}${busy(agent.id) ? ' (working)' : ''}`}
               title={`${agent.name}${busy(agent.id) ? ' is working' : ''}`}
               onClick={() => props.onToggle(agent.id)}
-              className={cn('rounded-full outline-none transition-[opacity,box-shadow,scale] duration-(--duration-fast) ease-(--ease-ks-out) active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50', picked.length > 0 && !isPicked(agent.id) && 'opacity-45 hover:opacity-80', isPicked(agent.id) && 'ring-2 ring-ring/70 ring-offset-1 ring-offset-sidebar')}
+              className={cn('grid place-items-center pointer-coarse:size-(--tap) rounded-full outline-none transition-[opacity,box-shadow,scale] duration-(--duration-fast) ease-(--ease-ks-out) active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50', picked.length > 0 && !isPicked(agent.id) && 'opacity-45 hover:opacity-80', isPicked(agent.id) && 'ring-2 ring-ring/70 ring-offset-1 ring-offset-sidebar')}
             >
               <Face person={agent} busy={busy(agent.id)} dot={busy(agent.id) ? 'on' : undefined} />
             </button>

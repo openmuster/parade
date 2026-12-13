@@ -23,7 +23,7 @@ export function TaskActions({ task, me, onMove, onCancel, compact, tabIndex }: {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant={compact ? 'ghost' : 'outline'} size="xs" />} tabIndex={tabIndex} aria-label={compact ? `Actions for task #${task.id}` : undefined}>
+        <DropdownMenuTrigger render={<Button variant={compact ? 'ghost' : 'outline'} size={compact ? 'icon-sm' : undefined} />} tabIndex={tabIndex} aria-label={compact ? `Actions for task #${task.id}` : undefined}>
           {compact ? <Ellipsis aria-hidden /> : <>{column ? COLUMN_NAMES[column] : 'Called off'} <ChevronDown data-icon="inline-end" /></>}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">

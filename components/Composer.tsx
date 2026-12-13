@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, AtSign, CornerDownLeft, Paperclip, X } from 'lucide-react'
+import { ArrowUp, AtSign, ListPlus, CornerDownLeft, Paperclip, X } from 'lucide-react'
 import type { Attachment } from '@openmuster/muster'
 import { Refused, store } from '@/lib/client'
 import { browserStore, keepDraft, readDraft } from '@/lib/drafts'
@@ -18,7 +18,7 @@ import { caretPoint } from '@/components/kit/mention'
 import { Face, size } from './bits'
 import { Chip } from '@/components/parade/chip'
 
-const NO_FILES_IN_ANSWER = 'An answer carries no files. Reply with them first, then answer.'
+const NO_FILES_IN_ANSWER = 'Send files as a reply before answering.'
 
 /** The `@word` the caret is at the end of, and where it starts: what the picker completes. */
 export function mentionAt(text: string, caret: number): { from: number; word: string } | null {
@@ -35,7 +35,7 @@ export function mentionAt(text: string, caret: number): { from: number; word: st
  * An `@` opens Keystone's Combobox "Mentions" list at the `@`: Enter, Tab or a click puts the handle in the text,
  * and Escape closes it and keeps what was typed.
  */
-export function Composer(props: { placeholder: string; members: Member[]; draft: string; onSend: (text: string, attachments: Attachment[]) => void; answer?: { onAnswer: (text: string) => void }; restore?: { text: string; n: number } | null }) {
+export function Composer(props: { sendPending?: boolean; textOnly?:boolean; hidden?: boolean; onWork?: () => void; placeholder: string; members: Member[]; draft: string; onSend: (text: string, attachments: Attachment[]) => void; answer?: { onAnswer: (text: string) => void }; restore?: { text: string; n: number } | null }) {
   const { members, draft } = props
   const person = members.find((member) => member.kind === 'person')!
   // The page remounts the composer for each channel and thread: what was typed there and left comes back.
@@ -47,6 +47,13 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
   const [shut, setShut] = useState(false)
   const [over, setOver] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
+  const wasHidden = useRef(false)
+  useLayoutEffect(() => {
+    if (wasHidden.current && !props.hidden && !matchMedia('(pointer: coarse)').matches) {
+      area.current?.focus({ preventScroll: true })
+    }
+    wasHidden.current = !!props.hidden
+  }, [props.hidden])
   const input = useRef<HTMLInputElement>(null)
   // Where the list opens: a mark at the `@` (components/kit/mention.tsx), and the member the keys are on.
   const marker = useRef<HTMLSpanElement>(null)
@@ -116,7 +123,8 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
 
   const send = () => {
     const body = text.trim()
-    if ((!body && files.length === 0) || storing > 0) return
+    if (props.sendPending || (!body && files.length === 0) || storing > 0) return
+    if(props.textOnly && files.length){setProblem('Queued messages are text only. Remove attachments to send.');return}
     props.onSend(body || files.map((file) => file.name).join(', '), files)
     setProblem('')
     setText('')
@@ -133,13 +141,13 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
     setText('')
     setCaret(0)
   }
-  const empty = (!text.trim() && files.length === 0) || storing > 0
+  const empty = props.sendPending || (!text.trim() && files.length === 0) || storing > 0
 
-  // Its corners follow the panel's: the panel's radius less the 10px it sits in from the panel's edge.
   return (
     <div
       className={cn(
-        'composer relative mx-2.5 mb-2.5 flex flex-none flex-col rounded-[calc(var(--radius-xl)-0.625rem)] border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
+        'composer relative mx-(--composer-gap) mb-(--composer-gap) flex flex-none flex-col rounded-composer border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-foreground/50',
+        props.hidden && 'hidden',
         props.answer && 'border-warning/50 focus-within:border-warning focus-within:ring-warning',
         over && 'border-ring ring-1 ring-ring ring-inset',
       )}
@@ -152,11 +160,11 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
       onDrop={(event) => { event.preventDefault(); setOver(false); void add([...event.dataTransfer.files]) }}
     >
       {files.length > 0 && (
-        <div className="drafts flex flex-wrap gap-1.5 px-2.5 pt-2.5">
+        <div className="drafts flex max-h-[20dvh] flex-wrap gap-1.5 overflow-y-auto overscroll-contain px-2.5 pt-2.5 [scrollbar-width:thin]">
           {files.map((file) => (
-            <Chip key={file.id} className="chip pr-1">
-              <Paperclip /> <span>{file.name}</span> · {size(file.size)}
-              <Button variant="ghost" size="icon-xs" className="relative size-4 after:absolute after:-inset-2.5 after:content-['']" aria-label={`Remove ${file.name}`} onClick={() => { setProblem(''); setFiles((held) => held.filter((entry) => entry.id !== file.id)) }}><X /></Button>
+            <Chip key={file.id} className="chip min-w-0 pr-0">
+              <Paperclip /> <span title={file.name}>{file.name}</span> · {size(file.size)}
+              <Button variant="ghost" size="icon" shape="pill" aria-label={`Remove ${file.name}`} onClick={() => { setProblem(''); setFiles((held) => held.filter((entry) => entry.id !== file.id)) }}><X /></Button>
             </Chip>
           ))}
         </div>
@@ -244,14 +252,14 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
       </Combobox>
       {/* What went wrong, or why Answer is off: on a line of its own, so a phone has room for it beside nothing, and not only in a title. Empty, it takes no room. */}
       <p className="line-clamp-2 px-3 text-xs text-warn" role="status" title={problem || undefined}>{problem || (storing > 0 ? 'Storing…' : props.answer && files.length > 0 ? NO_FILES_IN_ANSWER : '')}</p>
-      <div className="flex items-center gap-1 px-1.5 pb-1.5">
+      <div className="flex flex-wrap items-center px-1 pb-1">
         <input ref={input} type="file" multiple hidden onChange={(event) => { void add([...(event.target.files ?? [])]); event.target.value = '' }} />
-        <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
+        <Button variant="ghost" shape="pill" size="icon" tone="quiet" disabled={props.textOnly} aria-label="Attach a file" title="Attach a file" onClick={() => input.current?.click()}><Paperclip /></Button>
         <Button
           variant="ghost"
-          size="icon-sm"
+          shape="pill" size="icon"
           tone="quiet"
-          aria-label="Mention someone"
+          aria-label="Mention someone" title="Mention someone (@)"
           onClick={() => {
             const el = area.current
             if (!el) return
@@ -263,23 +271,27 @@ export function Composer(props: { placeholder: string; members: Member[]; draft:
             setShut(false)
           }}
         ><AtSign /></Button>
+        {props.onWork && (
+          <Button variant="ghost" tone="quiet" aria-label="Compose work" title="Create a task, agent run, swarm or goal" onClick={props.onWork}>
+            <ListPlus aria-hidden />Work
+          </Button>
+        )}
         <span className="flex-1" />
         {props.answer ? (
           <>
-            <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={empty} onClick={send}><ArrowUp /></Button>
+            <Button variant="ghost" shape="pill" size="icon" tone="quiet" aria-label="Reply only" title="Reply without unblocking the task (Enter)" aria-keyshortcuts="Enter" disabled={empty} onClick={send}><ArrowUp /></Button>
             <Button
-              size="sm"
               className="answer"
               title={files.length > 0 ? NO_FILES_IN_ANSWER : 'Reply and unblock the task, in one write'}
               aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'}
               disabled={!text.trim() || !answerable}
               onClick={answer}
             >
-              Answer and unblock <Kbd aria-hidden className="bg-primary-foreground/15 text-primary-foreground">{mac ? '⌘' : 'Ctrl'}<CornerDownLeft /></Kbd>
+              Answer and unblock <Kbd aria-hidden className="max-md:hidden bg-primary-foreground/15 text-primary-foreground">{mac ? '⌘' : 'Ctrl'}<CornerDownLeft /></Kbd>
             </Button>
           </>
         ) : (
-          <Button size="icon-sm" aria-label="Send" disabled={empty} onClick={send}><ArrowUp /></Button>
+          <Button shape="pill" size="icon" aria-label="Send" title="Send" disabled={empty} onClick={send}><ArrowUp /></Button>
         )}
       </div>
     </div>

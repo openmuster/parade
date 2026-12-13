@@ -1,21 +1,24 @@
 'use client'
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
-import { CornerDownLeft } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, Folder, GitBranch, X } from 'lucide-react'
 import type { WorkDefaults } from '@/lib/jobs'
-import { write } from '@/lib/client'
+import {emptySeat,pools,projectCommand} from '@/lib/roster-plan'
+import type {Device} from '@/lib/machines'
+import { useTeams } from './Teams'
+import { read, write } from '@/lib/client'
 import { composing, onMac } from '@/lib/keys'
 import { focusField } from '@/lib/dialog-focus'
-import { checkOf, guessType, nextType, startable, TYPE_NAMES, typed, type WorkCard, type WorkSettings, type WorkType } from '@/lib/work-type'
+import { guessType, startable, typed, type WorkCard, type WorkSettings, type WorkType } from '@/lib/work-type'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/parade/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@keystoneui/react/field'
 import { Input } from '@keystoneui/react/input'
-import { Kbd } from '@keystoneui/react/kbd'
 import { Modal, ModalContent, ModalHeader, ModalTitle } from '@keystoneui/react/modal'
 import { NativeSelect, NativeSelectOption } from '@keystoneui/react/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@keystoneui/react/popover'
 import { Textarea } from '@keystoneui/react/textarea'
+import { ProjectPicker, projectPopover } from './ProjectPicker'
 import { StartSheet, type Started } from './StartSheet'
 
 /** What POST /api/jobs/propose answers: the work's channel, and its work thread, where lead answers. */
@@ -29,21 +32,26 @@ const DURATION = /^\d+[smhd]$/
 /** A setting's last part, as the line shows it: a repo by its folder's name. */
 const folderOf = (path: string): string => path.replace(/\/+$/, '').split('/').at(-1) || path
 
-/**
- * New work (spec section 1), scoped to the channel it was opened in and drawn like the thread's composer: describe
- * the work, and the chip under it guesses its type as you type (Tab steps it; a `/task`, `/goal` or `/plan` prefix
- * locks it). Under the chip, one line of the defaults it would start with, each a picker: the channel's last work's,
- * else parade's. ⌘Enter (Ctrl+Enter off a Mac) takes a Task or a Goal to the Start sheet; nothing starts here.
- * `initial`: words to start from, put in the box each time a new one is handed over (a question's Run it here). Words
- * from outside parade (`outside.body`) stay Sandboxed and never go to lead while the box holds them, cleared and put
- * back too: only the Start sheet takes them, marked outside, with their questions the owner's. A Start, another
- * hand-over or Clear outside text (`onLetGo`) ends that.
- */
-export function NewWork(props: { open: boolean; channel: string; defaults: WorkDefaults; initial?: { text: string; outside?: { body: string } } | null; onClose: () => void; onLetGo?: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
+export function NewWork(props: { inline: boolean; open: boolean; channel: string; defaults: WorkDefaults | null; onTask: (text: string) => Promise<boolean>; initial?: { repo?: string; base?: string; text: string; outside?: { body: string } } | null; onClose: () => void; onLetGo?: () => void; onStarted: (started: Started) => void; onProposed: (proposed: Proposed) => void }) {
   const [text, setText] = useState('')
-  const [chosen, setChosen] = useState<WorkType | null>(null)
+  const [chosen, setChosen] = useState<WorkType | 'board' | null>(null)
+  const picked = useRef<{ repo: string; base: string } | null>(null)
+  const {data:teams}=useTeams()
+  const [fleet,setFleet]=useState<Device[]>([])
+  const [command,setCommand]=useState('')
+  const [machine,place]=useState('')
+  const [engine,provider]=useState<'codex'|'claude'>('codex')
+  const [after,schedule]=useState('')
+  useEffect(()=>{
+    if(!props.open){place('');schedule('');return}
+    void read<{list:Device[]}>('/api/machines').then(d=>setFleet(d.list),()=>{})
+  },[props.open])
+  const [crew,selectCrew]=useState('')
+  const [scripts, setScripts] = useState<string[]>([])
+  const [branches, setBranches] = useState<string[]>([])
   const [check, setCheck] = useState<string | null>(null)
   const [edits, setEdits] = useState<Partial<WorkSettings>>({})
+  const [loadingProject, setLoadingProject] = useState(false)
   const [problem, setProblem] = useState('')
   const [sheet, setSheet] = useState<WorkCard | null>(null)
   const [sending, setSending] = useState(false)
@@ -61,6 +69,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   useEffect(() => {
     if (!initial) return
     setText(initial.text)
+    if (initial.repo && initial.base) setEdits({ repo: initial.repo, base: initial.base })
     setOutside(!!initial.outside)
     setChosen(null)
     setCheck(null)
@@ -70,6 +79,8 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
   // with its lock, so the box never opens again holding outside words as the owner's.
   useEffect(() => {
     if (props.open) return
+    setSheet(null)
+    setProblem('')
     setEdits(({ access: _access, ...rest }) => rest)
     if (outside) {
       clear()
@@ -77,24 +88,62 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     }
   }, [props.open])
   const locked = typed(text).type
-  const type = locked ?? chosen ?? guessType(text)
+  const type = outside ? 'task' : /^\/task(?:\s|$)/i.test(text) ? 'board' : locked ?? chosen ?? (props.defaults ? guessType(text) : 'board')
   const guessed = !locked && chosen === null
   // Words from outside are never read for a command: a check is only what the owner types.
-  const shownCheck = check ?? (outside ? null : checkOf(typed(text).text)) ?? ''
-  const settings: WorkSettings = { ...props.defaults, ...edits, ...(outside ? { access: 'sandboxed' as const } : {}) }
+  const shownCheck = check ?? ''
+  const settings: WorkSettings = { ...(props.defaults ?? { repo: null, base: 'main', access: 'sandboxed', hosts: [], budget: 5, timeout: '45m', worker: 'worker' }), ...edits, ...(outside ? { access: 'sandboxed' as const } : {}) }
+  useEffect(() => {
+    const repo = settings.repo
+    const fresh = picked.current
+    picked.current = null
+    if (fresh && fresh.repo === repo && fresh.base === settings.base) return
+    if (!props.open || !repo || !props.defaults || type === 'board') return
+    let stale = false
+    setScripts([])
+    setBranches([])
+    read<{ scripts?: string[]; branches: string[]; base: string }>('/api/projects?repo=' + encodeURIComponent(repo))
+      .then(project => {
+        if (stale) return
+        setBranches(project.branches)
+        if (project.base === settings.base) setScripts(project.scripts ?? [])
+      }).catch(() => {})
+    return () => { stale = true }
+  }, [props.open, settings.repo, settings.base, !!props.defaults, type === 'board'])
   const set = (change: Partial<WorkSettings>) => {
+    if (change.repo || change.base) setCheck(null)
     setProblem('')
     setEdits((now) => ({ ...now, ...change }))
   }
 
   const go = () => {
+    if (sending || loadingProject) return
+    if (type === 'board') {
+      const description = typed(text).text.trim()
+      if (!description) return setProblem('Describe the task first.')
+      setSending(true)
+      void props.onTask(description).then(created => {
+        if (created) { clear(); props.onClose() }
+        else setProblem('Could not add the task. Please retry.')
+      }).finally(() => setSending(false))
+      return
+    }
+    if (!props.defaults) return setProblem('Agents are offline.')
+    if (type === 'plan' || (type === 'goal' && !shownCheck.trim())) return void ask()
     const next = startable({ text, type, check: shownCheck, channel: props.channel, settings })
     if ('why' in next) return setProblem(next.why)
     setProblem('')
+    if(type==='task'&&machine&&!outside){
+      if(settings.access!=='sandboxed'||settings.hosts.length)return setProblem('Choose sandboxed access without extra hosts for paired work.')
+      if(command&&!projectCommand(command))return setProblem('Use git diff --cached --check, node --check file.js, node --test, npm test or npm run script.')
+      const seat={...emptySeat(),engine,machine,checkout:true,...(command?{command,permission:'verify' as const}:{}),after:after?Date.parse(after):undefined}
+      return setSheet({...next.card,provider:'codex',ownerApproval:true,crew:{name:'Paired agent',planner:'',reviewer:'',seats:[seat]}})
+    }
     setSheet(outside ? { ...next.card, questions: 'owner', outside: true } : next.card)
   }
 
   function clear() {
+    setCommand('')
     setText('')
     setChosen(null)
     setCheck(null)
@@ -113,10 +162,11 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     document.getElementById(id)?.focus()
   }
 
-  // Enter: the description to lead, in a work channel and thread of its own (POST /api/jobs/propose). Nothing starts.
+  // Send the description to lead, in a work channel and thread of its own (POST /api/jobs/propose). Nothing starts.
   const ask = async () => {
     const said = typed(text).text.trim()
-    if (sending) return
+    if (sending || loadingProject) return
+    if (!props.defaults || type === 'board') return
     if (outside) return setProblem(FROM_OUTSIDE)
     if (!said) return setProblem('Describe the work first.')
     if (!settings.repo?.startsWith('/')) return setProblem('Pick a repo: its full path.')
@@ -124,7 +174,7 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     setSending(true)
     try {
       const { repo, base, access, hosts, budget, timeout, worker } = settings
-      const proposed = await write<Proposed>('/api/jobs/propose', { channel: props.channel, text: said, type, settings: { repo, base, access, hosts, budget, timeout, worker } })
+      const proposed = await write<Proposed>('/api/jobs/propose', { channel: props.channel, text: type === 'goal' && shownCheck.trim() ? [said, 'Required verification command: ' + shownCheck.trim()].join('\n') : said, type, settings: { ...(crew && type==="plan"?{crew}:{}), repo, base, access, hosts, budget, timeout, worker } })
       clear()
       props.onProposed(proposed)
     } catch (error) {
@@ -143,102 +193,147 @@ export function NewWork(props: { open: boolean; channel: string; defaults: WorkD
     props.onStarted(work)
   }
 
+  useEffect(() => {
+    if (!props.inline || !props.open) return
+    const field = document.getElementById(id)
+    if (!matchMedia('(pointer: coarse)').matches) field?.focus({ preventScroll: true })
+  }, [props.open, props.inline, id])
+
+  const form = (
+    <div
+      className="@container flex min-w-0 flex-col gap-2"
+      onKeyDown={(event) => {
+        // A picker or the review sheet owns its own shortcuts, including Escape.
+        if (sheet || !event.currentTarget.contains(event.target as Node)) return
+        if (props.inline && event.key === 'Escape' && !event.defaultPrevented && !composing(event.nativeEvent)) {
+          event.preventDefault()
+          props.onClose()
+          return
+        }
+        if (event.defaultPrevented || event.key !== 'Enter' || composing(event.nativeEvent) || !(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return
+        event.preventDefault()
+        if (!event.repeat) go()
+      }}
+    >
+      <div className="flex items-center gap-1">
+        <div role="group" aria-label="Work type" className="grid min-w-0 flex-1 grid-cols-4 gap-0.5 rounded-lg bg-foreground/5 p-0.5">
+          {([['board', 'Task'], ['task', 'Agent'], ['plan', 'Swarm'], ['goal', 'Goal']] as const).map(([value, name]) =>
+            <Button key={value} variant="ghost" size="sm" tone="quiet" className="min-w-0 px-1 hover:bg-hover aria-pressed:bg-panel aria-pressed:ring-1 aria-pressed:ring-border aria-pressed:shadow-xs dark:aria-pressed:bg-accent dark:aria-pressed:ring-foreground/10 pointer-coarse:h-(--tap)" aria-pressed={type === value}
+              disabled={!!locked || outside || (!props.defaults && value !== 'board')} onClick={() => { setChosen(value); setProblem('') }}>{name}</Button>)}
+        </div>
+        {props.inline && <Button variant="ghost" size="icon" tone="quiet" title="Back to chat (Esc)" aria-label="Back to chat" onClick={props.onClose}><X /></Button>}
+      </div>
+      {type==='task'&&!outside&&fleet.length>0&&<div className="flex flex-wrap items-center gap-2 text-xs">
+        <NativeSelect aria-label="Run on" value={machine} onChange={e=>place(e.target.value)}>
+          <NativeSelectOption value="">This Mac · standard</NativeSelectOption>
+          <NativeSelectOption value="auto">Auto · paired workers</NativeSelectOption>
+              {pools(fleet,settings.repo??'').map(label=><NativeSelectOption key={label} value={'pool-'+label}>Auto · {label}</NativeSelectOption>)}
+          {fleet.map(m=><NativeSelectOption key={m.id} value={m.id} disabled={m.version!==2||m.repo!==settings.repo||m.mode!=='ready'||m.seen<Date.now()-45000}>{m.name}</NativeSelectOption>)}
+        </NativeSelect>
+        {machine&&<><NativeSelect aria-label="Paired agent" value={engine} onChange={e=>provider(e.target.value as 'claude'|'codex')}>
+          <NativeSelectOption value="codex">Codex</NativeSelectOption><NativeSelectOption value="claude">Claude</NativeSelectOption>
+        </NativeSelect><label>Project command · optional<Input value={command} onChange={e=>setCommand(e.target.value)} placeholder="git diff --cached --check"/></label><label>Earliest start · optional<Input type="datetime-local" value={after} onChange={e=>schedule(e.target.value)}/></label></>}
+      </div>}
+      {type==='plan' && <div className="flex flex-wrap items-center gap-2 text-xs">
+        <NativeSelect aria-label="Agent team" value={crew} onChange={e=>selectCrew(e.target.value)}>
+          <NativeSelectOption value="">Default team</NativeSelectOption>
+          {teams.list.map(c=><NativeSelectOption key={c.name} value={c.name}>{c.name}</NativeSelectOption>)}
+        </NativeSelect><a href="/settings#teams" className="underline">Manage teams</a>
+      </div>}
+      <p className="px-1 text-xs leading-5 text-pretty text-muted-foreground">
+        {!props.defaults ? <>Agents offline. Add a task now or <a href="/settings#agents" className="underline">check agent settings</a>.</> :
+          type === 'board' ? 'Add a task to Ready for someone to pick up.' : type === 'plan' ? 'Review the lead’s plan before the team starts.' :
+          type === 'goal' ? 'One agent works until your check passes or the attempt limit is reached.' : machine ? 'The worker receives all tracked files. Node and npm checks run in offline Docker.' : 'One agent works in a separate copy of your project.'}
+      </p>
+      <div className="flex flex-col rounded-composer border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-foreground/50">
+        <Textarea
+          id={id}
+          aria-label="Describe the work"
+          aria-describedby={`${id}-hint`}
+          value={text}
+          placeholder="Describe the work…"
+          className="max-h-[25dvh] min-h-16 resize-none rounded-none border-0 bg-transparent px-3 pt-2.5 text-field leading-[1.45] shadow-none placeholder:text-faint focus-visible:ring-0 pointer-fine:text-sm"
+          onChange={(event) => {
+            setText(event.target.value)
+            setProblem('')
+          }}
+        />
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-1.5 pb-1.5">
+          <span id={`${id}-hint`} className="order-last ms-auto px-1 text-xs text-muted-foreground empty:hidden">
+            {locked ? 'Locked by ' + text.split(/\s/)[0] : guessed && text && props.defaults ? 'Suggested from your description' : ''}
+          </span>
+          {type !== 'board' && props.defaults && <>
+          <Pick label="Repo" shown={settings.repo ? folderOf(settings.repo) : 'Choose project'} full={settings.repo ?? 'none'}>
+            {(close) => <ProjectPicker current={settings.repo} busy={loadingProject} onBusy={setLoadingProject} onPick={({ repo, base, branches, scripts }) => {
+              if (repo !== settings.repo || base !== settings.base) picked.current = { repo, base }
+              set({ repo, base })
+              setBranches(branches)
+              setScripts(scripts)
+              close()
+            }} />}
+          </Pick>
+          <Pick label="Base" shown={settings.base} locked={loadingProject ? 'Reading project…' : null}>
+            {(close) => <><div className="max-h-40 overflow-auto">{branches.map(base => <button key={base} type="button" className="picker-row" title={base} aria-current={base === settings.base} onClick={() => { set({ base }); close() }}><span className="truncate">{base}</span>{base === settings.base && <Check size={15} className="ml-auto" />}</button>)}</div><TextPick label="Base, a branch or commit" value={settings.base} hint="Each task’s clone starts here." check={(value) => (value && !/\s/.test(value) ? null : 'A branch or commit, with no spaces.')} onPick={(value) => { set({ base: value }); close() }} mono /></>}
+          </Pick>
+          </>}
+        </div>
+      </div>
+      {type === 'goal' && (
+        <Field>
+          <FieldLabel htmlFor={checkId}>Check</FieldLabel>
+          {scripts.length > 0 && <div className="flex flex-wrap gap-1">{scripts.map(name =>
+            <Button key={name} variant="outline" size="sm" onClick={() => setCheck('pnpm run ' + name)}>{name}</Button>)}</div>}
+          <Input id={checkId} value={shownCheck} onChange={(event) => { setProblem(''); setCheck(event.target.value) }} placeholder="pnpm test" className="font-mono" autoComplete="off" spellCheck={false} aria-describedby={`${checkId}-hint`} />
+          <FieldDescription id={`${checkId}-hint`}>A check runs on this Mac outside the sandbox. Leave it blank to ask Lead to plan from your success criteria.</FieldDescription>
+        </Field>
+      )}
+      {type !== 'board' && props.defaults && <details open={outside || settings.access === 'full'}>
+        <summary className="cursor-pointer rounded-md px-1 py-2 pointer-coarse:py-3.5 text-xs text-muted-foreground tabular-nums hover:text-foreground">Advanced · {ACCESS_NAMES[settings.access]} · ${settings.budget} per task · {settings.timeout}</summary>
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs">
+        <Pick label="Access" shown={ACCESS_NAMES[settings.access]} warn={settings.access === 'full'} locked={outside ? FROM_OUTSIDE : null}>
+          {() => <AccessPick value={settings.access} onPick={(access) => set({ access })} />}
+        </Pick>
+        <Pick label="Hosts" shown={settings.hosts.length ? settings.hosts.join(', ') : 'board only'}>
+          {(close) => <TextPick label="Hosts a sandboxed run may reach" value={settings.hosts.join(', ')} hint="Host names, split by commas. The board is always reachable." check={(value) => (value.split(/[\s,]+/).filter(Boolean).every((host) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)) ? null : 'Host names such as registry.npmjs.org.')} onPick={(value) => { set({ hosts: value.split(/[\s,]+/).filter(Boolean) }); close() }} mono />}
+        </Pick>
+        <span className="flex-1" />
+        <Pick label="Budget" shown={`$${settings.budget}`}>
+          {(close) => <TextPick label="Budget, in dollars per task" value={String(settings.budget)} hint="What each task’s run may spend." inputMode="decimal" check={(value) => (Number(value) > 0 && Number.isFinite(Number(value)) ? null : 'A number of dollars above 0.')} onPick={(value) => { set({ budget: Number(value) }); close() }} />}
+        </Pick>
+        <Pick label="Time limit" shown={settings.timeout}>
+          {(close) => <TextPick label="Time limit" value={settings.timeout} hint="As 45m, 2h or 1d: a run stops after it." check={(value) => (DURATION.test(value) ? null : 'A number and s, m, h or d, as 45m.')} onPick={(value) => { set({ timeout: value }); close() }} mono />}
+        </Pick>
+      </div>
+      </details>}
+      <div className="flex flex-wrap items-center justify-end gap-2 @max-[340px]:flex-col @max-[340px]:items-stretch">
+        {(problem || outside) && <div className="min-w-0 basis-full text-sm text-pretty">
+          <p role="status" className={cn('m-0 inline', problem ? 'text-warn' : 'text-muted-foreground')}>{problem || (outside ? FROM_OUTSIDE : '')}</p>
+          {outside && <> <button type="button" className="relative text-link underline underline-offset-2 before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={letGo}>Clear outside text</button></>}
+        </div>}
+        {props.defaults && type !== 'plan' && type !== 'board' && (type !== 'goal' || !!shownCheck.trim()) && <Button variant="ghost" isLoading={sending} disabled={outside || loadingProject} title={outside ? FROM_OUTSIDE : undefined} onClick={() => void ask()}>
+          Ask lead to plan
+        </Button>}
+        <Button title={mac ? '⌘ Enter' : 'Ctrl Enter'} disabled={sending || loadingProject || (!props.defaults && type !== 'board')} aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'} onClick={go}>
+          {type === 'board' ? 'Add task' : type === 'plan' ? 'Create plan' : type === 'goal' && !shownCheck.trim() ? 'Ask lead to plan' : 'Review and start'}
+        </Button>
+      </div>
+      <StartSheet card={sheet} onStarted={started} onClose={() => setSheet(null)} />
+    </div>
+  )
+
+  if (props.inline) return props.open ? (
+    <section aria-label={`New work in #${props.channel}`} className="composer mx-(--composer-gap) mb-(--composer-gap) max-h-[min(70dvh,85%)] shrink-0 overflow-y-auto overscroll-contain rounded-composer border bg-input-bg p-2 shadow-xs">
+      {form}
+    </section>
+  ) : null
+
   return (
     <Modal open={props.open} onOpenChange={(open) => { if (!open) props.onClose() }}>
-      <ModalContent
-        className="sm:max-w-xl"
-        initialFocus={focusField(id)}
-        onKeyDown={(event) => {
-          // ⌘Enter commits the primary action from anywhere in the composer: the sheet for a Task or a Goal. A key the
-          // sheet on top of it has taken is its own.
-          if (event.defaultPrevented || event.key !== 'Enter' || composing(event.nativeEvent) || !(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return
-          event.preventDefault()
-          if (!event.repeat && sheet === null) go()
-        }}
-      >
+      <ModalContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" style={sheet ? { opacity: 0 } : undefined} initialFocus={focusField(id)}>
         <ModalHeader>
-          <ModalTitle>New work in #{props.channel}</ModalTitle>
+          <ModalTitle className="truncate pe-7" title={props.channel}>New work in #{props.channel}</ModalTitle>
         </ModalHeader>
-        <div className="flex flex-col rounded-[calc(var(--radius-xl)-0.625rem)] border bg-input-bg shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-ks-out) focus-within:border-ring focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset">
-          <Textarea
-            id={id}
-            aria-label="Describe the work"
-            aria-describedby={`${id}-hint`}
-            value={text}
-            placeholder="Describe the work…"
-            className="max-h-[40dvh] min-h-24 resize-none rounded-none border-0 bg-transparent px-3 pt-2.5 text-field leading-[1.45] shadow-none placeholder:text-faint focus-visible:ring-0 pointer-fine:text-sm"
-            onChange={(event) => {
-              setText(event.target.value)
-              setProblem('')
-            }}
-            onKeyDown={(event) => {
-              // Enter asks lead to plan; Shift+Enter is a new line, and ⌘Enter is the composer's own (the sheet).
-              if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && !composing(event.nativeEvent)) {
-                event.preventDefault()
-                if (!event.repeat) void ask()
-                return
-              }
-              // Tab steps the type while it isn't locked by a prefix; Shift+Tab still leaves the box.
-              if (event.key !== 'Tab' || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || locked || composing(event.nativeEvent)) return
-              event.preventDefault()
-              setProblem('')
-              setChosen(nextType(type))
-            }}
-          />
-          <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-1.5 pb-1.5">
-            <Button variant="outline" size="xs" aria-label={`Type: ${TYPE_NAMES[type]}${guessed ? ', guessed' : ''}`} aria-describedby={`${id}-chip-hint`} onClick={() => { setProblem(''); if (!locked) setChosen(nextType(type)) }}>
-              {TYPE_NAMES[type]}
-              {guessed && <span className="text-muted-foreground"> · guessed</span>}
-            </Button>
-            <span id={`${id}-hint`} className="px-1 text-xs text-muted-foreground">{locked ? `Locked by /${locked}` : 'Tab changes the type · Shift+Tab to leave'}</span>
-            <span id={`${id}-chip-hint`} className="sr-only">{locked ? `Locked by /${locked} at the start of the text.` : 'Changes the type: Task, Goal, Plan.'}</span>
-            <span aria-live="polite" className="sr-only">{`Type: ${TYPE_NAMES[type]}`}</span>
-            <span className="flex-1" />
-            <Pick label="Repo" shown={settings.repo ? folderOf(settings.repo) : 'none'} full={settings.repo ?? 'none'}>
-              {(close) => <TextPick label="Repo, a full path" value={settings.repo ?? ''} hint="The repository the work clones, by its full path." check={(value) => (value.startsWith('/') ? null : 'A full path, starting with /.')} onPick={(value) => { set({ repo: value }); close() }} mono />}
-            </Pick>
-            <Pick label="Base" shown={settings.base}>
-              {(close) => <TextPick label="Base, a branch or commit" value={settings.base} hint="Each task’s clone starts here." check={(value) => (value && !/\s/.test(value) ? null : 'A branch or commit, with no spaces.')} onPick={(value) => { set({ base: value }); close() }} mono />}
-            </Pick>
-          </div>
-        </div>
-        {type === 'goal' && (
-          <Field>
-            <FieldLabel htmlFor={checkId}>Check</FieldLabel>
-            <Input id={checkId} value={shownCheck} onChange={(event) => { setProblem(''); setCheck(event.target.value) }} placeholder="pnpm test" className="font-mono" autoComplete="off" spellCheck={false} aria-describedby={`${checkId}-hint`} />
-            <FieldDescription id={`${checkId}-hint`}>The command that passes once the work is done. It runs on this Mac, outside the sandbox.</FieldDescription>
-          </Field>
-        )}
-        <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs">
-          <Pick label="Access" shown={ACCESS_NAMES[settings.access]} warn={settings.access === 'full'} locked={outside ? FROM_OUTSIDE : null}>
-            {() => <AccessPick value={settings.access} onPick={(access) => set({ access })} />}
-          </Pick>
-          <Pick label="Hosts" shown={settings.hosts.length ? settings.hosts.join(', ') : 'board only'}>
-            {(close) => <TextPick label="Hosts a sandboxed run may reach" value={settings.hosts.join(', ')} hint="Host names, split by commas. The board is always reachable." check={(value) => (value.split(/[\s,]+/).filter(Boolean).every((host) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)) ? null : 'Host names such as registry.npmjs.org.')} onPick={(value) => { set({ hosts: value.split(/[\s,]+/).filter(Boolean) }); close() }} mono />}
-          </Pick>
-          <span className="flex-1" />
-          <Pick label="Budget" shown={`$${settings.budget}`}>
-            {(close) => <TextPick label="Budget, in dollars per task" value={String(settings.budget)} hint="What each task’s run may spend." inputMode="decimal" check={(value) => (Number(value) > 0 && Number.isFinite(Number(value)) ? null : 'A number of dollars above 0.')} onPick={(value) => { set({ budget: Number(value) }); close() }} />}
-          </Pick>
-          <Pick label="Time limit" shown={settings.timeout}>
-            {(close) => <TextPick label="Time limit" value={settings.timeout} hint="As 45m, 2h or 1d: a run stops after it." check={(value) => (DURATION.test(value) ? null : 'A number and s, m, h or d, as 45m.')} onPick={(value) => { set({ timeout: value }); close() }} mono />}
-          </Pick>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-0 flex-1 text-sm text-pretty">
-            <p role="status" className={cn('m-0 inline', problem ? 'text-warn' : 'text-muted-foreground')}>{problem || (outside ? FROM_OUTSIDE : '')}</p>
-            {outside && <> <button type="button" className="relative text-link underline underline-offset-2 before:absolute before:-inset-x-1 before:-inset-y-2.5" onClick={letGo}>Clear outside text</button></>}
-          </div>
-          <Button variant="outline" aria-keyshortcuts="Enter" isLoading={sending} disabled={outside} title={outside ? FROM_OUTSIDE : undefined} onClick={() => void ask()}>
-            Ask lead to plan
-            <Kbd aria-hidden><CornerDownLeft /></Kbd>
-          </Button>
-          <Button aria-keyshortcuts={mac ? 'Meta+Enter' : 'Control+Enter'} onClick={go}>
-            Start as {TYPE_NAMES[type]}
-            <Kbd aria-hidden className="bg-primary-foreground/15 text-primary-foreground">{mac ? '⌘' : 'Ctrl'}<CornerDownLeft /></Kbd>
-          </Button>
-        </div>
-        <StartSheet card={sheet} onStarted={started} onClose={() => setSheet(null)} />
+        {form}
       </ModalContent>
     </Modal>
   )
@@ -250,15 +345,16 @@ function Pick(props: { label: string; shown: string; full?: string; warn?: boole
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        render={<Button variant="ghost" size="xs" tone="quiet" className="max-w-full min-w-0 font-normal" />}
+        render={<Button variant="ghost" size="sm" tone="quiet" className="max-w-full min-w-0 font-normal pointer-coarse:h-(--tap)" />}
         disabled={!!props.locked}
         aria-label={`${props.label}: ${props.full ?? props.shown}${props.locked ? `. ${props.locked}` : ''}`}
         title={props.locked ?? props.full ?? props.shown}
       >
-        <span className="text-muted-foreground">{props.label.toLowerCase()}</span>
+        {props.label === 'Repo' ? <Folder /> : props.label === 'Base' ? <GitBranch /> : <span className="text-muted-foreground">{props.label}</span>}
         <span className={cn('truncate', props.warn && 'text-destructive')}>{props.shown}</span>
+        <ChevronDown aria-hidden className="size-3" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80">{open && props.children(() => setOpen(false))}</PopoverContent>
+      <PopoverContent align="start" className={projectPopover}>{open && props.children(() => setOpen(false))}</PopoverContent>
     </Popover>
   )
 }
