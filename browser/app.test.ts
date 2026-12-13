@@ -462,6 +462,8 @@ describe('the page', () => {
     it('makes a task from the page, ready or parked', async () => {
       const page = await open('/?c=work&v=board')
       await page.getByRole('button', { name: 'New task in Backlog' }).click()
+      const close = page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })
+      await expect.poll(() => close.evaluate(el => [el.offsetWidth, el.offsetHeight])).toEqual([28, 28])
       await page.getByRole('dialog').getByLabel('What needs doing').fill('write the release notes')
       await page.getByRole('dialog').getByRole('button', { name: 'Park in backlog' }).click()
       await column(page, 'Backlog').getByRole('option', { name: /write the release notes/ }).waitFor()
@@ -859,6 +861,8 @@ describe('the page', () => {
       await page.getByRole('button', { name: 'New channel' }).tap()
       const name = page.getByRole('textbox', { name: 'Name' })
       await name.waitFor()
+      const close = page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })
+      await expect.poll(() => close.evaluate(el => [el.offsetWidth, el.offsetHeight])).toEqual([44, 44])
       // Focus is on the dialog, not in the field.
       await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('dialog')
       expect(await name.evaluate((el) => el === document.activeElement)).toBe(false)

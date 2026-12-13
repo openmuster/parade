@@ -258,6 +258,14 @@
   .animate-rise { animation: fade 220ms var(--ease); }
 }
 
+/* Keep the modal close icon centered while matching compact toolbar targets. */
+button[data-slot='modal-close'] {
+  width: var(--ks-control-sm);
+  height: var(--ks-control-sm);
+  top: calc(var(--spacing) * 4 + (var(--ks-control-xs) - var(--ks-control-sm)) / 2);
+  inset-inline-end: calc(var(--spacing) * 4 + (var(--ks-control-xs) - var(--ks-control-sm)) / 2);
+}
+
 /* The palette and the shortcut sheet open on a keystroke many times a day: there at once, and gone at once. */
 .palette[data-slot='modal-content'], .palette-overlay, .keys[data-slot='modal-content'], .keys-overlay { transition: none; }
 
