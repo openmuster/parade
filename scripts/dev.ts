@@ -83,12 +83,14 @@ if (env.PARADE_DESKTOP && !env.MUSTER_URL) {
 const controller = randomBytes(16).toString('hex')
 if (waking) childEnv.PARADE_CONTROLLER = controller
 const children = new Set<ChildProcess>()
+let page: ChildProcess | undefined
 let host: ChildProcess | undefined
 const startHost = () => start('the host', [process.execPath, join(ROOT, 'host.ts')])
 const start = (name: string, words: string[]): void => {
   const child = spawn(words[0]!, words.slice(1), { cwd: ROOT, env: childEnv as NodeJS.ProcessEnv, stdio: 'inherit' })
   children.add(child)
   if (name === 'the host') host = child
+  else page = child
   child.on('exit', (code) => {
     children.delete(child)
     if (host === child) {
@@ -107,6 +109,15 @@ const stop = (code: number): void => {
   stopping = true
   work.close()
   for (const child of children) child.kill('SIGTERM')
+  // A draining Next server can retain browser sockets indefinitely. Reap only
+  // this launcher's own web child before the launcher exits. Never kill agents.
+  const web = page
+  if (web && children.has(web)) {
+    const deadline = setTimeout(() => {
+      if (children.has(web)) web.kill('SIGKILL')
+    }, 3000)
+    web.once('exit', () => clearTimeout(deadline))
+  }
   setTimeout(() => process.exit(code), 6000).unref()
   Promise.all([...children].map((child) => new Promise((done) => (child.exitCode !== null ? done(null) : child.once('exit', done))))).then(() => process.exit(code))
 }

@@ -1,5 +1,8 @@
+import { liveResponses, shutdown } from '@/lib/live-response'
 import { activityDir, follow } from '@/lib/activity'
 import { refused } from '@/lib/guard'
+
+const respond = liveResponses(shutdown)
 
 export const dynamic = 'force-dynamic'
 
@@ -9,7 +12,5 @@ export async function GET(request: Request): Promise<Response> {
   if (no) return no
   const thread = Number(new URL(request.url).searchParams.get('t'))
   if (!Number.isInteger(thread) || thread < 1) return new Response('Which thread?', { status: 400 })
-  return new Response(follow(activityDir(), thread, { signal: request.signal }), {
-    headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store, no-transform', 'x-accel-buffering': 'no' },
-  })
+  return respond(request, (signal, once) => follow(activityDir(), thread, { signal, once }))
 }

@@ -1,4 +1,5 @@
 'use client'
+import { watchEvents } from '@/lib/watch-events'
 import { NativeSelect, NativeSelectOption } from '@keystoneui/react/native-select'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
@@ -242,47 +243,26 @@ export function App() {
     return () => clearTimeout(again)
   }, [state.blocked, load])
 
-  // The feed says only that something landed; the page then reads the view again. A browser connects again by
-  // itself after a drop, but gives up on an answer that isn't a stream (a refusal, a proxy's error page): then
-  // the page opens a new one, after a second and then less often, and its `hello` reads what was missed.
+  // Compare cursors so a short poll of a quiet board never reloads the full view.
   useEffect(() => {
     if (!view || !state.snapshot) return
-    const initialCursor = state.snapshot.cursor
-    let firstHello = true
-    let feed: EventSource | undefined
-    let wait = 1000
-    let reopen: ReturnType<typeof setTimeout> | undefined
-    const again = () => current.current && void load(current.current)
-    const connect = () => {
-      if (document.hidden) return
-      const opened = (feed = new EventSource('/api/feed'))
-      opened.addEventListener('hello', (event) => {
-        wait = 1000
+    let cursor = String(state.snapshot.cursor)
+    let missed = false
+    const update = (event: MessageEvent) => {
+      if ((missed || cursor !== event.lastEventId) && current.current) void load(current.current)
+      cursor = event.lastEventId
+      missed = false
+    }
+    return watchEvents('/api/feed', source => {
+      source.addEventListener('hello', (event: MessageEvent) => {
         dispatch({ type: 'live', live: true })
-        if (!firstHello || event.lastEventId !== String(initialCursor)) again()
-        firstHello = false
+        update(event)
       })
-      opened.addEventListener('news', again)
-      opened.onerror = () => {
-        dispatch({ type: 'live', live: false })
-        if (opened !== feed || opened.readyState !== EventSource.CLOSED) return
-        reopen = setTimeout(connect, wait)
-        wait = Math.min(wait * 2, 15_000)
-      }
-    }
-    const visibility = () => {
-      clearTimeout(reopen)
-      feed?.close()
-      feed = undefined
-      connect()
-    }
-    document.addEventListener('visibilitychange', visibility)
-    connect()
-    return () => {
-      document.removeEventListener('visibilitychange', visibility)
-      clearTimeout(reopen)
-      feed?.close()
-    }
+      source.addEventListener('news', update)
+    }, () => {
+      missed = true
+      dispatch({ type: 'live', live: false })
+    })
     // Opens the feed again only when whether there is a view, or `load`, changes; not on every new view.
   }, [view === null, !!state.snapshot, load])
 

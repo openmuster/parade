@@ -463,7 +463,7 @@ describe('the page', () => {
       const page = await open('/?c=work&v=board')
       await page.getByRole('button', { name: 'New task in Backlog' }).click()
       const close = page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })
-      await expect.poll(() => close.evaluate(el => [el.offsetWidth, el.offsetHeight])).toEqual([28, 28])
+      await expect.poll(() => close.evaluate(el => [el.getBoundingClientRect().width, el.getBoundingClientRect().height])).toEqual([28, 28])
       await page.getByRole('dialog').getByLabel('What needs doing').fill('write the release notes')
       await page.getByRole('dialog').getByRole('button', { name: 'Park in backlog' }).click()
       await column(page, 'Backlog').getByRole('option', { name: /write the release notes/ }).waitFor()
@@ -862,7 +862,7 @@ describe('the page', () => {
       const name = page.getByRole('textbox', { name: 'Name' })
       await name.waitFor()
       const close = page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })
-      await expect.poll(() => close.evaluate(el => [el.offsetWidth, el.offsetHeight])).toEqual([44, 44])
+      await expect.poll(() => close.evaluate(el => [el.getBoundingClientRect().width, el.getBoundingClientRect().height])).toEqual([44, 44])
       // Focus is on the dialog, not in the field.
       await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('dialog')
       expect(await name.evaluate((el) => el === document.activeElement)).toBe(false)
@@ -1818,6 +1818,34 @@ describe('layout: the split, days, pictures and the feed', () => {
     await page.getByRole('region', { name: 'New work in #dev' }).waitFor()
     expect(await page.getByRole('dialog').count()).toBe(0)
     await page.close()
+  })
+
+  it('keeps Settings responsive with multiple live threads in the same browser', async () => {
+    const context = await browser.newContext()
+    const root = await team.post({ channel: 'many-tabs', text: 'Multi-tab check' })
+    try {
+      const tabs: Page[] = []
+      for (let i = 0; i < 5; i++) {
+        const tab = await context.newPage()
+        tabs.push(tab)
+        await tab.goto(`${url}/?c=many-tabs&t=${root.id}`, { timeout: 8000 })
+        await tab.getByRole('combobox', { name: 'Reply…' }).waitFor({ timeout: 8000 })
+        await tab.locator('.live.on:visible').first().waitFor({ timeout: 8000 })
+      }
+      const settings = await context.newPage()
+      await settings.goto(url + '/settings', { timeout: 8000 })
+      await settings.getByRole('button', { name: 'Add machine' }).waitFor({ timeout: 8000 })
+      const record = recorder(activityFile(join(dir, 'state', 'activity'), root.id, 'claude'))
+      record({ kind: 'start', resumed: false })
+      const cards = tabs.map(tab => tab.getByRole('group', { name: 'Claude is working' }))
+      await Promise.all(cards.map(card => card.waitFor({ timeout: 8000 })))
+      record({ kind: 'done', ok: true })
+      await Promise.all(cards.map(card => card.waitFor({ state: 'hidden', timeout: 8000 })))
+      await team.as('writer').reply({ to: root.id, text: 'Every tab gets the update' })
+      await Promise.all(tabs.map(tab => tab.getByText('Every tab gets the update', { exact: true }).first().waitFor({ timeout: 8000 })))
+    } finally {
+      await context.close()
+    }
   })
 
   it('keeps the channel\'s tabs still while the feed badge beside them changes its words', async () => {
