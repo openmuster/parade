@@ -40,11 +40,17 @@ A filename in backticks stays part of the description. Choose an available proje
 
 ## Run a mixed swarm
 
-Choose **Swarm** and ask Claude to plan two to eight independent tasks touching separate files. On the proposal, select **Use Codex workers with Claude review**. This requires a signed-in Codex CLI on the host. Select sandboxed access and leave extra hosts empty. Codex limits writes but can read local files and access any network host. Inspect each check before starting. The host runs approved checks outside the worker sandbox.
+1. In **Settings → Agent teams**, save the roles in task order. Choose Claude or Codex for each worker. For a pair of Codex implementers, you can also use **Use Codex workers with Claude review** on a local proposal.
+2. In a channel, choose **New work → Swarm**, select the **Agent team** and ask Claude to plan two to eight independent tasks touching separate files. Use the shared brief for instructions that apply to every task. Choose **Create plan**.
+3. On the proposal, check **Worker team** and expand each role to verify its model. Keep sandboxed access and leave extra hosts empty. Local Codex needs a signed-in CLI and can read local files and access the network. The Mac runs approved local checks outside the sandbox.
+4. For [paired machines](../04-reference/01-settings.md), match **Machine 1**, **Machine 2** and so on to the tasks. Choose a specific machine for each to guarantee placement. Auto can choose the same worker twice. Check the repository before sending all tracked files. Add an optional **Project command** per task. Remote Node and npm checks run offline in Docker.
+5. Check the budget and start the run. Keep the coordinator online, including for a scheduled start.
 
 Tasks queue behind the host’s concurrency limit. The time limit applies to each launch. Codex has no dollar cap. After three automatic launches of a task, **Restart** permits one additional launch.
 
 Once all tasks finish, open **Changes**. Select **Review with Claude** to send the briefs and combined diff for a read-only review with a $1 budget. Inspect every file. After a pass, **Approve combined diff** records your approval of those exact commits. Merging remains separate. Overlapping paths, protected files, incomplete patches and snapshots over 256 KiB need separate review.
+
+Choose **Check integration** to check conflicts, whitespace and file contents. Once the review passes, every file has been opened, and you have approved the diff and checked integration, choose **Merge into main** (or your target branch) and **Confirm local merge**. This changes only the local repository.
 
 ## Follow the work
 

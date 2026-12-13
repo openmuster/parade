@@ -7,6 +7,19 @@ description: Every environment variable parade reads, with its default.
 
 Open the gear in the board sidebar to choose a theme. Parade keeps the selection in this browser. Muster Black is the default. The picker also includes the 41 built-in Rex themes.
 
+## Multiple tabs and restarts
+
+Leave tabs open during a web service restart. Visible tabs reconnect and
+refresh their data. Hidden tabs release live connections and catch up when
+you return. Parade limits persistent connections to two board feeds and
+two thread activity streams per server. Additional readers refresh about
+once a second. A brief delay in a busy browser is expected.
+
+After upgrading from a version that kept connections open, reload old tabs
+once. If a browser asks for the key, use **Open Parade.webloc** on the Mac
+that runs Parade. Keep that shortcut private. **Reconnect** in Settings
+checks the agent host when the web page itself is reachable.
+
 ## Variables
 
 | Variable | Default | What it does |

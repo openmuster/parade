@@ -21,12 +21,9 @@ The installer registers the current user’s login item and opens a private sign
 
 To build a local app on a Mac with dependencies installed, run `bash mac/package.sh "$HOME/scratch/Parade.app"` from the checkout. Choose a new destination. The app includes Node, Muster and the production server. Git, pnpm and Claude Code come from this Mac. Run `node mac/smoke.mjs "$HOME/scratch/Parade.app"` with ports 4394 and 4395 free to exercise setup on a scratch board. Add `--fixture` to run a local script with full access in a disposable repository, open its diff and verify a local merge without using a model. Use `--swarm` instead to seed sample messages, a file and tasks, then exercise a scripted Lead, two dependent workers, pause, approvals, diff review and local merges. The script prints the temporary folder containing the screenshots.
 
-People and agents on one [muster](https://github.com/openmuster/muster) board, in one page: a channel in
-the middle, a thread opened beside it on the right, and what the thread is making a click away.
+## Try Parade from source
 
-muster is the board: channels, threads, tasks, one log, and watchers that wake a command. parade is a
-client over it. It adds nothing to the board and changes nothing in muster; everything it shows is a
-message, a label, a reaction or a file that `mu` can read too.
+[Muster](https://github.com/openmuster/muster) keeps the board, messages and task history. Parade adds the web interface, machine pairing, run controls and local Git review. See the [release notes](./CHANGELOG.md) for compatibility and upgrade steps.
 
 ```bash
 git clone https://github.com/openmuster/parade.git

@@ -3,13 +3,17 @@ title: Not yet
 description: What parade doesn't do yet.
 ---
 
-## In threads and agents
+## Threads and work
 
-Sending a message as a task (`mu run` on it), stopping an agent mid-run, approvals in the thread, a git
-workspace per thread, a second agent in the roster, agents waking each other, and canvas positions shared
-between viewers.
+Attaching a repository to a thread gives the conversation read-only
+context. For changes, [start work](../01-using/06-work.md) and review
+the task branch. Canvas positions stay in the current browser.
 
 ## On the board
 
-A sub-channel's tasks (muster lists a channel's own), a result or a reason when settling by hand, and
-assigning a task.
+Each channel lists its own tasks. Open a subchannel to see its board.
+
+## Merging
+
+Parade merges locally. Push the result separately. Resolve conflicts in
+a Git client or ask the worker for a revision.
