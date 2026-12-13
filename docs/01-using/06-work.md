@@ -48,9 +48,18 @@ A filename in backticks stays part of the description. Choose an available proje
 
 Tasks queue behind the host’s concurrency limit. The time limit applies to each launch. Codex has no dollar cap. After three automatic launches of a task, **Restart** permits one additional launch.
 
-Once all tasks finish, open **Changes**. Select **Review with Claude** to send the briefs and combined diff for a read-only review with a $1 budget. Inspect every file. After a pass, **Approve combined diff** records your approval of those exact commits. Merging remains separate. Overlapping paths, protected files, incomplete patches and snapshots over 256 KiB need separate review.
+Once all tasks finish, open **Changes**. Select **Review with Claude** to send the briefs and combined diff for a read-only review with a $1 budget. Inspect every file. After a pass, **Approve combined diff** records your approval of those exact commits. Merging remains separate. Protected files, incomplete patches and snapshots over 256 KiB need separate review.
 
 Choose **Check integration** to check conflicts, whitespace and file contents. Once the review passes, every file has been opened, and you have approved the diff and checked integration, choose **Merge into main** (or your target branch) and **Confirm local merge**. This changes only the local repository.
+
+## Resolve a shared file before merging
+
+When multiple workers edit the same text file, open **Changes → Combined diff** before merging any task. Parade compares each version with the original. It combines independent edits automatically and shows the original and each competing edit for each conflict. The worker list still shows each original patch.
+
+1. Check the task numbers. For two writers, **Ours** is the first worker on that file. **Theirs** is the second. **Keep both** puts their conflicting lines in that order. For more writers, select a task number or **Keep all** to combine distinct replacements in task order. Inspect the result, especially when a worker removed lines. Edits outside the conflict stay in place.
+2. Select a version or **Resolve with AI**. Claude receives the task briefs and all versions of this hunk, with a $1 limit per request. Inspect or edit the suggested result. **Apply resolution** saves the preview locally and invalidates earlier review.
+3. After the last choice Parade checks the combined tree without changing the checkout. Open every file and choose **Review with Claude**. A pass triggers another integration check. Worker commands checked the original branches and do not rerun on the combined tree.
+4. Choose **Approve combined diff**, then confirm the local merge. A changed target or worker branch requires fresh review. For incompatible modes or deletion conflicts, request a revision against the latest target.
 
 ## Follow the work
 
