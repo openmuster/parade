@@ -125,7 +125,7 @@ export function Connect(props: { channels: string[]; here: string | null }) {
 
   return (
     <>
-      <Button variant="outline" size="xs" tone="quiet" className="connect-agent" onClick={() => { setJudged(false); setOpen(true) }}>
+      <Button variant="outline" tone="quiet" className="connect-agent" onClick={() => { setJudged(false); setOpen(true) }}>
         <Plug data-icon="inline-start" /> Connect an agent
       </Button>
       <Modal open={open} onOpenChange={(next) => (next ? (setJudged(false), setOpen(true)) : close())}>

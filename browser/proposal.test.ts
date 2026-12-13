@@ -136,14 +136,19 @@ describe('the proposal card', () => {
     await card(page).getByLabel('Budget, $ a task').fill('8')
     await card(page).getByRole('button', { name: 'Done' }).click()
     await card(page).getByText('$8 a task').waitFor()
-    expect((await team.readThread({ id: root })).replies[0]!.text).toContain('"budget": 5')
+    const proposal = (await team.readThread({ id: root })).replies[0]!
+    expect(proposal.text).toContain('"budget": 5')
 
+    for (const name of ['Start', 'Edit', 'Ask lead', 'Details']) {
+      expect(await card(page).getByRole('button', { name, exact: true }).evaluate(el => el.getBoundingClientRect().height)).toBe(32)
+    }
     // Start asks the server for the sheet of the card as edited, in the work's channel and thread.
     await card(page).getByRole('button', { name: 'Start' }).click()
     await page.getByRole('dialog', { name: 'Start sheet' }).waitFor()
     await expect.poll(() => sent.sheet.length).toBe(1)
     expect(sent.sheet[0]).toEqual({
       card: {
+        proposalId: proposal.id, ownerApproval: true,
         title: 'Show who signed each change', channel, thread: root, repo: '/src/app', base: 'main', access: 'sandboxed', hosts: ['registry.npmjs.org'], budget: 8, timeout: '45m', questions: 'lead',
         tasks: [{ text: 'Step 1\n\nDo step 1, all of it.', worker: 'worker', check: 'pnpm test --filter keys' }, { text: 'Step 2\n\nDo step 2, all of it.', worker: 'worker', check: null }],
       },

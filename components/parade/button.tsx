@@ -31,7 +31,10 @@ export function buttonVariants({ tone, shape, ...rest }: Parameters<typeof keyst
   return cn(keystoneButtonVariants(rest), looks({ tone, shape }))
 }
 
-/** Keystone's Button, with parade's `tone="quiet"` and `shape="pill"`. Everything else is Keystone's. */
+/**
+ * Default actions and confirmations are 32px. Use sm and icon-sm for compact
+ * toolbars (28px). Both grow to 44px for touch through the control tokens.
+ */
 export function Button({ tone, shape, className, ...props }: ComponentProps<typeof KeystoneButton> & Looks) {
   return <KeystoneButton className={mergeClassName(looks({ tone, shape }), className)} {...props} />
 }

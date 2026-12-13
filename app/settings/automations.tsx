@@ -31,10 +31,10 @@ export function Automations(){
     }catch(e){say((e as Error).message)}finally{lock(false)}
   }
   const remove=(id:string|number,action:string)=>confirm===String(id)?
-    <><Button size="sm" disabled={busy} onClick={()=>act({action,id})}>Confirm removal</Button><Button size="sm" variant="ghost" onClick={()=>ask(undefined)}>Keep</Button></>:
-    <Button size="sm" variant="ghost" onClick={()=>ask(String(id))}>Remove</Button>
+    <><Button disabled={busy} onClick={()=>act({action,id})}>Confirm removal</Button><Button variant="ghost" onClick={()=>ask(undefined)}>Keep</Button></>:
+    <Button variant="ghost" onClick={()=>ask(String(id))}>Remove</Button>
   return <section id="automations" className="my-6 space-y-3 rounded-xl border bg-panel p-4 text-sm">
-    <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Automations</h2><Button variant="ghost" size="sm" onClick={refresh}>Refresh rules</Button></div>
+    <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Automations</h2><Button variant="ghost" onClick={refresh}>Refresh rules</Button></div>
     {data && <>
       {data.schedules.map(s=><div className="flex flex-wrap items-center gap-2 border-t py-2" key={s.id}>
         <div className="min-w-0 flex-1"><p className="truncate">#{s.channel} · {s.text}</p><p className="text-xs text-muted-foreground">{s.cron||'Once'} · {new Date(s.next).toLocaleString()}</p></div>
@@ -50,7 +50,7 @@ export function Automations(){
       {data.rules.map(r=><div key={r.id} className="flex flex-wrap items-center gap-2 border-t py-2">
         <div className="min-w-0 flex-1">{r.kind} → #{r.channel} · {r.creates}
           <code className="block break-all text-xs text-muted-foreground">http://127.0.0.1:4315/events/{r.id}</code>
-        </div><Button variant="outline" size="sm" disabled={busy} onClick={()=>act({action:'toggle',id:r.id})}>{r.enabled?'Pause':'Resume'}</Button>{remove(r.id,'delete')}
+        </div><Button variant="outline" disabled={busy} onClick={()=>act({action:'toggle',id:r.id})}>{r.enabled?'Pause':'Resume'}</Button>{remove(r.id,'delete')}
       </div>)}
       <form className="grid gap-3 border-t pt-3 sm:grid-cols-2" onSubmit={e=>{
         e.preventDefault()

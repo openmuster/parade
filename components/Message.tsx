@@ -73,7 +73,7 @@ function ReactPicker({ message, me, react }: { message: Message; me: string; rea
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" tone="quiet" aria-label="React" className={cn('-my-1.5 self-center', hover)} />}>
+      <PopoverTrigger render={<Button variant="ghost" size="icon-sm" tone="quiet" aria-label="React" className={cn('-my-1.5 self-center', hover)} />}>
         <SmilePlus />
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-auto flex-row gap-0.5 rounded-full p-0.5" aria-label="React">
@@ -105,7 +105,7 @@ function MessageMenu({ message, mine, onEdit, onDelete, onUnread }: { message: M
   const [after, setAfter] = useState<'trigger' | 'none'>('trigger')
   return (
     <DropdownMenu onOpenChange={(open: boolean) => { if (open) setAfter('trigger') }}>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" tone="quiet" aria-label="Message actions" className={cn('-my-1.5 self-center', hover)} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Message actions" className={cn('-my-1.5 self-center', hover)} />}>
         <Ellipsis />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48" finalFocus={after === 'trigger'}>
@@ -160,8 +160,8 @@ function Editing({ message, members, change, done }: { message: Message; members
         }}
       />
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Button size="xs" shape="pill" disabled={draft.trim() === ''} isLoading={saving} onClick={() => void save()}>Save</Button>
-        <Button size="xs" variant="ghost" shape="pill" onClick={done}>Cancel</Button>
+        <Button shape="pill" disabled={draft.trim() === ''} isLoading={saving} onClick={() => void save()}>Save</Button>
+        <Button variant="ghost" shape="pill" onClick={done}>Cancel</Button>
         <span className="max-md:pointer-coarse:hidden">Enter to save, Escape to cancel</span>
       </div>
     </div>

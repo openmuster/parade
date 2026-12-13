@@ -77,7 +77,7 @@ export function Activity({ forMe, members, onOpen, onAnswer, works,review }: { o
                 <h2 className="mx-2.5 mb-1 flex items-baseline gap-2 text-xs font-medium tracking-[0.06em] text-warn uppercase">
                   Needs your answer <span className="font-normal tabular-nums">{value.questions.length}</span>
                 </h2>
-                {eligible.length > 1 && <Button size="sm" variant="outline" onClick={() => setChoices(eligible)}>Answer multiple</Button>}
+                {eligible.length > 1 && <Button variant="outline" onClick={() => setChoices(eligible)}>Answer multiple</Button>}
               </div>
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {value.questions.map((question) => {

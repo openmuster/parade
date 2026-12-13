@@ -48,7 +48,7 @@ export function Repository({ channel, children }: { channel: string; children: R
         {error ? (
           <>
             <span role="alert">{error}</span>
-            <Button variant="ghost" size="sm" onClick={refresh}>
+            <Button variant="ghost" onClick={refresh}>
               Retry
             </Button>
           </>

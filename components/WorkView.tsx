@@ -146,7 +146,7 @@ function Progress({ work, actions, down }: { work: WorkSummary; actions: Omit<Wo
         {!complete && !work.closed && Number.isFinite(elapsed) && <span>{Math.floor(elapsed / 60)}m {elapsed % 60}s</span>}
       </>}
       {down ? <a href={`/settings?c=${encodeURIComponent(work.channel)}&v=work&w=${encodeURIComponent(work.id)}${work.thread ? `&t=${work.thread}` : ''}#agents`} className={`ml-auto inline-flex items-center underline ${!complete && !work.closed ? 'h-8' : ''}`}>Check service</a> : !work.closed && !complete &&
-        <Button size="sm" variant="outline" className="ml-auto h-8" disabled={busy} onClick={pause}>{work.paused ? 'Resume queue' : 'Pause queue'}</Button>}
+        <Button variant="outline" className="ml-auto" disabled={busy} onClick={pause}>{work.paused ? 'Resume queue' : 'Pause queue'}</Button>}
     </div>
     {!complete && <div role="progressbar" aria-label="Tasks complete" aria-valuenow={done} aria-valuemax={work.tasks.length} className="h-1 overflow-hidden rounded-full bg-muted">
       <div className="h-full rounded-full bg-foreground/50" style={{width: (done / work.tasks.length) * 100 + '%'}}/>

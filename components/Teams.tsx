@@ -54,11 +54,11 @@ export function Teams(){
   return <section id="teams" className="my-6 space-y-3 rounded-xl border bg-panel p-4 text-sm">
     <h2 className="text-lg font-semibold">Agent teams</h2>
     <p className="text-muted-foreground">Claude plans and reviews. Workers take tasks in order, repeating as needed. Skills are instructions for the worker. All workers run sandboxed.</p>
-    <div className="flex flex-wrap gap-2">{data.list.map(c=><Button key={c.name} size="sm" variant="outline" onClick={()=>edit(c)}>{c.name}</Button>)}<Button size="sm" variant="ghost" onClick={()=>edit(defaultCrew())}>New team</Button></div>
+    <div className="flex flex-wrap gap-2">{data.list.map(c=><Button key={c.name} variant="outline" onClick={()=>edit(c)}>{c.name}</Button>)}<Button variant="ghost" onClick={()=>edit(defaultCrew())}>New team</Button></div>
     <div className="grid gap-2 sm:grid-cols-3">{(['name','planner','reviewer'] as const).map((field,i)=><label key={field}>{['Team name','Planning model','Review model'][i]}<Input value={crew[field]} placeholder={i?'Claude default':'Frontend'} onChange={e=>edit({...crew,[field]:e.target.value})}/></label>)}</div>
     {crew.seats.map((s,i)=><fieldset key={i} className="border-t py-2">
       <SeatFields index={i} seat={s} edit change={seat=>edit({...crew,seats:crew.seats.map((v,j)=>i===j?seat:v)})}/>
-      {crew.seats.length>1&&<Button size="sm" variant="ghost" onClick={()=>edit({...crew,seats:crew.seats.filter((_,j)=>i!==j)})}>Remove worker</Button>}
+      {crew.seats.length>1&&<Button variant="ghost" onClick={()=>edit({...crew,seats:crew.seats.filter((_,j)=>i!==j)})}>Remove worker</Button>}
     </fieldset>)}
     <div className="flex flex-wrap gap-2"><Button disabled={busy||!crew.name.trim()} onClick={()=>save()}>{data.list.some(c=>c.name===crew.name)?'Update team':'Save team'}</Button>
       <Button variant="outline" disabled={crew.seats.length>=8} onClick={()=>edit({...crew,seats:[...crew.seats,emptySeat()]})}>Add worker</Button>

@@ -87,7 +87,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
   const press = (name: string, label: string, todo: () => Promise<unknown>, extra: { variant?: 'default' | 'outline' | 'destructive'; off?: string | null } = {}) => {
     const off = why ?? extra.off ?? null
     return (
-      <Button size="sm" variant={extra.variant ?? 'default'} disabled={off !== null || busy !== null} isLoading={busy === name} title={off ?? undefined} aria-describedby={off !== null ? `${named}-off` : undefined} onClick={run(name, todo)}>
+      <Button variant={extra.variant ?? 'default'} disabled={off !== null || busy !== null} isLoading={busy === name} title={off ?? undefined} aria-describedby={off !== null ? `${named}-off` : undefined} onClick={run(name, todo)}>
         {label}
       </Button>
     )
@@ -123,8 +123,8 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
     case 'needs':
       facts = task.hold && task.asked === undefined ? `held: ${task.hold}` : 'asks you'
       factsWhole = facts as string
-      if (preview && task.asked === undefined) main = <Button size="sm" variant="outline" aria-expanded={diffOpen} onClick={() => setDiffOpen(!diffOpen)}>View diff</Button>
-      else if (task.asked === undefined) main = <Button size="sm" variant="outline" onClick={() => actions.openTask(task.id)}>Open the thread</Button>
+      if (preview && task.asked === undefined) main = <Button variant="outline" aria-expanded={diffOpen} onClick={() => setDiffOpen(!diffOpen)}>View diff</Button>
+      else if (task.asked === undefined) main = <Button variant="outline" onClick={() => actions.openTask(task.id)}>Open the thread</Button>
       break
     case 'checkFailed':
       facts = <>attempt {task.attempt} of {task.attempts}{task.check ? <> · <code className="font-mono">{task.check}</code></> : null}</>
@@ -147,7 +147,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
       // A read, not an action: on with the host down too. Review remains available while the host is down.
       note = task.branch ? null : "The host hasn’t seen this task’s branch yet, so there is no diff to show."
       main = (
-        <Button size="sm" variant="outline" disabled={note !== null} title={note ?? undefined} aria-describedby={note !== null ? `${named}-off` : undefined} aria-expanded={diffOpen} onClick={() => setDiffOpen(!diffOpen)}>
+        <Button variant="outline" disabled={note !== null} title={note ?? undefined} aria-describedby={note !== null ? `${named}-off` : undefined} aria-expanded={diffOpen} onClick={() => setDiffOpen(!diffOpen)}>
           {diffOpen ? 'Hide diff' : 'View diff'}
         </Button>
       )
@@ -171,7 +171,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
         <TaskStats task={task.id} />
         {task.branch && <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><GitBranch className="size-3.5 shrink-0"/>{facts}</div>}
         <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{task.report || task.line}</p>
-        <Button size="sm" variant="ghost" onClick={()=>actions.openTask(task.id)}>Open thread</Button>
+        <Button variant="ghost" onClick={()=>actions.openTask(task.id)}>Open thread</Button>
       </div>
       {task.branch && <DiffView channel={work.channel} job={work.id} task={task.id} onRevise={actions.revise} open={diffOpen} onClose={() => setDiffOpen(false)} />}
     </li>
@@ -191,7 +191,7 @@ export function WorkTaskCard({ work, task, actions }: { work: Pick<WorkSummary, 
       {!compact && <div className="facts flex h-5 min-w-0 items-center text-xs text-muted-foreground tabular-nums"><span className="min-w-0 truncate" title={factsWhole}>{facts}</span></div>}
       {compact && <TaskStats task={task.id} />}
       {task.state === 'needs' && task.asked !== undefined && <Question key={task.asked} work={work} task={task} actions={actions} />}
-      {(!compact || why) && <div className="flex h-8 items-center gap-2" role="group" aria-label={`What to do with #${task.id}`}>
+      {(!compact || why) && <div className="flex min-h-(--ks-control-md) flex-wrap items-center gap-2" role="group" aria-label={`What to do with #${task.id}`}>
         {main}
         {/* Why an action is off, in words on the card, not only in a tooltip. */}
         {(why ?? note) && <span id={`${named}-off`} className="off line-clamp-2 min-w-0 text-xs leading-tight text-muted-foreground">{why ?? note}</span>}
@@ -224,11 +224,11 @@ function StopWork({ work, busy, off, onStop, done, secondary }: { secondary: Rea
     back.current = true
     setSure(false)
   }
-  if (!sure) return <><Button ref={stop} size="sm" variant="outline" disabled={off !== null || busy !== null} title={off ?? undefined} onClick={() => setSure(true)}>Stop work</Button>{secondary}</>
+  if (!sure) return <><Button ref={stop} variant="outline" disabled={off !== null || busy !== null} title={off ?? undefined} onClick={() => setSure(true)}>Stop work</Button>{secondary}</>
   return (
     <span className="contents" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel() } }}>
-      <Button ref={keep} size="sm" variant="outline" disabled={busy !== null} onClick={cancel}>Keep it running</Button>
-      <Button size="sm" variant="destructive" isLoading={busy === 'stop'} disabled={off !== null || busy !== null} onClick={() => void onStop().finally(() => {
+      <Button ref={keep} variant="outline" disabled={busy !== null} onClick={cancel}>Keep it running</Button>
+      <Button variant="destructive" isLoading={busy === 'stop'} disabled={off !== null || busy !== null} onClick={() => void onStop().finally(() => {
           // The buttons change under the focus once it is stopped: it lands on the card's title, not on the page.
           setSure(false)
           done()
@@ -321,12 +321,12 @@ function Question({ work, task, actions }: { work: Pick<WorkSummary, 'questions'
       </>}
       {!approval && <p className="receiver m-0 text-xs text-foreground/80">Blocks #{task.id}. {off ? `The answer will wait on the board.` : `Once answered, #${task.id} returns to the queue.`}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        {approval && !diffOpen && <Button size="sm" variant="outline" aria-expanded={false} onClick={()=>setDiffOpen(true)}>View diff</Button>}
-        <Button size="sm" disabled={!canAnswer} isLoading={busy === 'answer'} title={off ?? undefined} onClick={() => void answer()}>
+        {approval && !diffOpen && <Button variant="outline" aria-expanded={false} onClick={()=>setDiffOpen(true)}>View diff</Button>}
+        <Button disabled={!canAnswer} isLoading={busy === 'answer'} title={off ?? undefined} onClick={() => void answer()}>
           {approval ? 'Approve' : picked !== '' && options[Number(picked)] ? `Answer ${letter(Number(picked))}` : 'Answer'}
         </Button>
-        {approval && !showNote && <Button size="sm" variant="ghost" onClick={() => setShowNote(true)}>Add note</Button>}
-        {canAsk && <Button size="sm" variant="outline" disabled={off !== null || busy !== null} isLoading={busy === 'ask'} title={off ?? undefined} onClick={() => void ask()}>Ask lead</Button>}
+        {approval && !showNote && <Button variant="ghost" onClick={() => setShowNote(true)}>Add note</Button>}
+        {canAsk && <Button variant="outline" disabled={off !== null || busy !== null} isLoading={busy === 'ask'} title={off ?? undefined} onClick={() => void ask()}>Ask lead</Button>}
       </div>
     </div>
   )

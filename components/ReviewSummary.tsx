@@ -67,7 +67,7 @@ export function ReviewSummaries({ work, children }: { work: WorkSummary; childre
         <div role="status" className="flex items-center gap-2 border-b px-4 py-2 text-xs text-muted-foreground tabular-nums">
           {result?.key === ready && result.unavailable ? <>
             File totals unavailable
-            <Button size="sm" variant="ghost" onClick={() => setRetry(n => n + 1)}>Retry</Button>
+            <Button variant="ghost" onClick={() => setRetry(n => n + 1)}>Retry</Button>
           </> : <>Checking changes · {summaries.length} of {count} tasks</>}
         </div>
       )}

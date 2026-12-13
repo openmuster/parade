@@ -106,7 +106,6 @@ export function ConversationComposer({
                         onChange={(e) => setDraft(e.target.value)}
                       />
                       <Button
-                        size="xs"
                         disabled={waiting || !draft.trim()}
                         onClick={async () => {
                           if (await change({ action: 'edit', id: item.id, original: item.text, text: draft })) setEditing('')
@@ -114,7 +113,7 @@ export function ConversationComposer({
                       >
                         Save
                       </Button>
-                      <Button size="xs" disabled={saving} variant="ghost" onClick={() => setEditing('')}>
+                      <Button disabled={saving} variant="ghost" onClick={() => setEditing('')}>
                         Back
                       </Button>
                     </>
@@ -127,7 +126,7 @@ export function ConversationComposer({
                         <span className="text-warn">
                           Check delivery{' '}
                           {item.retryable && (
-                            <Button size="xs" disabled={waiting} onClick={() => void change({ action: 'retry', id: item.id, original: item.text })}>
+                            <Button disabled={waiting} onClick={() => void change({ action: 'retry', id: item.id, original: item.text })}>
                               Retry
                             </Button>
                           )}
@@ -169,10 +168,10 @@ export function ConversationComposer({
                   <FolderGit2 className="mr-1 inline size-3.5" />
                   {bound.repo.split('/').pop()} · {bound.base} · Read only
                 </span>
-                <Button size="xs" variant="ghost" onClick={() => handoff(bound, 'agent')}>
+                <Button size="sm" variant="ghost" onClick={() => handoff(bound, 'agent')}>
                   Agent
                 </Button>
-                <Button size="xs" variant="ghost" onClick={() => handoff(bound, 'swarm')}>
+                <Button size="sm" variant="ghost" onClick={() => handoff(bound, 'swarm')}>
                   Swarm
                 </Button>
               </>
@@ -209,7 +208,6 @@ export function ConversationComposer({
                         this project and branch. Start another thread to switch.
                       </p>
                       <Button
-                        size="sm"
                         disabled={waiting || busy || !picked.branches.length}
                         onClick={async () => {
                           setBusy(true)

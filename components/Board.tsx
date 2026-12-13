@@ -167,7 +167,7 @@ export function Board(props: {
           {props.more && ' · the latest 200'}
         </span>
         <span className="flex-1" />
-        <Button size="sm" variant="outline" onClick={() => setAdding('ready')}>New task</Button>
+        <Button variant="outline" onClick={() => setAdding('ready')}>New task</Button>
       </div>
       <DndContext
         sensors={sensors}
@@ -241,7 +241,7 @@ function ColumnView(props: { column: Column; count: number; fades: boolean; lift
         <h3 id={id} className="truncate text-sm font-medium">{COLUMN_NAMES[column]}</h3>
         <span className="text-xs text-muted-foreground tabular-nums">{props.count}</span>
         <span className="flex-1" />
-        {props.onAdd && <Button variant="ghost" size="icon-xs" tone="quiet" aria-label={`New task in ${COLUMN_NAMES[column]}`} onClick={props.onAdd}><Plus /></Button>}
+        {props.onAdd && <Button variant="ghost" size="icon-sm" tone="quiet" aria-label={`New task in ${COLUMN_NAMES[column]}`} onClick={props.onAdd}><Plus /></Button>}
       </header>
       {/* A card's corners (rounded-sm) are the column's less this 8px padding, so the curves at its foot share a centre. */}
       <div role="listbox" aria-labelledby={id} className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">

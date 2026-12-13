@@ -154,11 +154,10 @@ export function PatchLines({
                     />
                   </label>
                   <div className="flex gap-2">
-                    <Button size="sm" type="submit" disabled={!text.trim()}>
+                    <Button type="submit" disabled={!text.trim()}>
                       Add comment
                     </Button>
                     <Button
-                      size="sm"
                       variant="ghost"
                       type="button"
                       onClick={() => {
@@ -176,7 +175,7 @@ export function PatchLines({
         })}
         {limit < rows.length && (
           <div ref={more}>
-            <Button size="xs" variant="ghost" onClick={() => setLimit((n) => n + 160)}>
+            <Button size="sm" variant="ghost" onClick={() => setLimit((n) => n + 160)}>
               More lines
             </Button>
           </div>
@@ -275,7 +274,7 @@ export function Feedback({
             {n.path} · {n.side} {n.start}–{n.end} {n.tip !== diff.tip && '· Outdated'}
             <p className="whitespace-pre-wrap">{n.text}</p>
           </label>
-          <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => setNotes((old) => old.filter((_, k) => k !== i))}>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => setNotes((old) => old.filter((_, k) => k !== i))}>
             Remove
           </Button>
         </div>
@@ -286,7 +285,7 @@ export function Feedback({
           : 'Posts one request to the task and prepares a revision for you to start.'}
       </p>
       {!diff.preview && (
-        <Button type="submit" size="sm" disabled={busy || !selected.length || !!diff.moved}>
+        <Button type="submit" disabled={busy || !selected.length || !!diff.moved}>
           Send and draft revision ({selected.length})
         </Button>
       )}

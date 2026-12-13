@@ -28,11 +28,11 @@ export function Unsent(props: { entry: Pending; onRetry: () => void; onReply: ()
       )}
       <div className="mt-2 flex gap-1.5">
         {stale ? (
-          <Button variant="outline" size="xs" shape="pill" onClick={props.onReply}><CornerDownLeft data-icon="inline-start" /> Send as a reply</Button>
+          <Button variant="outline" shape="pill" onClick={props.onReply}><CornerDownLeft data-icon="inline-start" /> Send as a reply</Button>
         ) : (
-          <Button variant="outline" size="xs" shape="pill" onClick={props.onRetry}><RotateCw data-icon="inline-start" /> Try again</Button>
+          <Button variant="outline" shape="pill" onClick={props.onRetry}><RotateCw data-icon="inline-start" /> Try again</Button>
         )}
-        <Button variant="ghost" size="xs" tone="quiet" title={stale ? 'Put the words back in the composer' : undefined} onClick={props.onDiscard}><X data-icon="inline-start" /> {stale ? 'Back to the composer' : 'Discard'}</Button>
+        <Button variant="ghost" tone="quiet" title={stale ? 'Put the words back in the composer' : undefined} onClick={props.onDiscard}><X data-icon="inline-start" /> {stale ? 'Back to the composer' : 'Discard'}</Button>
       </div>
     </div>
   )

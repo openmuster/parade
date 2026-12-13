@@ -143,7 +143,7 @@ export function Agents(props: {
                           </span>
                         )}
                         {row.working && (
-                          <Button variant="outline" size="xs" className="working-now text-success-text" title="Open the thread it is working on" onClick={() => props.onThread(null, row.working!.thread)}>
+                          <Button variant="outline" size="sm" className="working-now text-success-text" title="Open the thread it is working on" onClick={() => props.onThread(null, row.working!.thread)}>
                             <span className="size-1.5 rounded-full bg-success motion-safe:animate-pulse" aria-hidden /> working now
                           </Button>
                         )}
@@ -162,13 +162,13 @@ export function Agents(props: {
                         <span className="flex flex-wrap gap-1.5 pt-1">
                           {agent && <MakerMenu row={row} onMaker={props.onMaker} />}
                           {row.last && (
-                            <Button variant="outline" size="xs" tone="quiet" className="max-w-full min-w-0" title={`Open #${row.last.channel}`} onClick={() => props.onChannel(row.last!.channel)}>
+                            <Button variant="outline" size="sm" tone="quiet" className="max-w-full min-w-0" title={`Open #${row.last.channel}`} onClick={() => props.onChannel(row.last!.channel)}>
                               <Hash data-icon="inline-start" /> <span className="min-w-0 truncate">Open #{row.last.channel}</span>
                             </Button>
                           )}
                           {lead && <span className="text-xs text-muted-foreground">Lead answers in work threads: New work, then Enter.</span>}
                           {name && where && !lead && (
-                            <Button variant="outline" size="xs" tone="quiet" className="max-w-full min-w-0" title={`Mention in #${where}`} onClick={() => props.onMention(where, name)}>
+                            <Button variant="outline" size="sm" tone="quiet" className="max-w-full min-w-0" title={`Mention in #${where}`} onClick={() => props.onMention(where, name)}>
                               <AtSign data-icon="inline-start" /> <span className="min-w-0 truncate">Mention in #{where}</span>
                             </Button>
                           )}

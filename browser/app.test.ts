@@ -2813,6 +2813,9 @@ it('submits the automation form from the primary button', async () => {
     await page.goto(url+'/settings')
     await page.getByLabel('Send at', {exact:false}).fill('2099-12-01T10:00')
     await page.getByLabel('Channel message').fill('Regression check')
+    for (const name of ['Add machine', 'New team', 'Add worker', 'Refresh rules', 'Schedule message']) {
+      expect(await page.getByRole('button', { name, exact: true }).evaluate(el => el.getBoundingClientRect().height)).toBe(32)
+    }
     const sent = page.waitForRequest(r => r.url().endsWith('/api/automations') && r.method()==='POST')
     await page.getByRole('button', {name:'Schedule message'}).click()
     expect((await sent).postDataJSON()).toMatchObject({action:'schedule',channel:'dev',text:'Regression check'})

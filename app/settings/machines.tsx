@@ -45,7 +45,7 @@ export function Machines(){
   }
   return <section id="machines" className="my-6 space-y-3 rounded-xl border bg-panel p-4 text-sm">
     <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Machines</h2>
-      <Button size="sm" variant="outline" onClick={()=>add(!adding)}>{adding?'Cancel':<><Plus size={14}/>Add machine</>}</Button></div>
+      <Button variant="outline" onClick={()=>add(!adding)}>{adding?'Cancel':<><Plus size={14}/>Add machine</>}</Button></div>
     <p className="text-muted-foreground">Pair workers for individual projects. Claude and Codex use their sign-in on each machine. Approvals stay here.</p>
     {adding&&<div className="space-y-3">
       <label>Location<NativeSelect value={location} onChange={e=>here(e.target.value)}>
@@ -56,7 +56,7 @@ export function Machines(){
         <p>Private connection</p>
         <p className="text-xs text-muted-foreground">Sign in to Tailscale on this Mac. Enable only the worker endpoint on private HTTPS port 8443. Keep your Mac awake.</p>
         <div className="flex flex-wrap gap-2">{[['diagnose','Check connection'],['enable','Enable private route'],['disable','Disable route']].map(([action,title])=>
-          <Button key={action} size="sm" disabled={busy} variant="outline" onClick={()=>act({action})}>{title}</Button>)}</div>
+          <Button key={action} disabled={busy} variant="outline" onClick={()=>act({action})}>{title}</Button>)}</div>
         {address&&<p className="text-xs break-all">{address}</p>}
       </div>}
       {location==='cloud'?<CloudFields created={message=>{say(message);add(false);void load()}}/>:<form className="grid gap-3 border-t pt-3 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();void act({...Object.fromEntries(new FormData(e.currentTarget)),action:local?'local':'pair'})}}>
@@ -72,16 +72,16 @@ export function Machines(){
     {status&&<p role="status" className="text-sm break-words">{status}</p>}
     {data.pending?.map(m=><div key={m.id} className="flex flex-wrap items-center gap-2 border-t pt-2">
       <span className="mr-auto">{m.name} · Waiting for pairing until {new Date(m.expiry).toLocaleTimeString()}</span>
-      <Button size="sm" variant="ghost" onClick={()=>act({action:'revoke',id:m.id})}>Cancel invitation</Button>
+      <Button variant="ghost" onClick={()=>act({action:'revoke',id:m.id})}>Cancel invitation</Button>
     </div>)}
     {data.cloud?.map(vm=><div key={vm.id} className="space-y-2 border-t pt-3">
       <strong>{vm.name} · Hetzner {vm.server??''}</strong>
       <p className="text-xs text-muted-foreground">{vm.status} · {vm.currency} {vm.price.toFixed(5)}/h · delete after {vm.idle} min idle or {new Date(vm.started+vm.hours*3600000).toLocaleString()}</p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" disabled={busy} onClick={()=>act({action:'refresh',id:vm.id})}>Refresh server</Button>
-        {vm.status==='off'&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>act({action:'poweron',id:vm.id})}>Start server</Button>}
-        <Button size="sm" disabled={busy} variant="destructive" onClick={()=>confirm==='delete'+vm.id?act({action:'delete',id:vm.id,confirm:true}):ask('delete'+vm.id)}>{confirm==='delete'+vm.id?'Confirm deletion of VM and disk':'Delete server'}</Button>
-        {vm.status.startsWith('Check Hetzner')&&Date.now()-vm.started>1800000&&<Button size="sm" variant="ghost" onClick={()=>act({action:'forget',id:vm.id})}>Forget failed request</Button>}
+        <Button variant="outline" disabled={busy} onClick={()=>act({action:'refresh',id:vm.id})}>Refresh server</Button>
+        {vm.status==='off'&&<Button variant="outline" disabled={busy} onClick={()=>act({action:'poweron',id:vm.id})}>Start server</Button>}
+        <Button disabled={busy} variant="destructive" onClick={()=>confirm==='delete'+vm.id?act({action:'delete',id:vm.id,confirm:true}):ask('delete'+vm.id)}>{confirm==='delete'+vm.id?'Confirm deletion of VM and disk':'Delete server'}</Button>
+        {vm.status.startsWith('Check Hetzner')&&Date.now()-vm.started>1800000&&<Button variant="ghost" onClick={()=>act({action:'forget',id:vm.id})}>Forget failed request</Button>}
       </div>
     </div>)}
     {data.list.map(m=>{
@@ -92,7 +92,7 @@ export function Machines(){
         <p className="break-all text-xs text-muted-foreground">{m.local?'This Mac':m.system} · {m.version===2?m.checks?'Full checkout · Git + Node':'Full checkout · Git only':'Update worker for checkouts'} · {m.engines.join(', ')||'No providers signed in'} · {m.repo}</p>
         <details className="my-1 text-xs"><summary className="cursor-pointer">Routing · {m.labels?.join(', ')||'No labels'}</summary>
           <form className="flex gap-2 py-2" onSubmit={e=>{e.preventDefault();void act({action:'labels',id:m.id,labels:new FormData(e.currentTarget).get('labels')})}}>
-            <Input name="labels" aria-label={'Labels for '+m.name} defaultValue={m.labels?.join(', ')}/><Button size="sm" type="submit" disabled={busy}>Save labels</Button>
+            <Input name="labels" aria-label={'Labels for '+m.name} defaultValue={m.labels?.join(', ')}/><Button type="submit" disabled={busy}>Save labels</Button>
           </form>
         </details>
         {m.canConfigure&&<details className="my-1 text-xs"><summary className="cursor-pointer">Providers · {m.updating?'Updating…':m.setupFailed?'Setup failed':'Manage keys'}</summary>
@@ -101,19 +101,19 @@ export function Machines(){
             <NativeSelect name="provider" aria-label="Provider"><Option value="claude">Claude</Option><Option value="codex">Codex</Option></NativeSelect>
             <Input name="secret" type="password" autoComplete="off" aria-label="Dedicated API key" placeholder="Dedicated API key"/>
             <label><input type="checkbox" required/> Update provider credentials on {m.name}</label>
-            <Button size="sm" type="submit" disabled={busy||!online||m.updating}>Apply to worker</Button>
+            <Button type="submit" disabled={busy||!online||m.updating}>Apply to worker</Button>
           </form>
         </details>}
         <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Details</summary>{m.cpu} cores · {m.free} MB free · Last seen {m.seen?new Date(m.seen).toLocaleString():'never'} · {m.id}</details></div>
-        {m.mode==='ready'?<><Button size="sm" variant="ghost" onClick={()=>act({action:'paused',id:m.id})}>Pause queue</Button><Button size="sm" variant="ghost" onClick={()=>act({action:'drain',id:m.id})}>Drain</Button></>:<Button size="sm" variant="outline" onClick={()=>act({action:'ready',id:m.id})}>Resume</Button>}
-        <Button size="sm" variant="ghost" onClick={()=>confirm===m.id?act({action:'revoke',id:m.id}):ask(m.id)}>{confirm===m.id?'Confirm revoke':'Revoke'}</Button>
+        {m.mode==='ready'?<><Button variant="ghost" onClick={()=>act({action:'paused',id:m.id})}>Pause queue</Button><Button variant="ghost" onClick={()=>act({action:'drain',id:m.id})}>Drain</Button></>:<Button variant="outline" onClick={()=>act({action:'ready',id:m.id})}>Resume</Button>}
+        <Button variant="ghost" onClick={()=>confirm===m.id?act({action:'revoke',id:m.id}):ask(m.id)}>{confirm===m.id?'Confirm revoke':'Revoke'}</Button>
       </div>
     })}
     {data.tasks.map(t=><form key={t.job+t.id} className="flex flex-wrap items-center gap-2 border-t pt-2" onSubmit={e=>{e.preventDefault();void act({action:'reassign',job:t.job,task:t.id,id:new FormData(e.currentTarget).get('id')})}}>
       <span className="mr-auto">#{t.id} · {t.engine} · {t.status}</span><NativeSelect name="id" required aria-label={'Reassign #'+t.id}><Option value="">Choose worker</Option>{data.list.filter(m=>m.repo===t.repo&&m.engines.includes(t.engine)).map(m=><Option key={m.id} value={m.id}>{m.name}</Option>)}</NativeSelect>
-      <Button type="submit" variant="outline" size="sm" disabled={busy}>Reassign</Button>
+      <Button type="submit" variant="outline" disabled={busy}>Reassign</Button>
     </form>)}
-    {data.list.some(m=>!m.local)&&<Button size="sm" variant="outline" onClick={()=>act({action:'update'})}>Download worker update</Button>}
+    {data.list.some(m=>!m.local)&&<Button variant="outline" onClick={()=>act({action:'update'})}>Download worker update</Button>}
     {data.local&&data.awake!==undefined&&<label className="flex items-start gap-2 border-t pt-3">
       <input type="checkbox" className="mt-1" checked={data.awake} disabled={busy} onChange={e=>act({action:e.target.checked?'awake':'sleep'})}/>
       <span>Keep this Mac awake for scheduled work<span className="block text-xs text-muted-foreground">Prevents idle sleep while the host runs. Closing the lid, logging out or shutting down can interrupt work.</span></span>
@@ -122,8 +122,8 @@ export function Machines(){
       <summary className="cursor-pointer font-medium">Phone access · {data.mobile?.active?'Connected':data.mobile?'Pairing':'Off'}</summary>
       <p className="my-2 text-xs text-muted-foreground">Requires a private HTTPS proxy to Parade preserving Host and Origin. Keep this Mac awake and signed in. A paired browser has owner access, including approval and launch rights, for eight hours.</p>
       {data.mobile?<><p className="break-all">{data.mobile.host} · expires {new Date(data.mobile.expiry).toLocaleString()}</p>
-        {!data.mobile.active&&phone&&<Button size="sm" onClick={()=>navigator.clipboard.writeText(phone).then(()=>say('Private link copied. Open on your device within two minutes.'),()=>say('Clipboard unavailable.'))}>Copy one-time link</Button>}
-        <Button size="sm" variant="ghost" onClick={()=>act({action:'disconnect'})}>Revoke phone access</Button></>:
+        {!data.mobile.active&&phone&&<Button onClick={()=>navigator.clipboard.writeText(phone).then(()=>say('Private link copied. Open on your device within two minutes.'),()=>say('Clipboard unavailable.'))}>Copy one-time link</Button>}
+        <Button variant="ghost" onClick={()=>act({action:'disconnect'})}>Revoke phone access</Button></>:
         <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();void act({action:'mobile',url:new FormData(e.currentTarget).get('host')})}}>
         <label className="min-w-0 flex-1">Private DNS name<Input required name="host" placeholder="mac.example.ts.net"/></label>
         <Button type="submit" disabled={busy}>Pair phone</Button></form>}

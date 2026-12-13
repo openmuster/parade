@@ -272,7 +272,7 @@ export function Composer(props: { sendPending?: boolean; textOnly?:boolean; hidd
           }}
         ><AtSign /></Button>
         {props.onWork && (
-          <Button variant="ghost" size="sm" tone="quiet" aria-label="Compose work" title="Create a task, agent run, swarm or goal" onClick={props.onWork}>
+          <Button variant="ghost" tone="quiet" aria-label="Compose work" title="Create a task, agent run, swarm or goal" onClick={props.onWork}>
             <ListPlus aria-hidden />Work
           </Button>
         )}

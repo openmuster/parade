@@ -545,13 +545,12 @@ export function DiffView({
       <footer className={html ? 'hidden' : 'flex max-h-[38%] shrink-0 flex-wrap items-center gap-2 overflow-auto border-t p-2'}>
         {diff?.preview && !since && !diff.moved && !pendingNotes.length && approval}
         {diff?.preview && !since && !!pendingNotes.length && (
-          <Button size="sm" type="submit" form={feedbackId} disabled={sending || diff.moved !== undefined || !asked}>
+          <Button type="submit" form={feedbackId} disabled={sending || diff.moved !== undefined || !asked}>
             Request changes ({pendingNotes.length})
           </Button>
         )}
         {drafts.notes.length > 0 && !since && (
           <Button
-            size="sm"
             variant="outline"
             onClick={() => pane.current?.querySelector('[aria-label="Review comments"]')?.scrollIntoView({ block: 'nearest' })}
           >
@@ -559,7 +558,7 @@ export function DiffView({
           </Button>
         )}
         {(problem || diff?.preview) && (
-          <Button size="sm" variant="ghost" onClick={() => setRetry((n) => n + 1)}>
+          <Button variant="ghost" onClick={() => setRetry((n) => n + 1)}>
             {problem ? 'Retry' : 'Refresh diff'}
           </Button>
         )}
@@ -593,12 +592,12 @@ export function DiffView({
                 </>
               ) : (
                 <>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => decide('discard')}>
+                  <Button variant="ghost" disabled={busy} onClick={() => decide('discard')}>
                     Discard
                   </Button>
                   {onRevise && review.ref && (
                     <Button
-                      size="sm" variant="outline"
+                      variant="outline"
                       disabled={busy}
                       onClick={() => {
                         onClose()
@@ -609,7 +608,7 @@ export function DiffView({
                     </Button>
                   )}
                   {!review.reason && review.target && (
-                    <Button className="ml-auto" size="sm" disabled={busy} onClick={() => setConfirm(true)}>
+                    <Button className="ml-auto" disabled={busy} onClick={() => setConfirm(true)}>
                       Merge into {review.target.name}
                     </Button>
                   )}

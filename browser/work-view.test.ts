@@ -513,6 +513,39 @@ describe('the work view, Done', () => {
     await page.close()
   })
 
+  it('sizes combined review actions consistently while keeping its toolbar compact', async () => {
+    const page = await open(workPath(), true, at => {
+      routes(at, () => ({ hostDown: false, jobs: [workOf({ provider: 'codex', state: 'done' })] }))
+      void at.route('**/api/jobs/swarm', route => {
+        const { action } = route.request().postDataJSON()
+        const review = action === 'load' ? undefined : {
+          pass: true, findings: 'Looks good', tree: 'abc123', approvedAt: action === 'approve' ? 123 : undefined,
+        }
+        return route.fulfill({ json: { ok: { base: DIFF.base, digest: 'abc', target: 'main', briefs: ['East', 'West'], files: [], review } } })
+      })
+    })
+    const panel = page.getByRole('region', { name: 'Combined review' })
+    const button = (name: string) => panel.getByRole('button', { name, exact: true })
+    const height = (name: string) => button(name).evaluate(el => el.getBoundingClientRect().height)
+    try {
+      expect(await height('Before / after')).toBe(28)
+      expect(await height('Refresh combined diff')).toBe(28)
+      expect(await height('Review with Claude')).toBe(32)
+      await button('Review with Claude').click()
+      expect(await height('Check integration')).toBe(32)
+      expect(await height('Approve combined diff')).toBe(32)
+      await button('Approve combined diff').click()
+      await page.setViewportSize({ width: 375, height: 740 })
+      expect(await height('Merge into main')).toBe(32)
+      await button('Merge into main').click()
+      expect(await height('Confirm local merge')).toBe(32)
+      expect(await height('Cancel')).toBe(32)
+      expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    } finally {
+      await page.close()
+    }
+  })
+
   it('pauses the queue and confirms the exact reviewed commit before a local merge', async () => {
     const decisions: unknown[] = []
     let actions: Record<string, unknown>[] = []

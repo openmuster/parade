@@ -29,7 +29,7 @@ export function SwarmReview({ job }: { job: string }) {
   return <section aria-label="Combined review" className="border-b px-4 py-3 text-sm">
     <header className="flex items-center justify-between">
       <strong>{data?.briefs.length===1?'Agent diff':'Combined diff'}</strong>
-      <Button size="sm" variant="ghost" disabled={!!busy} aria-label="Refresh combined diff" onClick={() => request('load', data?.digest)}><RefreshCw size={14}/></Button>
+      <Button size="icon-sm" variant="ghost" disabled={!!busy} aria-label="Refresh combined diff" onClick={() => request('load', data?.digest)}><RefreshCw size={14}/></Button>
     </header>
     {data && <div key={data.digest} className="space-y-2">
       <p className="text-xs text-muted-foreground">{data.briefs.length} {data.briefs.length===1?'worker':'workers'} · {seen.length}/{data.files.length} {data.files.length===1?'file':'files'} opened · base {data.base.slice(0,8)}</p>
@@ -51,23 +51,25 @@ export function SwarmReview({ job }: { job: string }) {
         <strong className="block">{review.pass ? 'Claude passed this diff' : 'Claude requested changes'}</strong>
         <p className="whitespace-pre-wrap wrap-anywhere">{review.findings}</p>
         {review.pass && !review.merged && <div className="space-y-1">
-          <Button size="sm" variant="outline" disabled={!!busy} onClick={()=>request('check',data.digest)}>Check integration</Button>
+          <Button variant="outline" disabled={!!busy} onClick={()=>request('check',data.digest)}>Check integration</Button>
           {review.tree && <p className="text-xs">Checked merge conflicts, whitespace and file contents · {review.tree.slice(0,8)}</p>}
         </div>}
         {review.approvedAt ? <>
           <p role="status">Approved · {new Date(review.approvedAt).toLocaleString()} · {review.merged?'Merged locally '+review.merged.slice(0,8):'No merge performed'}</p>
           {review.tree && !review.merged && data.target && (confirm ? <div className="space-y-2">
             <p className="break-all">Update {data.target} from {data.base.slice(0,8)} with {data.files.length} {data.files.length===1?'file':'files'}? Local only.</p>
-            <Button disabled={!!busy} onClick={()=>request('merge',data.digest)}>Confirm local merge</Button>
-            <Button variant="ghost" onClick={()=>ask(false)}>Cancel</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={!!busy} onClick={()=>request('merge',data.digest)}>Confirm local merge</Button>
+              <Button variant="ghost" onClick={()=>ask(false)}>Cancel</Button>
+            </div>
           </div>:<Button disabled={!!busy} onClick={()=>ask(true)}>Merge into {data.target}</Button>)}
         </> :
           review.pass && <>
-            <Button size="sm" disabled={!!busy || seen.length !== data.files.length} onClick={() => request('approve', data.digest)}>{data.briefs.length===1?'Approve diff':'Approve combined diff'}</Button>
+            <Button disabled={!!busy || seen.length !== data.files.length} onClick={() => request('approve', data.digest)}>{data.briefs.length===1?'Approve diff':'Approve combined diff'}</Button>
             <p className="text-xs text-muted-foreground">Open every file to approve. Merging is separate.</p>
           </>}
       </> : <>
-        <Button size="sm" disabled={!!busy} onClick={() => request('review', data.digest)}>Review with Claude</Button>
+        <Button disabled={!!busy} onClick={() => request('review', data.digest)}>Review with Claude</Button>
         <p className="text-xs text-muted-foreground">Sends the task briefs and diff to Claude for read-only review · up to $1</p>
       </>}
     </div>}

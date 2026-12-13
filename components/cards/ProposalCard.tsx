@@ -154,10 +154,10 @@ export function ProposalCard(props: { proposalId?: number; proposal: Proposal; c
         )}
         {editing ? (
           <>
-          <Button size="sm" variant="outline" disabled={n >= LIMITS.tasks} onClick={() => set({
+          <Button variant="outline" disabled={n >= LIMITS.tasks} onClick={() => set({
             type: 'plan', stages: null, tasks: [...proposal.tasks, { title: '', text: '', worker: proposal.tasks[0]!.worker, waitsOn: [], check: null }],
           })}>Add task</Button>
-          {n > 1 && <Button size="sm" variant="ghost" onClick={() => set({ stages: null, tasks: proposal.tasks.slice(0,-1) })}>Remove last task</Button>}
+          {n > 1 && <Button variant="ghost" onClick={() => set({ stages: null, tasks: proposal.tasks.slice(0,-1) })}>Remove last task</Button>}
           <Settings proposal={proposal} set={set} raw={raw} setRaw={(change) => setRaw((now) => ({ ...now, ...change }))} />
           </>
         ) : (
@@ -183,7 +183,7 @@ export function ProposalCard(props: { proposalId?: number; proposal: Proposal; c
             {assigned?.seats.map((s,i)=><details key={i} className="text-xs">
               <summary className="cursor-pointer py-1">{i+1}. {s.role} · {s.engine} · {s.model||'default'}</summary>
               <SeatFields index={i} seat={s} change={seat=>choose({...assigned,seats:assigned.seats.map((v,j)=>i===j?seat:v)})}/>
-              {s.fallback!=='stop' && s.fallback!==s.engine && <Button variant="outline" size="sm" onClick={()=>choose({...assigned,seats:assigned.seats.map((v,j)=>i===j?{...v,engine:s.fallback==='claude'?'claude':'codex',model:''}:v)})}>Use fallback · {s.fallback}</Button>}
+              {s.fallback!=='stop' && s.fallback!==s.engine && <Button variant="outline" onClick={()=>choose({...assigned,seats:assigned.seats.map((v,j)=>i===j?{...v,engine:s.fallback==='claude'?'claude':'codex',model:''}:v)})}>Use fallback · {s.fallback}</Button>}
             </details>)}
           </>}
           {!editing && machines.length>0 && !full && <div className="grid gap-2 border-t pt-2 text-xs">
@@ -209,15 +209,15 @@ export function ProposalCard(props: { proposalId?: number; proposal: Proposal; c
             </span>
           </label>}
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant={full ? 'destructive' : 'default'} disabled={why !== null || ((!!team || remote) && !eligible) || (remote && proposal.tasks.some((t,i)=>!!targets[i] && !!t.check && !projectCommand(t.check)))} onClick={(event) => { event.stopPropagation(); setSheet({ ...proposalToCard({...proposal,tasks:proposal.tasks.map((t,i)=>targets[i]?{...t,check:null}:t)}, props.channel, props.thread), crew:placement, proposalId: props.proposalId, ownerApproval: true, ...(codex ? { provider: 'codex' as const } : {}) }) }}>Start</Button>
-            <Button size="sm" variant="outline" aria-pressed={editing} onClick={() => {
+            <Button variant={full ? 'destructive' : 'default'} disabled={why !== null || ((!!team || remote) && !eligible) || (remote && proposal.tasks.some((t,i)=>!!targets[i] && !!t.check && !projectCommand(t.check)))} onClick={(event) => { event.stopPropagation(); setSheet({ ...proposalToCard({...proposal,tasks:proposal.tasks.map((t,i)=>targets[i]?{...t,check:null}:t)}, props.channel, props.thread), crew:placement, proposalId: props.proposalId, ownerApproval: true, ...(codex ? { provider: 'codex' as const } : {}) }) }}>Start</Button>
+            <Button variant="outline" aria-pressed={editing} onClick={() => {
               if (editing) set({ hosts: raw.hosts.split(/[\s,]+/).filter(Boolean), budget: raw.budget.trim() === '' ? Number.NaN : Number(raw.budget) })
               else setRaw({ hosts: shown.hosts.join(', '), budget: String(shown.budget) })
               setEditing(!editing)
             }}>{editing ? 'Done' : 'Edit'}</Button>
-            <Button size="sm" variant="outline" aria-expanded={asking} onClick={() => setAsking((now) => !now)}>Ask lead</Button>
+            <Button variant="outline" aria-expanded={asking} onClick={() => setAsking((now) => !now)}>Ask lead</Button>
             <span className="flex-1" />
-            <Button size="sm" variant="ghost" tone="quiet" aria-expanded={details} onClick={() => setDetails((now) => !now)}>Details</Button>
+            <Button variant="ghost" tone="quiet" aria-expanded={details} onClick={() => setDetails((now) => !now)}>Details</Button>
           </div>
           {asking && <AskLead ask={props.actions.ask} done={() => setAsking(false)} />}
           <StartSheet card={sheet} onClose={() => setSheet(null)} onStarted={(started) => { setSheet(null); props.actions!.onStarted(started) }} />
@@ -313,7 +313,7 @@ function AskLead(props: { ask: (text: string) => Promise<unknown>; done: () => v
           void send()
         }}
       />
-      <Button size="sm" isLoading={sending} disabled={text.trim() === ''} onClick={() => void send()}>
+      <Button isLoading={sending} disabled={text.trim() === ''} onClick={() => void send()}>
         Send <CornerDownLeft data-icon="inline-end" />
       </Button>
     </div>

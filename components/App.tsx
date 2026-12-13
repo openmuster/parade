@@ -866,7 +866,7 @@ export function App() {
                 <Empty>
                   <EmptyHeader>
                     <EmptyTitle>Nothing here yet</EmptyTitle>
-                    <Button size="sm" onClick={() => setNewWork(true)}>Create a task or swarm</Button>
+                    <Button onClick={() => setNewWork(true)}>Create a task or swarm</Button>
                     <EmptyDescription>Say something below.{firstAgent ? ` Type @ to bring ${firstAgent.name} in.` : ''}</EmptyDescription>
                   </EmptyHeader>
                 </Empty>
@@ -876,7 +876,7 @@ export function App() {
                     <EmptyTitle>No threads with {pickedLabel(pick.picked, agents.length)}</EmptyTitle>
                     <EmptyDescription>Clear the agent filter to see all threads in #{where}.</EmptyDescription>
                   </EmptyHeader>
-                  <Button variant="outline" size="sm" onClick={pick.clear}>Show every thread</Button>
+                  <Button variant="outline" onClick={pick.clear}>Show every thread</Button>
                 </Empty>
               ) : (
                 <>

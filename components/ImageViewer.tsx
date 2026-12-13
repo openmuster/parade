@@ -49,9 +49,9 @@ export function ImageViewer(props: { message: number; pictures: Attachment[]; at
                 </>
               )}
               {props.onShow && (
-                <Button variant="ghost" size="xs" tone="quiet" onClick={() => { props.onShow!(file); props.onAt(null) }}><PanelRight data-icon="inline-start" /> Show beside</Button>
+                <Button variant="ghost" size="sm" tone="quiet" onClick={() => { props.onShow!(file); props.onAt(null) }}><PanelRight data-icon="inline-start" /> Show beside</Button>
               )}
-              <a className={buttonVariants({ variant: 'outline', size: 'xs', shape: 'pill' })} href={url} download={file.name}><Download data-icon="inline-start" /> Download</a>
+              <a className={buttonVariants({ variant: 'outline', size: 'sm', shape: 'pill' })} href={url} download={file.name}><Download data-icon="inline-start" /> Download</a>
             </div>
           </>
         )}

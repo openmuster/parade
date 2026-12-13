@@ -56,7 +56,7 @@ export function ProjectPicker({ current, busy, onBusy, onPick }: { current: stri
     <button type="button" className="picker-row text-muted-foreground" title={path || "Home"} disabled={!path || busy} onClick={() => setPath(path.split('/').slice(0,-1).join('/'))}>
       {path && <ArrowUp size={15} />}<span className="truncate">{path ? '~/' + path : 'Home'}</span>
     </button>
-    {folder?.project && <Button size="sm" disabled={busy} onClick={() => pick(folder.project!)}>Use this project</Button>}
+    {folder?.project && <Button disabled={busy} onClick={() => pick(folder.project!)}>Use this project</Button>}
     <div className="max-h-[28dvh] overflow-auto">
       {!path && folder?.recent.map(repo => <button type="button" className="picker-row" disabled={busy} key={repo} title={repo} onClick={() => pick(repo)}><History size={15} /><span className="truncate">Recent · {repo}</span></button>)}
       {folder?.children.map(name => <button type="button" className="picker-row" disabled={busy} key={name} title={name} onClick={() => setPath(path ? path + '/' + name : name)}><Folder size={15} /><span className="truncate">{name}</span><ChevronRight size={14} className="ml-auto" /></button>)}

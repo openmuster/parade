@@ -59,7 +59,7 @@ export function Preview(props: { shown: Shown; reload: number; canSet: boolean; 
             spellCheck={false}
             className="font-mono placeholder:font-sans"
           />
-          <Button type="submit" size="sm" variant="outline" disabled={draft.trim()===url}>{draft.trim()?"Open":"Clear"}</Button>
+          <Button type="submit" variant="outline" disabled={draft.trim()===url}>{draft.trim()?"Open":"Clear"}</Button>
         </form>
       )}
     </>
@@ -302,8 +302,8 @@ export function PaneBar(props: { live: boolean; notice: Notice; shown: Shown; on
       <h2 className="text-sm font-semibold">Preview</h2>
       <span className="flex-1" />
       <Live live={props.live} notice={props.notice} />
-      {props.shown.kind === 'url' && <Button variant="ghost" size="icon" tone="quiet" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
-      {href && <a className={buttonVariants({ variant: 'ghost', size: 'icon', tone: 'quiet' })} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
+      {props.shown.kind === 'url' && <Button variant="ghost" size="icon-sm" tone="quiet" aria-label="Reload the preview" onClick={props.onReload}><RotateCw /></Button>}
+      {href && <a className={buttonVariants({ variant: 'ghost', size: 'icon-sm', tone: 'quiet' })} aria-label="Open in a new tab" href={href} target="_blank" rel="noreferrer noopener"><ExternalLink /></a>}
       {props.children}
     </div>
   )
