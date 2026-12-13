@@ -103,7 +103,7 @@ export function integrate(job: Job, snapshot: import('./swarm-review.ts').Snapsh
     commit=git(job,'-c','user.name=Parade','-c','user.email=parade@localhost','commit-tree',tree,'-p',commit,'-p',tip,'-m','Integrate '+job.id)
   }
   const paths=git(job,'diff','--no-ext-diff','--no-textconv','--no-renames','--name-only','-z',base,commit,'--').split('\0').filter(Boolean)
-  const expected=new Map(files.map(f=>[f.path,f.otherTask!==undefined?snapshot.tree!:f.tip]))
+  const expected=new Map(files.map(f=>[f.path,f.contributors.length>1?snapshot.tree!:f.contributors[0]!.tip]))
   if(paths.length!==expected.size || paths.some(p=>!expected.has(p))) throw new ReviewError('The integrated file list differs from the review.')
   try {git(job,'diff','--no-ext-diff','--no-textconv','--check',base,commit,'--')}
   catch {throw new ReviewError('Whitespace or conflict markers failed verification.')}
