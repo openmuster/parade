@@ -96,6 +96,7 @@ export type Job = {
   provider?: 'codex'
   crew?: import('./roster-plan.ts').Crew
   ownerApproval?: boolean
+  resolutions?: import("./conflicts.ts").Resolution[]
   swarmReview?: { tree?:string; merged?:string; digest: string; pass: boolean; findings: string; approvedAt?: string }
   reviews?: Record<number, { tip: string; decision: 'merge' | 'discard' }>
   paused?: boolean

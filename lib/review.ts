@@ -59,17 +59,28 @@ export function mergeReviewed(job: Job, diff: JobDiff, head: string) {
 
 /** Prepare an integration commit without checking out any worker code. Validate each
  * resulting blob against its reviewed tip. The target must still be the reviewed base. */
+// Check all live sources in one Git invocation, including writers whose
+// conflicting lines were entirely replaced by the owner.
+export function verifySources(job:Job,tips:string[]) {
+  const refs=job.tasks.map(({id},i)=>{
+    const record=job.branches?.[id]
+    if(!record || record.tip!==tips[i]) throw new ReviewError('A source moved. Refresh the diff.')
+    return 'refs/heads/'+record.branch
+  })
+  const live=git(job,'rev-parse','--revs-only','--end-of-options',...refs).split('\n')
+  if(live.length!==tips.length || live.some((tip,i)=>tip!==tips[i])) throw new ReviewError('A source moved. Refresh the diff.')
+}
+
 export function integrate(job: Job, snapshot: import('./swarm-review.ts').Snapshot, merge = false) {
-  const {base,digest,files} = snapshot
+  const {base,digest,files,tips} = snapshot
+  if(snapshot.overlap && !snapshot.tree) throw new ReviewError('Resolve every conflict before integration.')
   const verify = () => {
-    if (job.id!==snapshot.job || base!==job.base || target(job)?.head!==base)
+    const [oid,branch,...changes]=git(job,'status','--porcelain=v2','--branch','--untracked-files=normal','--ignore-submodules=none').split('\n')
+    if(job.id!==snapshot.job || base!==job.base || oid!=='# branch.oid '+base || !job.ref || branch!=='# branch.head '+job.ref)
       throw new ReviewError('The target moved or is not checked out. Rebase and review again.')
-    if (git(job,'status','--porcelain','--untracked-files=normal','--ignore-submodules=none'))
-      throw new ReviewError('Save local changes before integration.')
+    if(changes.some(line=>!line.startsWith('# '))) throw new ReviewError('Save local changes before integration.')
+    verifySources(job,tips)
     for(const {id} of job.tasks){
-      const record=job.branches?.[id]
-      if (!record || record.tip!==files.find(f=>f.task===id)?.tip || git(job,'rev-parse','--verify','refs/heads/'+record.branch)!==record.tip)
-        throw new ReviewError('A source moved. Refresh the diff.')
       if(job.reviews?.[id]?.decision==='discard') throw new ReviewError('Restore discarded tasks before integration.')
     }
   }
@@ -77,7 +88,13 @@ export function integrate(job: Job, snapshot: import('./swarm-review.ts').Snapsh
     throw new ReviewError('Approve the current combined diff first.')
   verify()
   let commit=base
-  for(const tip of new Set(files.map(f=>f.tip))){
+  if(snapshot.tree){
+    if(!merge) commit=snapshot.tree
+    else {
+    const parents=Array.from(new Set([base,...tips])).flatMap(tip=>['-p',tip])
+    commit=git(job,'-c','user.name=Parade','-c','user.email=parade@localhost','commit-tree',snapshot.tree,...parents,'-m','Integrate '+job.id)
+    }
+  } else for(const tip of new Set(tips)){
     if(git(job,'merge-base',base,tip)!==base) throw new ReviewError('Task history has diverged.')
     let tree:string
     try {tree=git(job,'merge-tree','--write-tree',commit,tip)}
@@ -86,12 +103,13 @@ export function integrate(job: Job, snapshot: import('./swarm-review.ts').Snapsh
     commit=git(job,'-c','user.name=Parade','-c','user.email=parade@localhost','commit-tree',tree,'-p',commit,'-p',tip,'-m','Integrate '+job.id)
   }
   const paths=git(job,'diff','--no-ext-diff','--no-textconv','--no-renames','--name-only','-z',base,commit,'--').split('\0').filter(Boolean)
-  const expected=new Map(files.map(f=>[f.path,f.tip]))
+  const expected=new Map(files.map(f=>[f.path,f.otherTask!==undefined?snapshot.tree!:f.tip]))
   if(paths.length!==expected.size || paths.some(p=>!expected.has(p))) throw new ReviewError('The integrated file list differs from the review.')
   try {git(job,'diff','--no-ext-diff','--no-textconv','--check',base,commit,'--')}
   catch {throw new ReviewError('Whitespace or conflict markers failed verification.')}
   const groups=new Map<string,string[]>()
   for(const [path,tip] of expected){
+    if(tip===snapshot.tree) continue
     const paths=groups.get(tip)??[]
     paths.push(':(literal)'+path)
     groups.set(tip,paths)
@@ -100,7 +118,7 @@ export function integrate(job: Job, snapshot: import('./swarm-review.ts').Snapsh
     if(git(job,'diff','--no-ext-diff','--no-textconv','--name-only','-z',tip,commit,'--',...paths))
       throw new ReviewError('Integration changed a reviewed file.')
   }
-  const tree=git(job,'rev-parse',commit+'^{tree}')
+  const tree=snapshot.tree&&!merge?snapshot.tree:git(job,'rev-parse',commit+'^{tree}')
   if(merge){
     if(job.swarmReview?.tree!==tree) throw new ReviewError('Run integration checks again.')
     verify()
