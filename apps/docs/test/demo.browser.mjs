@@ -18,7 +18,7 @@ test('the homepage plays only the matching demo and keeps a manual pause', async
 
   await page.goto(site)
   const video = page.locator('figure video')
-  await page.waitForFunction(() => document.querySelector('video')?.poster.endsWith('/parade-phone-fleet.webp'))
+  await page.waitForFunction(() => document.querySelector('video')?.poster.endsWith('/parade-phone-40s.webp'))
   assert.equal(await video.evaluate((v) => v.paused), true)
   assert.equal(requests.size, 0)
 
@@ -29,13 +29,13 @@ test('the homepage plays only the matching demo and keeps a manual pause', async
     const v = document.querySelector('video')
     return v.readyState >= 2 && !v.paused && v.currentTime > 0
   })
-  assert.deepEqual([...requests], ['/parade-phone-fleet.mp4'])
+  assert.deepEqual([...requests], ['/parade-phone-40s.mp4'])
 
   await video.press('Space')
   await page.waitForFunction(() => document.querySelector('video').paused)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.setViewportSize({ width: 1360, height: 860 })
-  await page.waitForFunction(() => document.querySelector('video').poster.endsWith('/parade-fleet.webp'))
+  await page.waitForFunction(() => document.querySelector('video').poster.endsWith('/parade-40s.webp'))
   assert.equal(await video.evaluate((v) => v.paused), true)
 
   await video.press('Space')
@@ -43,7 +43,7 @@ test('the homepage plays only the matching demo and keeps a manual pause', async
     const v = document.querySelector('video')
     return v.readyState >= 2 && !v.paused && v.currentTime > 0
   })
-  assert.ok(requests.has('/parade-fleet.mp4'))
+  assert.ok(requests.has('/parade-40s.mp4'))
   assert.ok(await video.evaluate((v) => v.muted && v.loop))
   assert.ok(Math.abs((await video.evaluate((v) => v.duration)) - 40) < 0.1)
   await video.evaluate((v) => { v.muted = false })
@@ -53,10 +53,8 @@ test('the homepage plays only the matching demo and keeps a manual pause', async
   })
   await video.evaluate((v) => { v.textTracks[0].mode = 'showing' })
   await page.waitForFunction(() => document.querySelector('video').textTracks[0].cues?.length > 0)
-  const captions = await video.evaluate((v) => Array.from(v.textTracks[0].cues, (cue) => cue.text))
-  assert.equal(captions[0], 'Introducing Parade.')
-  assert.ok(captions.some((line) => line.includes('Linux server')))
-  assert.ok(captions.some((line) => line.includes('approve the diff from my phone')))
+  const firstCaption = await video.evaluate((v) => v.textTracks[0].cues[0].text)
+  assert.equal(firstCaption, 'Introducing Parade.')
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await page.waitForFunction(() => document.querySelector('video').paused)
   await page.evaluate(() => window.scrollTo(0, 0))

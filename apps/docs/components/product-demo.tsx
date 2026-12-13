@@ -23,7 +23,7 @@ export function ProductDemo() {
     }
 
     function selectCut() {
-      const file = phone.matches ? '/parade-phone-fleet' : '/parade-fleet'
+      const file = phone.matches ? '/parade-phone-40s' : '/parade-40s'
       // A source swap can cancel a queued pause event. Capture the user's
       // choice before replacing a playing or paused video.
       if (visible && player.readyState >= 2) manuallyPaused = player.paused
@@ -77,7 +77,7 @@ export function ProductDemo() {
       <video
         ref={video}
         className="block rounded-xl aspect-[419/696] w-full md:aspect-[91/62]"
-        aria-label="Introducing Parade. Claude and Codex fix a double booking on paired machines. Claude reviews the combined diff on a Mac and the developer approves it from a phone."
+        aria-label="Introducing Parade. A connected Grok bot reproduces a ticket booking bug. Claude and Codex fix it in parallel before a combined review."
         preload="none"
         muted
         playsInline
@@ -85,7 +85,7 @@ export function ProductDemo() {
         loop
         onError={() => setFailed(true)}
       >
-        <track kind="captions" src="/parade-fleet.vtt" srcLang="en" label="English" />
+        <track kind="captions" src="/parade.vtt" srcLang="en" label="English" />
       </video>
       {failed && <p role="status">Video unavailable</p>}
     </figure>
