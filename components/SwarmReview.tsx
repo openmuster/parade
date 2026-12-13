@@ -54,7 +54,9 @@ export function SwarmReview({ job }: { job: string }) {
         if (e.currentTarget.open) setSeen(old => old.includes(f.path) ? old : [...old, f.path])
       }}>
         <summary className="cursor-pointer rounded-md py-1 hover:bg-muted">
-          <span className="text-xs text-muted-foreground" title={f.tip}>#{f.task}{(f.otherTasks??(f.otherTask?[f.otherTask]:[])).map(id=>' + #'+id)} </span>
+          <span className="text-xs text-muted-foreground" title={f.contributors.map(c=>'#'+c.task+' · '+c.tip).join('\n')}>
+            {f.contributors.map(c=>'#'+c.task).join(' + ')}{' '}
+          </span>
           <code className="wrap-anywhere">{f.path}</code> <span className="text-green-600 dark:text-green-400">+{f.added}</span> <span className="text-destructive">−{f.removed}</span>
         </summary>
         {compare ? <Split patch={f.patch}/> : <pre className="overflow-auto rounded-md bg-muted p-2 text-xs">{f.patch.split('\n').map((line,i) =>

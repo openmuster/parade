@@ -37,6 +37,7 @@ it('combines clean edits in the same file once without modifying the checkout',a
   await fixture('one\nmid\ntwo\n',['A\nmid\ntwo\n','one\nmid\nB\n'],(job,snapshot,git)=>{
     const data=snapshot()
     expect(data.files).toHaveLength(3)
+    expect(data.files.find(f=>f.path==='shared.md')?.contributors).toEqual(data.tips.map((tip,i)=>({task:i+1,tip})))
     const tree=integrate(job,data)
     expect(git('show',tree+':shared.md')).toBe('A\nmid\nB')
     expect(git('rev-parse','HEAD')).toBe(job.base)
@@ -100,7 +101,12 @@ it('resolves four writers together, preserves independent edits and verifies all
     expect(()=>choose(conflict,'worker-4','')).toThrow()
     job.resolutions=[choose(conflict,'both',null)]
     const after=snapshot()
-    expect(after.files.find(f=>f.path==='shared.md')?.otherTasks).toEqual([2,3,4])
+    const shared=after.files.find(f=>f.path==='shared.md')!
+    expect(shared.contributors).toEqual(after.tips.map((tip,i)=>({task:i+1,tip})))
+    for(const key of ['task','tip','otherTask','otherTasks']) expect(shared).not.toHaveProperty(key)
+    for(const [i,tip] of after.tips.entries()){
+      expect(after.files.find(f=>f.path==='own'+(i+1))?.contributors).toEqual([{task:i+1,tip}])
+    }
     const tree=integrate(job,after)
     expect(git('show',tree+':shared.md')).toBe('A\nB\nC\nmid\nnew')
     job.swarmReview={digest:after.digest,pass:true,approvedAt:'now',tree,findings:'ok'}
