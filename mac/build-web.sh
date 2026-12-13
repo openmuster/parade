@@ -9,7 +9,7 @@ if [[ ! -d "$web/node_modules" ]]; then
   mkdir -p "$web"
   cp -cR node_modules "$web/"
 fi
-# Until the worker ships on npm, bundle the matching local build in the runtime only.
+# Use the pinned package unless testing an explicit local Muster build.
 muster="$web/node_modules/@openmuster/muster/dist"
 if [[ -n "${MUSTER_DIST:-}" ]]; then
   for entry in worker.mjs index.js cli.js; do
