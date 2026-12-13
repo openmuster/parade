@@ -4,7 +4,9 @@
 
 ### Install the web service on a Mac
 
-For paired workers and signed deliveries, build the matching Muster checkout with `pnpm run build` in its `packages/muster` directory. Set `MUSTER_DIST` to that directory’s absolute `dist` path when running the build script. The pinned npm release does not include the worker yet. For the sibling worktree layout, run `export MUSTER_DIST="$HOME/dev/muster/main/packages/muster/dist"` before the steps below.
+Parade pins Muster 0.3.1-alpha.21, which includes the paired worker and signed deliveries. Run `pnpm install --frozen-lockfile` before building. Leave `MUSTER_DIST` unset unless you are testing a local Muster build.
+
+**Upgrading an existing board?** Run `mu backup` on that board before opening it with this version. Update all clients that open the board file together. Store version 22 requires the new client. Older clients can open the backup.
 
 For a first installation from a checkout with dependencies installed, finish active work and quit any other Parade instance. Disable its Open at login item if enabled. Choose the board you intend to run. The example uses the local `parade` board and preserves its workspace. The service uses Claude Code’s local sign-in and listens on loopback only.
 
